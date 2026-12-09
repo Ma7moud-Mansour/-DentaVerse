@@ -94,10 +94,13 @@ export default function PhoneGate({ state, send, connected }) {
   const pairing = bt.pairing;
   const scanning = bt.status === "scanning";
 
-  // Discover automatically when the learner opens the "link my phone" step.
+  // Keep discovering while the "link my phone" step is open: an iPhone only answers while its
+  // Settings > Bluetooth screen is open, so it should appear whenever the learner opens it.
   useEffect(() => {
-    if (view === "discover" && state.workers.bluetooth && !scanning && !bt.devices.length) send("ble_scan");
-  }, [view, state.workers.bluetooth]);
+    if (view !== "discover" || !state.workers.bluetooth || scanning) return undefined;
+    const timer = setTimeout(() => send("ble_scan"), bt.error ? 5000 : bt.devices.length ? 1500 : 300);
+    return () => clearTimeout(timer);
+  }, [view, state.workers.bluetooth, scanning]);
 
   // After Windows pairs the phone, finish linking it to the learner.
   useEffect(() => {
@@ -235,11 +238,11 @@ export default function PhoneGate({ state, send, connected }) {
               <li>
                 On your iPhone open <b>Settings → Bluetooth</b> and keep that screen open.
               </li>
-              <li>Choose your phone below. If it is missing, scan again.</li>
+              <li>Choose your phone below. The list keeps updating by itself.</li>
             </ol>
             <div className="button-row">
               <button className="button" onClick={() => send("ble_scan")} disabled={!state.workers.bluetooth || scanning}>
-                {scanning ? "Scanning… (≈10 s)" : "Scan again"} <RefreshCw size={16} className={scanning ? "spin" : ""} />
+                {scanning ? "Searching…" : "Search now"} <RefreshCw size={16} className={scanning ? "spin" : ""} />
               </button>
               <button className="button secondary" onClick={() => setView(users.length ? "waiting" : "intro")}>
                 <ArrowLeft size={16} /> Back
@@ -270,8 +273,19 @@ export default function PhoneGate({ state, send, connected }) {
                 </li>
               ))}
             </ul>
-            {!scanning && !phones.length && state.workers.bluetooth && (
-              <p className="muted">No phones answered yet. Keep Settings → Bluetooth open on the iPhone and scan again.</p>
+            {bt.apple_nearby && !phones.some((row) => /iphone/i.test(row.name) && row.rssi != null) && (
+              <p className="gate-hint" role="status">
+                <Smartphone size={20} />
+                <span>
+                  <b>Your iPhone is next to the laptop but hidden.</b> Unlock it, open <b>Settings → Bluetooth</b> and
+                  stay on that screen. It appears here within about 15 seconds.
+                </span>
+              </p>
+            )}
+            {!phones.length && !bt.apple_nearby && state.workers.bluetooth && (
+              <p className="muted">
+                Searching for phones… Keep Settings → Bluetooth open on the iPhone; the list updates by itself.
+              </p>
             )}
           </div>
         )}

@@ -21,8 +21,8 @@ function hand(pose, x, y) {
 }
 // Must match REACH in HandPointer.jsx: the preferred hand steers the pointer.
 const REACHES = {
-  right: { x0: 0.34, x1: 0.88, y0: 0.2, y1: 0.72 },
-  left: { x0: 0.12, x1: 0.66, y0: 0.2, y1: 0.72 },
+  right: { x0: 0.3, x1: 0.9, y0: 0.16, y1: 0.76 },
+  left: { x0: 0.1, x1: 0.7, y0: 0.16, y1: 0.76 },
 };
 
 function syntheticVision() {

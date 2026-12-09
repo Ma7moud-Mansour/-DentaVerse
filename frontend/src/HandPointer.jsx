@@ -14,17 +14,25 @@ const PINCH_UP = 0.48; // hysteresis: release only when clearly open
 const CLICK_SLOP = 22; // px a pinch may wander and still count as a click
 const LOST_AFTER = 700; // ms without the hand before the pointer fades
 const CLICK_MAX = 1500; // ms: a longer hold is a hold or drag, never a click
-// Comfortable reach: the part of the camera image that maps to the whole screen.
+// Steadiness: the camera finds the palm a few pixels off on every frame. Movements smaller than
+// the dead zone are treated as that noise; a hand closing towards a pinch gets a wider one so
+// the pointer stays on the button being clicked.
+const DEAD_ZONE = 7; // px
+const DEAD_ZONE_CLOSING = 16; // px while thumb and index are closing in
+const CLOSING = 0.6; // pinch ratio below which the hand is "about to click"
+const STICKY = 14; // px: a control stays targeted this far outside its edge
+// Comfortable reach: the part of the camera image that maps to the whole screen. A wider box
+// means more hand travel per pixel, so finer control.
 const REACH = {
-  right: { x0: 0.34, x1: 0.88, y0: 0.2, y1: 0.72 },
-  left: { x0: 0.12, x1: 0.66, y0: 0.2, y1: 0.72 },
+  right: { x0: 0.3, x1: 0.9, y0: 0.16, y1: 0.76 },
+  left: { x0: 0.1, x1: 0.7, y0: 0.16, y1: 0.76 },
 };
 const CLICKABLE =
   'button, a[href], input, select, textarea, summary, label, [role="button"], [role="tab"], [role="option"], .three-mount canvas';
 
-/** One Euro filter: steady when the hand is still, responsive when it moves. */
+/** One Euro filter (in screen pixels): steady when the hand is still, responsive when it moves. */
 class OneEuro {
-  constructor(minCutoff = 1.1, beta = 7, dCutoff = 1) {
+  constructor(minCutoff = 0.6, beta = 0.012, dCutoff = 1) {
     Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: null });
   }
   static alpha(cutoff, dt) {
@@ -65,6 +73,22 @@ function pointerEvent(type, x, y, buttons) {
     button: 0,
     buttons,
   });
+}
+
+/** Soft dead zone: the point follows only the part of a movement beyond the radius, so it never jumps. */
+export function settle(anchor, target, radius) {
+  if (!anchor) return { ...target };
+  const dx = target.x - anchor.x,
+    dy = target.y - anchor.y;
+  const distance = Math.hypot(dx, dy);
+  if (distance <= radius) return anchor;
+  const k = (distance - radius) / distance;
+  return { x: anchor.x + dx * k, y: anchor.y + dy * k };
+}
+
+function nearRect(element, x, y, margin) {
+  const r = element.getBoundingClientRect();
+  return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin;
 }
 
 function scrollParent(element) {
@@ -181,10 +205,12 @@ export default function HandPointer({ state, send, enabled }) {
     const t = pose.timestamp;
     const nx = Math.min(1, Math.max(0, (hand.center.x - reach.x0) / (reach.x1 - reach.x0)));
     const ny = Math.min(1, Math.max(0, (hand.center.y - reach.y0) / (reach.y1 - reach.y0)));
-    L.target = { x: L.fx.filter(nx, t) * innerWidth, y: L.fy.filter(ny, t) * innerHeight };
+    const ratio = hand.pinch_ratio;
+    const filtered = { x: L.fx.filter(nx * innerWidth, t), y: L.fy.filter(ny * innerHeight, t) };
+    const radius = L.down?.dragging ? 2 : !L.pinched && ratio < CLOSING ? DEAD_ZONE_CLOSING : DEAD_ZONE;
+    L.target = settle(L.target, filtered, radius);
     L.seen = performance.now();
     L.open = hand.gesture === "open_palm" || hand.gesture === "neutral";
-    const ratio = hand.pinch_ratio;
     // Both hands pinching is the two-hand zoom, not a click.
     const other = pose.hands.find((h) => h.id !== side && h.in_frame);
     const zooming = other && other.pinch_ratio < PINCH_UP;
@@ -207,7 +233,9 @@ export default function HandPointer({ state, send, enabled }) {
     L.pinched = true;
     const point = L.shown ?? L.target;
     if (!point) return;
-    const element = elementAt(point.x, point.y);
+    // A pinch just beside the highlighted control still presses it.
+    const under = elementAt(point.x, point.y);
+    const element = !under?.closest?.(CLICKABLE) && L.hover && nearRect(L.hover, point.x, point.y, STICKY) ? L.hover : under;
     // Over the specimen in Live hand controls the pinch grabs the tooth (handled by the coordinator).
     const grab = latest.current.handStage && zoneOf(element) === "stage";
     L.down = { x: point.x, y: point.y, element, grab, dragging: false, scroller: null, lastY: point.y, at: performance.now() };
@@ -271,8 +299,8 @@ export default function HandPointer({ state, send, enabled }) {
         return;
       }
       const shown = L.shown ?? { ...L.target };
-      shown.x += (L.target.x - shown.x) * 0.45;
-      shown.y += (L.target.y - shown.y) * 0.45;
+      shown.x += (L.target.x - shown.x) * 0.35;
+      shown.y += (L.target.y - shown.y) * 0.35;
       // Keep a pinch still for clicking until it clearly becomes a drag.
       let display = shown;
       if (L.down && !L.down.dragging) {
@@ -286,7 +314,9 @@ export default function HandPointer({ state, send, enabled }) {
       const zone = zoneOf(element);
       const grabbing = latest.current.handStage && zone === "stage";
       // Hover highlight on the control under the pointer.
-      const clickable = grabbing ? null : element?.closest?.(CLICKABLE) ?? null;
+      let clickable = grabbing ? null : element?.closest?.(CLICKABLE) ?? null;
+      // Keep the highlighted control while the pointer is just outside it, so small tremor does not lose it.
+      if (!clickable && !grabbing && L.hover?.isConnected && nearRect(L.hover, display.x, display.y, STICKY)) clickable = L.hover;
       if (clickable !== L.hover) {
         L.hover?.classList.remove("hand-hover");
         clickable?.classList.add("hand-hover");

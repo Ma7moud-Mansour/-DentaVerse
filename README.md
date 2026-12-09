@@ -39,7 +39,7 @@ powershell -File tools/setup.ps1
 powershell -File tools/run.ps1
 ```
 
-Open http://127.0.0.1:8000. DentaVerse starts Bluetooth and the camera by itself and shows **Sign in with your phone**: raise your right hand, move your palm to steer the pointer and pinch thumb and index finger to click. First time: **Link my phone** → on the iPhone open Settings → Bluetooth → choose it → type your name on the on-screen keyboard → **Pair & sign in** → tap **Pair** on the iPhone. Afterwards the phone near the laptop signs you in; taking it away locks the workspace. To run without the phone gate (for example for browser tests), set `DENTAVERSE_PHONE_GATE=0` before starting the server.
+Open http://127.0.0.1:8000. DentaVerse starts Bluetooth and the camera by itself and shows **Sign in with your phone**: raise your right hand, move your palm to steer the pointer and pinch thumb and index finger to click. First time: **Link my phone** → on the iPhone open Settings → Bluetooth and stay on that screen (an iPhone is only discoverable there; DentaVerse keeps searching and says when it sees a hidden iPhone nearby) → choose it → type your name on the on-screen keyboard → **Pair & sign in** → tap **Pair** on the iPhone. Afterwards the phone near the laptop signs you in; taking it away locks the workspace. To run without the phone gate (for example for browser tests), set `DENTAVERSE_PHONE_GATE=0` before starting the server.
 
 Read aloud speaks through the laptop's own voice (Windows speech), so it works in any browser.
 

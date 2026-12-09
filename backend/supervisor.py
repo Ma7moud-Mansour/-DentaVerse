@@ -40,8 +40,10 @@ class WorkerSupervisor:
         log_dir = self.root / ".review" / "runtime"
         log_dir.mkdir(parents=True, exist_ok=True)
         with (log_dir / f"{source}.log").open("ab") as output:
+            # The worker exits by itself if this server ends without stopping it (window closed).
+            env = dict(os.environ, DENTAVERSE_PARENT_PID=str(os.getpid()))
             process = subprocess.Popen(args, cwd=self.root, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
+                env=env, creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
         self.children[source] = process
         task = asyncio.create_task(self._watch(source, process))
         self.tasks.add(task)

@@ -1,9 +1,75 @@
 import asyncio
 import logging
+import os
+import sys
 
 from backend.protocol import Message, read_frame, write_frame
 
 log = logging.getLogger("dentaverse.worker")
+PARENT_ENV = "DENTAVERSE_PARENT_PID"
+
+
+def kernel32():
+    """kernel32 with explicit handle types, so 64-bit handles are never cut to 32 bits."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    kernel.WaitForSingleObject.restype = wintypes.DWORD
+    kernel.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
+    kernel.TerminateProcess.restype = wintypes.BOOL
+    return kernel
+
+
+class ParentWatch:
+    """Tells whether the coordinator that started this worker is still running.
+
+    Closing the DentaVerse window ends the server without a shutdown, which used to leave the
+    camera and Bluetooth workers running (holding the camera, and later answering a new server
+    with old code). On Windows the parent's process handle is opened once, so a reused process
+    number can never look like the old server.
+    """
+
+    def __init__(self, pid: int):
+        self.pid = pid
+        self.handle = None
+        if sys.platform == "win32":
+            self.kernel = kernel32()
+            self.handle = self.kernel.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE
+
+    def alive(self) -> bool:
+        if sys.platform == "win32":
+            if not self.handle:
+                return False
+            return self.kernel.WaitForSingleObject(self.handle, 0) != 0  # 0 = WAIT_OBJECT_0: the process ended.
+        try:
+            os.kill(self.pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    @classmethod
+    def from_env(cls):
+        value = os.environ.get(PARENT_ENV, "")
+        return cls(int(value)) if value.isdigit() and int(value) > 0 else None
+
+
+async def exit_with_parent(watch: "ParentWatch", interval: float = 2.0):
+    while watch.alive():
+        await asyncio.sleep(interval)
+    log.info("DentaVerse server stopped; worker exits")  # Each log record is already flushed.
+    if sys.platform == "win32":
+        # A normal exit can hang while camera and model libraries unload; end the process outright,
+        # as Task Manager would, and Windows releases the camera with it.
+        kernel = kernel32()
+        kernel.TerminateProcess(kernel.GetCurrentProcess(), 0)
+    os._exit(0)
 
 
 class WorkerClient:
@@ -48,6 +114,8 @@ class WorkerClient:
                 await write_frame(self.writer, {"type": "heartbeat"})
 
     async def run(self):
+        watch = ParentWatch.from_env()
+        self._parent_task = asyncio.create_task(exit_with_parent(watch)) if watch else None
         while True:
             heartbeat = None
             try:

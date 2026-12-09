@@ -33,6 +33,10 @@ SERVICE_UUID = "7d8f0001-9c7a-4b82-8f10-2da6d7e04a31"
 USER_ID_UUID = "7d8f0002-9c7a-4b82-8f10-2da6d7e04a31"
 ADDRESS = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 PRESENCE_INTERVAL = 6.0
+APPLE = 0x004C
+APPLE_NEARBY_INFO = 0x10  # Continuity "Nearby Info": sent by an unlocked iPhone/iPad/Mac with Bluetooth on.
+APPLE_NEAR_RSSI = -72  # Roughly within a couple of metres of the laptop.
+RECENT_SECONDS = 90.0  # A phone seen by an earlier scan stays listed this long while discovery keeps running.
 log = logging.getLogger("dentaverse.bluetooth")
 
 
@@ -79,10 +83,36 @@ def merge_devices(classic: list[dict], ble: list[dict], limit: int = 40) -> list
         existing["paired"] = existing["paired"] or device["paired"]
         if device.get("rssi") is not None and (existing.get("rssi") is None or device["rssi"] > existing["rssi"]):
             existing["rssi"] = device["rssi"]
-    # Unnamed devices are usually anonymous BLE beacons; a phone keeps its row while its name resolves.
-    rows = [d for d in merged.values() if d["name"] or d["gatt"] or d["category"] == "phone"]
+    # Unnamed BLE rows are anonymous beacons. A Classic device only answers an inquiry while it is
+    # discoverable (an iPhone with Settings > Bluetooth open), so it keeps its row while its name resolves.
+    rows = [d for d in merged.values() if d["name"] or d["gatt"] or d["category"] == "phone" or d["kind"] == "classic"]
     rows.sort(key=lambda d: (not d["gatt"], d["category"] != "phone", not d["paired"], -(d.get("rssi") or -127), d["name"].lower()))
     return rows[:limit]
+
+
+def apple_nearby(manufacturer_data, rssi) -> bool:
+    """True for an Apple "Nearby Info" advertisement close to the laptop.
+
+    An iPhone sends these all the time but with a changing private address, so it cannot be a
+    learner's key; it only tells the learner that their phone is here but not discoverable yet.
+    """
+    data = (manufacturer_data or {}).get(APPLE)
+    return bool(data) and data[0] == APPLE_NEARBY_INFO and isinstance(rssi, int) and rssi >= APPLE_NEAR_RSSI
+
+
+def remember(recent: dict, rows: list[dict], now: float) -> list[dict]:
+    """Keep devices from recent scans so a phone that answered once stays listed while discovery runs.
+
+    A device missing from the latest scan keeps its row without a signal, so it never counts as near.
+    """
+    current = {row["id"] for row in rows}
+    for row in rows:
+        recent[row["id"]] = (dict(row), now)
+    for address, (row, seen) in list(recent.items()):
+        if now - seen > RECENT_SECONDS:
+            del recent[address]
+    stale = [dict(row, rssi=None) for address, (row, _) in recent.items() if address not in current]
+    return rows + stale
 
 
 def category_for(major) -> str:
@@ -125,7 +155,7 @@ def classic_row(name, properties, paired_hint) -> dict | None:
             "category": category_for(_winrt_value(properties, CLASSIC_PROPS[3])), "gatt": False}
 
 
-async def classic_discover(seconds: float = 9.0, endpoints: dict | None = None) -> list[dict]:
+async def classic_discover(seconds: float = 11.0, endpoints: dict | None = None) -> list[dict]:
     """Classic Bluetooth: an active inquiry for nearby devices plus phones paired with this PC (Windows).
 
     ``endpoints`` collects address -> Windows device id, which pairing needs later.
@@ -164,10 +194,13 @@ async def classic_discover(seconds: float = 9.0, endpoints: dict | None = None) 
             rssi = valid_rssi(_winrt_value(update.properties, CLASSIC_PROPS[2]))
             if rssi is not None:
                 nearby[address]["rssi"] = rssi
-            # A phone often answers the inquiry first and sends its name a moment later.
+            # A phone often answers the inquiry first and sends its name and class a moment later.
             name = clean_name(_winrt_value(update.properties, CLASSIC_PROPS[4]))
             if name and not nearby[address]["name"]:
                 nearby[address]["name"] = name
+            category = category_for(_winrt_value(update.properties, CLASSIC_PROPS[3]))
+            if category != "other":
+                nearby[address]["category"] = category
 
     watcher = DeviceInformation.create_watcher(BluetoothDevice.get_device_selector_from_pairing_state(False), CLASSIC_PROPS, kind)
     watcher.add_added(lambda sender, info: loop.call_soon_threadsafe(added, sender, info))
@@ -183,7 +216,7 @@ async def classic_discover(seconds: float = 9.0, endpoints: dict | None = None) 
     return list(found.values()) + [row for address, row in nearby.items() if address not in found]
 
 
-async def ble_discover(seconds: float = 6.0) -> list[dict]:
+async def ble_discover(seconds: float = 5.0) -> list[dict]:
     found = await BleakScanner.discover(timeout=seconds, return_adv=True)
     rows = []
     for address, (device, adv) in found.items():
@@ -193,7 +226,8 @@ async def ble_discover(seconds: float = 6.0) -> list[dict]:
         services = [s.lower() for s in (adv.service_uuids or [])]
         rssi = adv.rssi if isinstance(adv.rssi, int) else None
         rows.append({"id": normalized, "name": clean_name(adv.local_name or device.name), "kind": "ble", "paired": False,
-                     "rssi": rssi, "category": "other", "gatt": SERVICE_UUID in services})
+                     "rssi": rssi, "category": "other", "gatt": SERVICE_UUID in services,
+                     "apple": apple_nearby(adv.manufacturer_data, rssi)})
     return rows
 
 
@@ -312,6 +346,10 @@ async def presence_loop(transport: WorkerClient, radio: asyncio.Lock):
         await asyncio.sleep(PRESENCE_INTERVAL)
 
 
+def loop_time() -> float:
+    return asyncio.get_running_loop().time()
+
+
 def radio_error(exc: Exception) -> str:
     if isinstance(exc, BleakBluetoothNotAvailableError):
         if exc.reason == BleakBluetoothNotAvailableReason.POWERED_OFF:
@@ -328,6 +366,7 @@ async def run(port: int):
     presence = asyncio.create_task(presence_loop(transport, radio))
     devices: dict[str, dict] = {}
     endpoints: dict[str, str] = {}
+    recent: dict[str, tuple] = {}
     peripheral = None
     try:
         while True:
@@ -341,17 +380,28 @@ async def run(port: int):
                     return
                 if kind == "ble_scan":
                     await transport.emit("BLE_STATUS", {"status": "scanning"})
+                    # One radio job at a time: a BLE scan running during the Classic inquiry makes phones miss it.
                     async with radio:
-                        classic, ble = await asyncio.gather(classic_discover(endpoints=endpoints), ble_discover(), return_exceptions=True)
+                        try:
+                            classic = await classic_discover(endpoints=endpoints)
+                        except Exception as exc:
+                            classic = exc
+                        try:
+                            ble = await ble_discover()
+                        except Exception as exc:
+                            ble = exc
                     errors = [r for r in (classic, ble) if isinstance(r, BaseException)]
-                    rows = merge_devices([] if isinstance(classic, BaseException) else classic,
-                                         [] if isinstance(ble, BaseException) else ble)
+                    ble_rows = [] if isinstance(ble, BaseException) else ble
+                    iphone_hint = any(row.get("apple") for row in ble_rows)
+                    fresh = merge_devices([] if isinstance(classic, BaseException) else classic,
+                                          [{k: v for k, v in row.items() if k != "apple"} for row in ble_rows])
+                    rows = merge_devices(remember(recent, fresh, loop_time()), [])
                     devices = {row["id"]: row for row in rows}
-                    await transport.emit("BLE_DEVICES", {"devices": rows})
+                    await transport.emit("BLE_DEVICES", {"devices": rows, "apple_nearby": iphone_hint})
                     error = ""
                     if len(errors) == 2:
                         error = radio_error(errors[0])
-                    elif not rows:
+                    elif not rows and not iphone_hint:
                         error = "No nearby devices answered. On iPhone open Settings > Bluetooth and keep that screen open, then discover again."
                     await transport.emit("BLE_STATUS", {"status": "connected" if peripheral and peripheral.is_connected else "idle", "error": error})
                 elif kind == "bt_pair":

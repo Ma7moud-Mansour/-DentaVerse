@@ -57,7 +57,7 @@ class Engine:
         self.state = {"profile": copy.deepcopy(PROFILES["guest"]), "identity_source": "manual_guest",
             "pending_identity": None, "session": new_session(), "tracking": "offline",
             "workers": {"vision": False, "bluetooth": False},
-            "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None,
+            "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None, "apple_nearby": False,
                 "presence": {"enabled": False, "watched": [], "present": []}},
             "context": empty_context(), "welcome": None, "locked": None, "narration": None,
             "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
@@ -911,6 +911,8 @@ class Engine:
                              "category": d.get("category") if d.get("category") in {"phone", "computer", "audio", "wearable", "other"} else "other",
                              "user": {"id": user["id"], "name": user["name"], "level": user["level"]} if user else None})
             self.state["bluetooth"]["devices"] = rows
+            # An iPhone advertising nearby but not yet discoverable: the screen tells the learner what to open.
+            self.state["bluetooth"]["apple_nearby"] = p.get("apple_nearby") is True
             # Discovery doubles as sign-in: one linked phone answering with a live signal identifies its learner.
             # (Windows also lists every phone ever paired, near or not, without a signal.)
             found = {row["user"]["id"] for row in rows if row["user"] and row["rssi"] is not None and row["id"] not in self._signed_out}

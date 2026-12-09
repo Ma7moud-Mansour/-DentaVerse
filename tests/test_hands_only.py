@@ -5,7 +5,7 @@ from backend.engine import Engine
 from backend.protocol import Message
 from backend.speech import MAX_CHARS, clean_text
 from backend.storage import Store, user_id_for
-from backend.workers.bluetooth import merge_devices
+from backend.workers.bluetooth import apple_nearby, merge_devices, remember
 from test_hand_control import hand
 
 PHONE = "A4:83:E7:12:34:56"
@@ -179,10 +179,39 @@ def test_pairing_needs_a_discovered_phone_and_a_running_service(engine):
     assert engine.state["bluetooth"]["pairing"] is None
 
 
-def test_discovery_keeps_a_phone_whose_name_has_not_arrived():
-    rows = merge_devices([{"id": PHONE, "name": "", "kind": "classic", "paired": False, "rssi": -60, "category": "phone", "gatt": False},
-                          {"id": OTHER, "name": "", "kind": "classic", "paired": False, "rssi": -60, "category": "audio", "gatt": False}], [])
-    assert [r["id"] for r in rows] == [PHONE]
+def test_discovery_keeps_a_phone_whose_name_and_class_have_not_arrived():
+    beacon = "C0:11:22:33:44:55"
+    rows = merge_devices([{"id": OTHER, "name": "", "kind": "classic", "paired": False, "rssi": -60, "category": "other", "gatt": False},
+                          {"id": PHONE, "name": "", "kind": "classic", "paired": False, "rssi": -60, "category": "phone", "gatt": False}],
+                         [{"id": beacon, "name": "", "kind": "ble", "paired": False, "rssi": -40, "category": "other", "gatt": False}])
+    # A Classic device answers an inquiry only while discoverable, so it stays even before its class arrives;
+    # anonymous BLE beacons do not. Phones sort first.
+    assert [r["id"] for r in rows] == [PHONE, OTHER]
+
+
+def test_an_iphone_advertising_nearby_is_recognised_but_only_when_close():
+    nearby_info = {0x004C: bytes.fromhex("10063b1d443ad468")}
+    assert apple_nearby(nearby_info, -50)
+    assert not apple_nearby(nearby_info, -90)  # Someone else's phone across the room.
+    assert not apple_nearby({0x004C: bytes.fromhex("1219904a45")}, -50)  # Find My / AirTag frames are not phones.
+    assert not apple_nearby({0x0075: bytes.fromhex("10")}, -50)
+    assert not apple_nearby(None, -50)
+
+
+def test_a_phone_that_answered_once_stays_listed_without_a_signal():
+    recent = {}
+    row = {"id": PHONE, "name": "Mahmoud's iPhone", "kind": "classic", "paired": False, "rssi": -58, "category": "phone", "gatt": False}
+    assert remember(recent, [row], 0.0)[0]["rssi"] == -58
+    later = remember(recent, [], 30.0)
+    assert [r["id"] for r in later] == [PHONE] and later[0]["rssi"] is None  # Listed, but never counts as near.
+    assert remember(recent, [], 200.0) == []
+
+
+def test_the_coordinator_reports_an_iphone_that_is_near_but_hidden(engine):
+    send(engine, "BLE_DEVICES", {"devices": [], "apple_nearby": True}, "bluetooth")
+    assert engine.state["bluetooth"]["apple_nearby"] is True
+    send(engine, "BLE_DEVICES", {"devices": []}, "bluetooth")
+    assert engine.state["bluetooth"]["apple_nearby"] is False
 
 
 # ---------------------------------------------------------------- hand pointer zone
@@ -234,3 +263,21 @@ def test_spoken_text_is_cleaned_and_bounded():
     assert clean_text("  Enamel.\n\tHardest\x00 tissue  ") == "Enamel. Hardest tissue"
     assert len(clean_text("a" * 5000)) == MAX_CHARS
     assert clean_text(None) == ""
+
+
+# ---------------------------------------------------------------- workers follow the server
+
+def test_a_worker_notices_when_the_server_that_started_it_has_gone():
+    import subprocess
+    import sys
+
+    from backend.workers.client import ParentWatch
+
+    server = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    try:
+        watch = ParentWatch(server.pid)
+        assert watch.alive()
+    finally:
+        server.kill()
+        server.wait()
+    assert not watch.alive()
