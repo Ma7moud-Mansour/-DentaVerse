@@ -38,6 +38,8 @@ async def check(camera, frames):
                 "largest_landmark_count": largest, "max_visible_points": visible,
                 "tracking_states": sorted(statuses), "calibrated": state["vision"]["calibrated"],
                 "templates": state["vision"]["template_counts"],
+                "face_sensing": (pose or {}).get("faces") is not None, "context": {k: state["context"][k] for k in ("presence", "people", "zone")},
+                "air_draw_phase": ((pose or {}).get("draw") or {}).get("phase"),
                 "error": state["vision"]["error"] or state["services"]["vision"]["error"]}), flush=True)
         finally:
             await hub.dispatch(Message(source="ui", type="vision_stop", session_id=sid))

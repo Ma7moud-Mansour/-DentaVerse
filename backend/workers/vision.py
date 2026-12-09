@@ -6,6 +6,7 @@ import math
 import time
 from pathlib import Path
 
+from backend.airdraw import AirDraw
 from backend.gestures import GestureLibrary
 from backend.hands import HandTracker, CONNECTIONS as HAND_CONNECTIONS
 from backend.pose import PoseTracker
@@ -49,6 +50,9 @@ async def run(args):
     if not Path(args.hand_model).is_file():
         raise SystemExit("Hand model missing. Run: python tools/download_hand_model.py")
     library = GestureLibrary(args.templates, args.threshold)
+    drawn = GestureLibrary(args.drawn_templates, origin="live_hand")
+    air = AirDraw()
+    air.learn(drawn.records)
     tracker, capture = PoseTracker(), Capture()
     hand_tracker = HandTracker()
     wave = RightWave()
@@ -60,13 +64,14 @@ async def run(args):
     previous_status, previous_session, generation = None, None, -1
     last_status = last_preview = last_tracking = last_finish = 0.0
     frame_count = 0
+    face_detector = None
 
     async def publish_status(now, force=False):
         nonlocal last_status
         if not transport.connected.is_set() or not force and now - last_status < 0.3:
             return
         await transport.emit("VISION_STATUS", {"calibrated": tracker.calibrated, "dominant_hand": tracker.hand,
-            "capturing": capture.active, "capture_name": capture.template_name, "template_counts": library.counts,
+            "capturing": capture.active, "capture_name": capture.template_name, "template_counts": library.counts, "draw_counts": drawn.counts,
             "calibration_progress": tracker.progress, "calibration_status": "collecting" if tracker.started is not None else "ready" if tracker.calibrated else "needs_position" if tracker.error else "idle", "error": tracker.error})
         last_status = now
 
@@ -81,6 +86,12 @@ async def run(args):
         hand_options = mp.tasks.vision.HandLandmarkerOptions(base_options=mp.tasks.BaseOptions(model_asset_path=str(args.hand_model)),
             running_mode=mp.tasks.vision.RunningMode.VIDEO, num_hands=2,
             min_hand_detection_confidence=0.65, min_hand_presence_confidence=0.65, min_tracking_confidence=0.65)
+        if Path(args.face_model).is_file():
+            # Context sensing only: counts and face-box widths leave this process, never images.
+            face_detector = mp.tasks.vision.FaceDetector.create_from_options(mp.tasks.vision.FaceDetectorOptions(
+                base_options=mp.tasks.BaseOptions(model_asset_path=str(args.face_model)),
+                running_mode=mp.tasks.vision.RunningMode.VIDEO, min_detection_confidence=0.6))
+        faces = None
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as landmarker, mp.tasks.vision.HandLandmarker.create_from_options(hand_options) as hand_landmarker:
             while True:
                 ok, frame = await asyncio.to_thread(cam.read)
@@ -92,6 +103,12 @@ async def run(args):
                 camera_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
                 result = landmarker.detect_for_video(camera_image, int(now * 1000))
                 hand_result = hand_landmarker.detect_for_video(camera_image, int(now * 1000))
+                if face_detector is not None and frame_count % 2 == 0:
+                    found = [d for d in face_detector.detect_for_video(camera_image, int(now * 1000)).detections
+                             if d.categories and d.categories[0].score >= 0.6]
+                    width = frame.shape[1]
+                    faces = {"count": min(10, len(found)),
+                             "largest": round(max((d.bounding_box.width / width for d in found), default=0.0), 4)}
                 detections = []
                 for index, landmarks in enumerate(hand_result.hand_landmarks):
                     category = hand_result.handedness[index][0]
@@ -164,6 +181,10 @@ async def run(args):
                                 command["payload"].get("name") if kind == "template_record" else None)
                         elif kind == "capture_cancel":
                             capture.clear()
+                        elif kind == "draw_record":
+                            air.arm_record(command["payload"].get("name"))
+                        elif kind == "draw_cancel":
+                            air.cancel_record()
                         elif kind == "capture_stop":
                             if not capture.active:
                                 raise ValueError("Start a recording before recognizing or saving")
@@ -188,9 +209,17 @@ async def run(args):
                         await transport.emit("GESTURE_REJECTED", {"reason": "Recording timed out. Draw one shape within eight seconds, then finish.", "score": 0.0})
                 wave_epoch, wave_session = transport.epoch, transport.session_id
                 wave_match=wave.update(hands,now,(wave_session,wave_epoch),enabled=transport.auto_wave and not capture.active)
+                commanding = transport.context.get("air_draw") is True and not capture.active
+                # A finished stroke runs DollarPy (~0.15 s); keep it off the event loop thread.
+                drawing = await asyncio.to_thread(air.update, hands, now, (wave_session, wave_epoch),
+                                                  enabled=commanding or air.record_name is not None,
+                                                  aspect=frame.shape[1] / frame.shape[0])
                 if transport.connected.is_set() and now - last_preview >= 1 / 15:
                     preview = tracker.preview(capture.points, now - capture.started if capture.active else 0)
                     preview["wave"] = wave.feedback
+                    preview["draw"] = air.feedback
+                    if faces is not None:
+                        preview["faces"] = faces
                     preview["hands"] = hands
                     preview["hand_tracking"] = True
                     preview["control_epoch"] = transport.epoch
@@ -199,6 +228,18 @@ async def run(args):
                     last_preview = now
                 if wave_match and transport.connected.is_set():
                     await transport.emit("GESTURE_RECOGNIZED",{**wave_match,"epoch":wave_epoch},wave_session)
+                if drawing and transport.connected.is_set():
+                    if "record" in drawing:
+                        try:
+                            drawn.add(drawing["record"], drawing["points"])
+                            air.learn(drawn.records)
+                        except (ValueError, OSError) as exc:
+                            await transport.emit("GESTURE_REJECTED", {"reason": f"Could not save the taught shape: {exc}"[:200], "score": 0.0})
+                        await publish_status(now, True)
+                    elif drawing["accepted"] and commanding:
+                        await transport.emit("GESTURE_RECOGNIZED", {**drawing, "epoch": wave_epoch}, wave_session)
+                    elif not drawing["accepted"]:
+                        await transport.emit("GESTURE_REJECTED", {"reason": drawing["reason"][:200], "score": float(drawing.get("score") or 0.0)})
                 if tracker.started is not None or capture.active or now - last_status > 3:
                     await publish_status(now)
 
@@ -232,6 +273,8 @@ async def run(args):
             except OSError:
                 pass
         cam.release()
+        if face_detector is not None:
+            face_detector.close()
         if not args.no_preview:
             cv2.destroyAllWindows()
         network.cancel()
@@ -245,6 +288,8 @@ def main():
     parser.add_argument("--model", default=str(ROOT / "models" / "pose_landmarker_lite.task"))
     parser.add_argument("--hand-model", default=str(ROOT / "models" / "hand_landmarker.task"))
     parser.add_argument("--templates", default=str(ROOT / "data" / "templates" / "gestures.json"))
+    parser.add_argument("--drawn-templates", default=str(ROOT / "data" / "templates" / "air-drawing.json"))
+    parser.add_argument("--face-model", default=str(ROOT / "models" / "blaze_face_short_range.tflite"))
     parser.add_argument("--threshold", type=float, default=0.72, help="Initial hypothesis; evaluate using held-out captures")
     parser.add_argument("--no-preview", action="store_true", help="Send live video and coordinates to the browser without a native preview window")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional bounded hardware diagnostic; zero runs until stopped")

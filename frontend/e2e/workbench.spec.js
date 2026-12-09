@@ -24,7 +24,7 @@ test("manual learning flow saves a reflection and switches context without shari
   );
   await page.screenshot({ path: "../.review/ui/studio.png", fullPage: true });
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
-  await page.getByLabel("Manual profile preview").selectOption("DV-STUDENT-01");
+  await page.getByLabel("Demo profile").selectOption("DV-STUDENT-01");
   const dialog = page.getByRole("dialog");
   // The server sends the confirmation asynchronously; an immediate isVisible races it.
   await expect
@@ -98,7 +98,7 @@ test("manual learning flow saves a reflection and switches context without shari
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.getByText(note, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
-  await page.getByLabel("Manual profile preview").selectOption("DV-STUDENT-02");
+  await page.getByLabel("Demo profile").selectOption("DV-STUDENT-02");
   await expect(page.getByRole("heading", { name: /Knowledge,/ })).toBeVisible();
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
   await expect(
@@ -109,7 +109,7 @@ test("manual learning flow saves a reflection and switches context without shari
     .click();
   await expect(page.getByText(note, { exact: true })).toBeHidden();
   await page.getByRole("button", { name: "Preferences", exact: true }).click();
-  await page.getByLabel("Manual profile preview").selectOption("DV-STUDENT-01");
+  await page.getByLabel("Demo profile").selectOption("DV-STUDENT-01");
   await expect(page.getByRole("heading", { name: /Knowledge,/ })).toBeVisible();
   await page
     .getByRole("button", { name: "Session journal", exact: true })

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -22,12 +22,31 @@ import {
   WifiOff,
   ScanLine,
   GraduationCap,
+  Trophy,
+  Volume2,
+  EyeOff,
+  LogOut,
+  Square,
 } from "lucide-react";
 import { useWorkbench } from "./useWorkbench";
 import Specimen from "./Specimen";
 import CameraSetup from "./CameraSetup";
 import PosePreview from "./PosePreview";
 import HandControls from "./HandControls";
+import Quiz from "./Quiz";
+import IdentityPanel from "./IdentityPanel";
+import PhoneGate from "./PhoneGate";
+import HandPointer, { HandPointerToggle, useHandPointerPreference } from "./HandPointer";
+import {
+  AirDrawCard,
+  AirTrail,
+  ContextBanners,
+  ContextBar,
+  TeachShapes,
+  VoiceToggle,
+  WelcomeSplash,
+  useNarration,
+} from "./ContextLayer";
 
 const TOOLS = [
   ["hand", "Hand control"],
@@ -71,7 +90,18 @@ export default function App() {
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
+  const voice = useNarration(state, send);
+  const pointer = useHandPointerPreference();
+  const autostarted = useRef(false);
   const s = state?.session;
+  // Hands-only start: with the phone gate on, bring up Bluetooth (sign-in) and the camera
+  // (hand pointer) as soon as the workspace opens, without any click.
+  useEffect(() => {
+    if (!connected || !state?.gate?.enabled || autostarted.current) return;
+    autostarted.current = true;
+    if (!state.workers.bluetooth && state.services.bluetooth.status === "stopped") send("ble_start");
+    if (!state.workers.vision && state.services.vision.status === "stopped") send("vision_start", { camera: 0 });
+  }, [connected, state?.gate?.enabled]);
   useEffect(() => {
     setNote(s?.note ?? "");
     setSavedNotice(false);
@@ -84,6 +114,11 @@ export default function App() {
       document.querySelector(".inspector")?.scrollTo({ top: 0 });
     }
   }, [s?.mode, s?.screen]);
+  const adapt = state?.content?.adapt;
+  const night = state?.content?.time?.theme === "dark";
+  useEffect(() => {
+    document.documentElement.classList.toggle("night", Boolean(night));
+  }, [night]);
   useEffect(() => {
     if (reset || state?.pending_identity || s?.paused) {
       const el = document.querySelector('[role="dialog"] button');
@@ -105,6 +140,16 @@ export default function App() {
         </code>
       </main>
     );
+  const pointerLayer = (
+    <HandPointer state={state} send={send} enabled={pointer.on && state.workers.vision && connected} />
+  );
+  if (state.gate?.enabled && (state.identity_source !== "bluetooth" || state.locked))
+    return (
+      <>
+        <PhoneGate state={state} send={send} connected={connected} />
+        {pointerLayer}
+      </>
+    );
   const go = (screen) => send("navigate", { screen });
   const active = s.screen;
   const workbench = active === "workbench";
@@ -114,11 +159,17 @@ export default function App() {
     ["studio", Home, "Studio"],
     ["atlas", Layers, "Anatomy atlas"],
     ["setup", Camera, "Session setup"],
+    ["quiz", Trophy, "Molar quiz"],
     ["journal", BookOpen, "Session journal"],
   ];
 
   return (
-    <div className={`app ${workbench ? "workbench-app" : ""}`}>
+    <div
+      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""}`}
+      style={{ "--ui-scale": adapt?.scale ?? 1 }}
+    >
+      <WelcomeSplash welcome={state.welcome} />
+      {pointerLayer}
       {!workbench && (
         <aside className="sidebar">
           <Logo />
@@ -155,20 +206,33 @@ export default function App() {
             </button>
             <div className="user">
               <span className="avatar">
-                {state.profile.level === "demonstrator" ? "TD" : "DV"}
+                {state.profile.id === "guest"
+                  ? "DV"
+                  : state.profile.name.slice(0, 1).toUpperCase()}
               </span>
               <div>
                 <strong>{state.profile.name}</strong>
                 <small>
                   {state.identity_source === "bluetooth"
-                    ? "Identified over Bluetooth"
+                    ? `Bluetooth · ${state.profile.id}`
                     : state.identity_source === "manual_preview"
-                      ? "Manual profile preview"
+                      ? "Demo profile"
                       : state.identity_source === "restored_session"
                         ? "Restored local session"
                         : "Manual guest session"}
                 </small>
               </div>
+              {state.gate?.enabled && state.identity_source === "bluetooth" && (
+                <button
+                  className="icon-button"
+                  aria-label="Sign out"
+                  title="Sign out (your phone must leave before it signs in again)"
+                  onClick={() => send("sign_out", { confirm: true })}
+                  disabled={!connected}
+                >
+                  <LogOut size={15} />
+                </button>
+              )}
             </div>
           </div>
         </aside>
@@ -191,8 +255,11 @@ export default function App() {
               </div>
             </>
           ) : (
-            <span className="topbar-copy">Dental learning, in your hands.</span>
+            <span className="topbar-copy">{state.content.greeting}</span>
           )}
+          <ContextBar state={state} />
+          <HandPointerToggle pointer={pointer} available={state.workers.vision} />
+          <VoiceToggle voice={voice} />
           <div className="header-status">
             <span className={`status-dot ${connected ? "" : "offline"}`} />
             {connected
@@ -236,6 +303,7 @@ export default function App() {
             </button>
           </div>
         )}
+        <ContextBanners state={state} send={send} />
         <fieldset
           disabled={!connected}
           className="workspace-fieldset"
@@ -243,7 +311,7 @@ export default function App() {
         >
           {active === "studio" && (
             <main className="page studio">
-              <Eyebrow>Your dental workbench</Eyebrow>
+              <Eyebrow>{state.content.greeting}</Eyebrow>
               <div className="hero">
                 <div className="hero-copy">
                   <h1>
@@ -254,7 +322,7 @@ export default function App() {
                   <p>
                     Explore dental anatomy through movement.
                     <br />
-                    Choose a specimen. Make it your own.
+                    {state.content.time.suggestion}
                   </p>
                   <div className="button-row">
                     <Button onClick={() => go("atlas")}>
@@ -304,6 +372,20 @@ export default function App() {
                     <p>A short guide to working in the air.</p>
                     <button onClick={() => go("guide")}>
                       Learn the gestures <ArrowRight size={15} />
+                    </button>
+                  </article>
+                  <article className="gesture-promo quiz-promo">
+                    <Trophy size={23} />
+                    <h3>Test yourself</h3>
+                    <p>
+                      Eight questions on the first molar
+                      {state.content.quiz.seconds
+                        ? `, ${state.content.quiz.seconds} s each`
+                        : ", with hints"}
+                      .
+                    </p>
+                    <button onClick={() => go("quiz")}>
+                      Start the quiz <ArrowRight size={15} />
                     </button>
                   </article>
                 </div>
@@ -445,6 +527,7 @@ export default function App() {
                   disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
                   onAction={send}
                 />
+                {s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
                 <div className="stage-toolbar">
                   <span>
                     {s.tool === "hand" ? "Hand control" : `${s.tool} / active`}
@@ -470,6 +553,10 @@ export default function App() {
                       tracking={state.tracking}
                       online={state.workers.vision}
                       small
+                    />
+                    <AirDrawCard
+                      draw={state.vision.pose?.draw}
+                      active={!s.paused && s.isolated}
                     />
                   </section>
                 )}
@@ -523,9 +610,27 @@ export default function App() {
                     <strong>{state.content.layer_title}.</strong>{" "}
                     {state.content.layer_text}
                   </p>
+                  <button
+                    className="text-button"
+                    onClick={voice.reading ? voice.stop : voice.read}
+                    disabled={!voice.enabled || !connected}
+                    title={voice.enabled ? undefined : "Turn on voice narration first"}
+                  >
+                    {voice.reading ? (
+                      <>
+                        <Square size={13} /> Stop reading
+                      </>
+                    ) : (
+                      <>
+                        <Volume2 size={14} /> Read aloud
+                      </>
+                    )}
+                  </button>
                 </div>
-                <div className="inspector-section">
-                  <Eyebrow>View controls</Eyebrow>
+                <details className="inspector-section fine-controls">
+                  <summary>
+                    <Eyebrow>Fine view controls</Eyebrow>
+                  </summary>
                   <Range
                     label="Turn specimen"
                     min={-180}
@@ -567,7 +672,7 @@ export default function App() {
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
                     onChange={(roll) => send("rotate", { ...s.rotation, roll })}
                   />
-                </div>
+                </details>
                 <div className="inspector-section">
                   <Eyebrow>Instrument tray</Eyebrow>
                   <div
@@ -618,7 +723,8 @@ export default function App() {
                   </label>
                   <p>{state.content.tool_help}</p>
                   {s.tool !== "hand" && (
-                    <>
+                    <details className="fine-controls">
+                      <summary>Fine instrument position</summary>
                       <Range
                         label="Tool horizontal position"
                         min={-1}
@@ -684,7 +790,7 @@ export default function App() {
                         disabled={sceneBlocked || s.mode === "hand"}
                         onChange={(roll) => send("move_tool", { roll })}
                       />
-                    </>
+                    </details>
                   )}
                 </div>
                 <div className="inspector-section">
@@ -709,7 +815,8 @@ export default function App() {
                   <button className="text-button" onClick={() => go("setup")}>
                     Camera setup
                   </button>
-                  <details open={s.mode === "gesture"}>
+                  {s.mode === "gesture" && (
+                  <details open>
                     <summary>Recorded gesture paths</summary>
                     <div className="button-row">
                       <Button
@@ -733,18 +840,24 @@ export default function App() {
                       </Button>
                     </div>
                   </details>
+                  )}
                   {state.last_gesture && (
-                    <p role="status">
+                    <p role="status" className="last-gesture">
                       {state.last_gesture.name}
                       {state.last_gesture.reason
                         ? `: ${state.last_gesture.reason}`
-                        : ` · match ${state.last_gesture.score.toFixed(2)}`}
+                        : ` · ${state.last_gesture.effect ? `${state.last_gesture.effect} · ` : ""}DollarPy ${state.last_gesture.score.toFixed(2)}`}
                     </p>
                   )}
                 </div>
-                <Button onClick={() => go("review")}>
-                  Finish & review <ArrowRight size={16} />
-                </Button>
+                <div className="button-row">
+                  <Button onClick={() => go("review")}>
+                    Finish & review <ArrowRight size={16} />
+                  </Button>
+                  <Button secondary onClick={() => go("quiz")}>
+                    Quiz <Trophy size={15} />
+                  </Button>
+                </div>
               </aside>
             </main>
           )}
@@ -761,7 +874,7 @@ export default function App() {
                 send={send}
                 onContinue={() => go("atlas")}
               />
-              <BluetoothPanel state={state} send={send} />
+              <IdentityPanel state={state} send={send} />
             </main>
           )}
           {active === "review" && (
@@ -851,7 +964,16 @@ export default function App() {
                 A record of the specimens you explored and the questions worth
                 revisiting.
               </p>
-              {state.journal.length ? (
+              {adapt?.hide_private ? (
+                <div className="empty-state">
+                  <EyeOffIcon />
+                  <h2>Hidden while others are watching.</h2>
+                  <p>
+                    DentaVerse sees more than one person, so personal notes stay
+                    private. They return when you are alone.
+                  </p>
+                </div>
+              ) : state.journal.length ? (
                 <div className="journal-list">
                   {state.journal.map((entry) => (
                     <article className="card journal-entry" key={entry.id}>
@@ -888,6 +1010,16 @@ export default function App() {
               )}
             </main>
           )}
+          {active === "quiz" && (
+            <main className="page">
+              <Quiz
+                key={state.profile.id}
+                state={state}
+                send={send}
+                onExit={() => go(s.isolated ? "workbench" : "studio")}
+              />
+            </main>
+          )}
           {active === "guide" && (
             <main className="page">
               <Eyebrow>Interaction guide</Eyebrow>
@@ -899,24 +1031,24 @@ export default function App() {
               <div className="gesture-grid">
                 {[
                   [
-                    "↔",
-                    "Switch instruments with a wave",
-                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → No instrument. Hold still briefly before another wave.",
+                    "○",
+                    "Draw a circle: next layer",
+                    "Point your right index finger and draw a circle in the air. DollarPy recognises it and moves to the next tissue layer.",
                   ],
                   [
                     "V",
-                    "Confirm your selection",
-                    "Select tooth 16, then draw a V to isolate it. With the mirror active, V confirms its placement.",
-                  ],
-                  [
-                    "○",
-                    "Explore the tissue layers",
-                    "Draw a circle to open enamel exploration on an isolated specimen.",
+                    "Draw a V: confirm or read aloud",
+                    "With the mirror active, a V confirms its placement. Otherwise DentaVerse reads the current layer aloud.",
                   ],
                   [
                     "Z",
-                    "Pause the session",
-                    "Draw a Z to stop interaction and retain the scene. Resume explicitly when ready.",
+                    "Draw a Z: pause",
+                    "Draw a Z to pause and keep the scene exactly as it is.",
+                  ],
+                  [
+                    "↔",
+                    "Switch instruments with a wave",
+                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → No instrument. Hold still briefly before another wave.",
                   ],
                 ].map(([shape, title, copy]) => (
                   <article className="card gesture-card" key={shape}>
@@ -929,10 +1061,10 @@ export default function App() {
               <div className="notice">
                 <CircleHelp size={22} />
                 <p>
-                  DollarPy matches movement paths. The right-hand wave is ready
-                  in Live hand controls. V, circle and Z use your recorded
-                  templates: collect them in Preferences before using Camera
-                  gestures. Direction alone does not distinguish a gesture.
+                  Every shape is classified by the DollarPy ($P) point-cloud
+                  recogniser from your fingertip path. Lines and scribbles are
+                  rejected rather than guessed. Teach your own versions of each
+                  shape in Preferences to make recognition fit your style.
                 </p>
               </div>
               <Button onClick={() => go(s.isolated ? "workbench" : "setup")}>
@@ -974,16 +1106,17 @@ export default function App() {
                     <option value="gesture">Camera gestures</option>
                   </select>
                 </div>
+                {!state.gate?.enabled && (
                 <div className="preference-row">
                   <div>
-                    <h3>Manual profile preview</h3>
+                    <h3>Demo profiles</h3>
                     <p>
-                      Inspect the different learning content without a Bluetooth
-                      device. This does not count as sensor identification.
+                      Switch learning level without a phone, for example during
+                      a presentation.
                     </p>
                   </div>
                   <select
-                    aria-label="Manual profile preview"
+                    aria-label="Demo profile"
                     value={state.profile.id === "guest" ? "" : state.profile.id}
                     onChange={(e) =>
                       send("preview_profile", { user_id: e.target.value })
@@ -999,6 +1132,7 @@ export default function App() {
                     ))}
                   </select>
                 </div>
+                )}
                 <div className="notice">
                   <GraduationCap size={24} />
                   <div>
@@ -1012,7 +1146,9 @@ export default function App() {
                   </div>
                 </div>
               </section>
-              <section className="card template-card">
+              <TeachShapes state={state} send={send} />
+              <details className="card template-card legacy-templates">
+                <summary>Wrist gesture templates (Camera gestures mode)</summary>
                 <Eyebrow>Gesture template collection</Eyebrow>
                 <h2>Teach the recognizer your movements.</h2>
                 <PosePreview
@@ -1066,8 +1202,8 @@ export default function App() {
                 {state.last_gesture?.reason && (
                   <p role="status">{state.last_gesture.reason}</p>
                 )}
-              </section>
-              <BluetoothPanel state={state} send={send} />
+              </details>
+              <IdentityPanel state={state} send={send} />
             </main>
           )}
         </fieldset>
@@ -1188,11 +1324,15 @@ export default function App() {
               </>
             ) : (
               <>
-                <Hand size={32} />
+                {s.pause_reason === "away" ? <EyeOffIcon /> : <Hand size={32} />}
                 <h2 id="dialog-title">
-                  {s.pause_reason === "tracking"
-                    ? "Let’s get your hand back."
-                    : "Take a moment."}
+                  {s.pause_reason === "away"
+                    ? state.locked
+                      ? "Workspace locked."
+                      : "See you in a moment."
+                    : s.pause_reason === "tracking"
+                      ? "Let’s get your hand back."
+                      : "Take a moment."}
                 </h2>
                 <p>{state.content.recovery}</p>
                 <div className="button-row">
@@ -1311,94 +1451,7 @@ function ToothMap({ selected, select }) {
     </div>
   );
 }
-function BluetoothPanel({ state, send }) {
-  const service = state.services?.bluetooth ?? { status: "stopped" };
-  const active =
-    state.workers.bluetooth ||
-    service.managed ||
-    ["starting", "running", "stopping"].includes(service.status);
-  return (
-    <section className="card bluetooth-panel">
-      <div className="section-heading">
-        <div>
-          <Eyebrow>Bluetooth identity</Eyebrow>
-          <h2>Pick up where you belong.</h2>
-          <p>
-            Discover a DentaVerse peripheral and read its registered application
-            ID.
-          </p>
-          <p>
-            Turn Bluetooth on in Windows first. This service finds DentaVerse
-            BLE peripherals; ordinary paired devices are not listed here.
-          </p>
-        </div>
-        <Bluetooth size={28} />
-      </div>
-      <div className="button-row">
-        <Button
-          secondary
-          disabled={!state.services || active}
-          onClick={() => send("ble_start")}
-        >
-          {service.status === "starting"
-            ? "Starting…"
-            : "Start Bluetooth service"}
-        </Button>
-        <Button
-          secondary
-          disabled={!active || service.status === "stopping"}
-          onClick={() => send("ble_stop")}
-        >
-          {service.status === "stopping"
-            ? "Stopping…"
-            : "Stop Bluetooth service"}
-        </Button>
-        <Button
-          secondary
-          onClick={() => send("ble_scan")}
-          disabled={
-            !state.workers.bluetooth || state.bluetooth.status === "scanning"
-          }
-        >
-          {state.bluetooth.status === "scanning"
-            ? "Scanning…"
-            : "Discover devices"}
-          <Search size={15} />
-        </Button>
-        <span className="tag">{state.bluetooth.status}</span>
-      </div>
-      {state.bluetooth.devices.map((device) => (
-        <div className="device-row" key={device.id}>
-          <strong>{device.name}</strong>
-          <Button
-            secondary
-            onClick={() => send("ble_connect", { device_id: device.id })}
-          >
-            Connect & read ID <ArrowRight size={14} />
-          </Button>
-        </div>
-      ))}
-      {state.bluetooth.status === "connected" && (
-        <Button secondary onClick={() => send("ble_disconnect")}>
-          Disconnect peripheral
-        </Button>
-      )}
-      {state.bluetooth.error && (
-        <p className="inline-error" role="status">
-          {state.bluetooth.error}
-        </p>
-      )}
-      {service.error && (
-        <p className="inline-error" role="status">
-          {service.error}
-        </p>
-      )}
-      {!state.services && (
-        <p role="status">Restart the local server to enable service buttons.</p>
-      )}
-      <small>
-        Device discovery runs only when you select Discover devices.
-      </small>
-    </section>
-  );
+
+function EyeOffIcon() {
+  return <EyeOff size={34} strokeWidth={1.4} />;
 }

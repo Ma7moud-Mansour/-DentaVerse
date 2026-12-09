@@ -30,6 +30,8 @@ export default defineConfig({
       env: {
         DENTAVERSE_DB: process.env.DENTAVERSE_TEST_DB || "../data/e2e.db",
         DENTAVERSE_TCP_PORT: "8767",
+        // Browser tests drive the workspace directly; the phone gate is covered by its own test.
+        DENTAVERSE_PHONE_GATE: process.env.DENTAVERSE_PHONE_GATE || "0",
       },
     },
     {

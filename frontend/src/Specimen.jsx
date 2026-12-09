@@ -379,7 +379,11 @@ export default function Specimen({
         startPoint,
         session: latest.current.session.id,
       };
-      canvas.setPointerCapture(event.pointerId);
+      try {
+        canvas.setPointerCapture(event.pointerId);
+      } catch {
+        // The hand pointer sends synthetic pointer events, which cannot be captured.
+      }
       canvas.style.cursor = "grabbing";
     }
     view.startDrag = onDown;

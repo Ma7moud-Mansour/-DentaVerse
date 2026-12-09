@@ -33,9 +33,14 @@ def validate_path(points: list) -> list[tuple[float, float]]:
 
 
 class GestureLibrary:
-    def __init__(self, path: str | Path, threshold: float = 0.72):
+    """Saved real captures. ``live_pose`` = wrist paths; ``live_hand`` = index-finger air drawings."""
+
+    def __init__(self, path: str | Path, threshold: float = 0.72, origin: str = "live_pose"):
         if not 0 <= threshold <= 1:
             raise ValueError("Threshold must be between 0 and 1")
+        if origin not in {"live_pose", "live_hand"}:
+            raise ValueError("Unknown template origin")
+        self.origin = origin
         self.path = Path(path)
         self.threshold = threshold
         self.records = []
@@ -44,8 +49,8 @@ class GestureLibrary:
             if not isinstance(data, list) or len(data) > 300:
                 raise ValueError("Invalid gesture template library")
             for item in data:
-                if item.get("name") not in NAMES or item.get("origin") != "live_pose":
-                    raise ValueError("Templates must be named live Pose captures")
+                if item.get("name") not in NAMES or item.get("origin") != self.origin:
+                    raise ValueError("Templates must be named live captures of this library's kind")
                 validate_path(item.get("points"))
             self.records = data
 
@@ -59,7 +64,7 @@ class GestureLibrary:
         if len(self.records) >= 300:
             raise ValueError("Template library is full")
         clean = validate_path(points)
-        record = {"name": name, "origin": "live_pose", "points": clean}
+        record = {"name": name, "origin": self.origin, "points": clean}
         records = self.records + [record]
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")

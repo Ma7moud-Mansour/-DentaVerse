@@ -1,4 +1,6 @@
+import hashlib
 import json
+import re
 import sqlite3
 from pathlib import Path
 
@@ -8,6 +10,23 @@ PROFILES = {
     "DV-STUDENT-02": {"id": "DV-STUDENT-02", "name": "Experienced learner", "level": "experienced"},
     "DV-TEACHER-01": {"id": "DV-TEACHER-01", "name": "Teaching demonstrator", "level": "demonstrator"},
 }
+LEVELS = ("beginner", "experienced", "demonstrator")
+ADDRESS = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
+UNSAFE = re.compile(r"[\x00-\x1f\x7f<>]")
+
+
+def user_id_for(address: str) -> str:
+    """The UserID captured over Bluetooth: a stable, non-reversible tag of the device address."""
+    return "DV-" + hashlib.sha256(address.encode("ascii")).hexdigest()[:6].upper()
+
+
+def clean_person_name(value) -> str:
+    if not isinstance(value, str):
+        raise ValueError("Enter the learner's name")
+    name = re.sub(r"\s+", " ", UNSAFE.sub("", value)).strip()
+    if not 1 <= len(name) <= 40:
+        raise ValueError("Use a name of 1–40 characters")
+    return name
 
 
 class Store:
@@ -22,7 +41,47 @@ class Store:
             note TEXT NOT NULL, data TEXT NOT NULL)""")
         self.db.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
         self.db.execute("CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS users (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, level TEXT NOT NULL, device TEXT NOT NULL UNIQUE,
+            device_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS quiz_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL,
+            seconds REAL NOT NULL, level TEXT NOT NULL, taken_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         self.db.commit()
+
+    def users(self) -> list[dict]:
+        rows = self.db.execute("SELECT id,name,level,device,device_name FROM users ORDER BY created_at, id")
+        return [dict(row) for row in rows]
+
+    def link_device(self, address: str, device_name: str, name: str, level: str) -> dict:
+        if not isinstance(address, str) or not ADDRESS.match(address):
+            raise ValueError("Invalid Bluetooth address")
+        if level not in LEVELS:
+            raise ValueError("Choose beginner, experienced or demonstrator")
+        user = {"id": user_id_for(address), "name": clean_person_name(name), "level": level, "device": address,
+                "device_name": UNSAFE.sub("", str(device_name or ""))[:60]}
+        self.db.execute("""INSERT INTO users(id,name,level,device,device_name) VALUES(:id,:name,:level,:device,:device_name)
+            ON CONFLICT(device) DO UPDATE SET name=excluded.name, level=excluded.level, device_name=excluded.device_name""", user)
+        self.db.commit()
+        return user
+
+    def unlink(self, user_id: str) -> None:
+        if self.db.execute("DELETE FROM users WHERE id=?", (user_id,)).rowcount != 1:
+            raise ValueError("That learner is not linked")
+        self.db.commit()
+
+    def save_quiz(self, user_id: str, score: int, total: int, seconds: float, level: str) -> None:
+        self.db.execute("INSERT INTO quiz_results(user_id,score,total,seconds,level) VALUES(?,?,?,?,?)",
+                        (user_id, score, total, round(seconds, 1), level))
+        self.db.commit()
+
+    def leaderboard(self, limit: int = 8) -> list[dict]:
+        """Best result per learner: most correct answers first, then the fastest time."""
+        rows = self.db.execute("""SELECT user_id, score, total, seconds, taken_at FROM (
+                SELECT *, ROW_NUMBER() OVER (PARTITION BY user_id ORDER BY score*1.0/total DESC, seconds ASC, id ASC) AS rank
+                FROM quiz_results) WHERE rank = 1
+            ORDER BY score*1.0/total DESC, seconds ASC LIMIT ?""", (limit,))
+        return [dict(row) for row in rows]
 
     def save(self, session: dict, user_id: str, note: str) -> None:
         existing = self.db.execute("SELECT user_id FROM sessions WHERE id=?", (session["id"],)).fetchone()

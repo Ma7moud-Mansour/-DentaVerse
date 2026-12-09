@@ -1,0 +1,443 @@
+/* Hands-only use: phone sign-in gate, on-screen keyboard and the hand pointer. */
+
+/* ---------------------------------------------------------------- phone sign-in gate */
+.phone-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  padding: 24px 16px;
+  background:
+    radial-gradient(circle at 18% 12%, rgb(219 238 171 / 0.22), transparent 42%),
+    radial-gradient(circle at 85% 90%, rgb(219 238 171 / 0.12), transparent 40%),
+    var(--specimen);
+  color: #eef3e6;
+}
+.gate-card {
+  width: min(560px, 100%);
+  padding: 32px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 22px;
+  background: rgb(255 255 255 / 0.05);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.35);
+  text-align: center;
+}
+.gate-card.wide {
+  width: min(860px, 100%);
+  text-align: left;
+}
+.gate-card h1 {
+  margin: 4px 0 0;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+.gate-card .eyebrow {
+  color: #b7c9a1;
+}
+.gate-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 18px;
+  background: var(--focus);
+  color: var(--forest);
+}
+.gate-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+.gate-head > div {
+  flex: 1;
+  min-width: 220px;
+}
+.gate-sensors {
+  display: flex;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+}
+.gate-sensors li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.08);
+  font-size: 13px;
+}
+.gate-sensors li b {
+  font-weight: 600;
+  color: #cfd8c6;
+}
+.gate-sensors li.ok b {
+  color: var(--focus);
+}
+.gate-sensors li.bad b {
+  color: var(--caution);
+}
+.gate-body {
+  display: grid;
+  gap: 16px;
+}
+.gate-lead {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.55;
+  color: #d7e0cf;
+}
+.gate-hint {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgb(219 238 171 / 0.1);
+  color: #e3ecd6;
+  line-height: 1.5;
+}
+.gate-hint svg {
+  flex: none;
+  color: var(--focus);
+}
+.phone-gate .button {
+  min-height: 46px;
+  padding: 0 20px;
+  font-size: 15px;
+}
+.phone-gate .button:not(.secondary) {
+  border-color: var(--focus);
+  background: var(--focus);
+  color: var(--forest);
+  font-weight: 650;
+}
+.phone-gate .button.secondary {
+  background: rgb(255 255 255 / 0.08);
+  color: #eef3e6;
+  border-color: rgb(255 255 255 / 0.18);
+}
+.phone-gate .button.gate-primary {
+  justify-self: start;
+  min-height: 54px;
+  padding: 0 26px;
+  font-size: 17px;
+  background: var(--focus);
+  color: var(--forest);
+}
+.phone-gate .button:disabled {
+  opacity: 0.5;
+}
+.gate-search {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+.gate-search h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+}
+.gate-search p {
+  margin: 0;
+  color: #c3cfbb;
+}
+.phone-gate .gate-radar {
+  width: 90px;
+  height: 90px;
+  flex: none;
+  margin: 0;
+}
+.phone-gate .radar span {
+  border-color: var(--focus);
+}
+.gate-learners {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gate-learners li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.06);
+}
+.gate-learners li > span:nth-child(2) {
+  display: grid;
+  flex: 1;
+}
+.gate-learners small {
+  color: #aab8a2;
+}
+.gate-options,
+.gate-levels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.gate-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 10px 18px;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.06);
+  color: #eef3e6;
+  font-size: 15px;
+  text-align: left;
+}
+.gate-option span {
+  display: grid;
+}
+.gate-option small {
+  color: #aab8a2;
+}
+.gate-option.selected {
+  border-color: var(--focus);
+  background: rgb(219 238 171 / 0.16);
+}
+.gate-choose h3 {
+  margin: 0 0 10px;
+}
+.gate-steps {
+  margin: 0;
+  padding-left: 22px;
+  line-height: 1.8;
+  font-size: 16px;
+  color: #d7e0cf;
+}
+.phone-gate .device-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.phone-gate .device-row {
+  background: rgb(255 255 255 / 0.06);
+  border-color: rgb(255 255 255 / 0.12);
+  color: #eef3e6;
+}
+.phone-gate .device-row small {
+  color: #aab8a2;
+}
+.phone-gate .device-row .button {
+  min-height: 42px;
+}
+.gate-device {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #cfd8c6;
+}
+.gate-field {
+  display: grid;
+  gap: 6px;
+}
+.gate-field span {
+  color: #b7c9a1;
+  font-size: 13px;
+}
+.gate-field input {
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  border-radius: 12px;
+  background: rgb(0 0 0 / 0.22);
+  color: #fff;
+  font-size: 20px;
+}
+.gate-keyboard {
+  display: grid;
+  gap: 6px;
+}
+.gate-keyboard div {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+.gate-keyboard button {
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 50px;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.08);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.gate-keyboard button.wide {
+  width: 240px;
+}
+.gate-pairing {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: rgb(219 238 171 / 0.12);
+  font-size: 16px;
+}
+.gate-pairing code {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--focus);
+  color: var(--forest);
+  font-size: 20px;
+  letter-spacing: 0.12em;
+}
+.gate-pairing.ok {
+  color: var(--focus);
+}
+.phone-gate .inline-error {
+  color: #ffd9a8;
+}
+.phone-gate.locked .gate-card {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+}
+.spin {
+  animation: spin 1s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (max-width: 640px) {
+  .gate-card {
+    padding: 22px 16px;
+  }
+  .gate-keyboard button {
+    width: 30px;
+    height: 44px;
+    font-size: 14px;
+  }
+  .gate-keyboard button.wide {
+    width: 140px;
+  }
+}
+
+/* ---------------------------------------------------------------- hand pointer */
+.hand-pointer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 100;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+.hand-pointer::before {
+  content: "";
+  position: absolute;
+  left: -19px;
+  top: -19px;
+  width: 38px;
+  height: 38px;
+  border: 3px solid #7cc4a2;
+  border-radius: 50%;
+  background: rgb(124 196 162 / 0.16);
+  box-shadow:
+    0 0 0 2px rgb(255 255 255 / 0.85),
+    0 6px 18px rgb(0 0 0 / 0.3);
+  transition:
+    transform 0.12s ease,
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+.hand-pointer-dot {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1d6b4a;
+  box-shadow: 0 0 0 2px #fff;
+}
+.hand-pointer.hidden {
+  display: none;
+}
+.hand-pointer.hover::before {
+  transform: scale(1.25);
+  border-color: #2f9e6e;
+  background: rgb(47 158 110 / 0.22);
+}
+.hand-pointer.pressed::before {
+  transform: scale(0.72);
+  border-color: #1d6b4a;
+  background: rgb(29 107 74 / 0.55);
+}
+.hand-pointer.grab::before,
+.hand-pointer.grab-active::before {
+  border-color: var(--caution);
+  background: rgb(233 192 143 / 0.2);
+  transform: scale(1.35);
+}
+.hand-pointer.grab-active::before {
+  background: rgb(233 192 143 / 0.5);
+  transform: scale(1.1);
+}
+.hand-pointer-label {
+  position: absolute;
+  left: 16px;
+  top: 12px;
+  font-size: 18px;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.4));
+}
+.hand-hover {
+  outline: 3px solid #2f9e6e !important;
+  outline-offset: 2px;
+}
+.hand-ripple {
+  position: fixed;
+  left: -26px;
+  top: -26px;
+  z-index: 99;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 3px solid #2f9e6e;
+  pointer-events: none;
+  animation: hand-ripple 0.45s ease-out forwards;
+}
+@keyframes hand-ripple {
+  from {
+    opacity: 1;
+    scale: 0.4;
+  }
+  to {
+    opacity: 0;
+    scale: 1.6;
+  }
+}
+.pointer-toggle {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+}
+.pointer-toggle[aria-pressed="true"] {
+  background: var(--focus);
+}
+.pointer-toggle.unavailable {
+  opacity: 0.45;
+}

@@ -18,5 +18,6 @@ data/recordings/
 data/templates/
 data/research/
 models/*.task
+models/*.tflite
 models/*.download
 *.log

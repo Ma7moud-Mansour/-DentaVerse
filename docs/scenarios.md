@@ -1,62 +1,70 @@
 # Usage scenarios
 
-## A Beginner dental student
+Personas come from the target users in the PACT analysis: dental students at different levels and the demonstrators
+who teach them. Each scenario names the sensors involved and the context that changes the interface.
 
-**Context:** A student learning tooth anatomy at a laptop, unfamiliar with gesture interaction. Registered profile level is beginner.
+## A. Mahmoud, second-year student, first session (beginner)
 
-**Prerequisites:** Application running; registered BLE peripheral available; appropriate camera positioning; model identified as reviewed anatomy or schematic.
+**Context:** Evening, studying alone at his laptop. He has never used gesture controls. His iPhone is in his pocket.
 
-1. Discover project BLE devices, explicitly choose one, and read its UserID.
-2. Load the user's beginner instructions and start the molar exercise.
-3. Read the camera explanation, connect the vision worker, calibrate, and explicitly enter tracking mode.
-4. Select tooth 16 from the map and confirm selection using a recorded V gesture or the equivalent manual control.
-5. Isolate the specimen, rotate it, and inspect the selected layer. Record a circle to open layer exploration.
-6. Select the virtual mirror, move it, and confirm placement. The interface names the active tool.
-7. Review the interaction checkpoints, enter a reflection, and save.
-8. Reopen Journal and verify the saved entry and note for this UserID.
+1. Mahmoud opens Session setup and taps **Start Bluetooth**. On his iPhone he opens Settings → Bluetooth.
+2. He taps **Discover devices**. A radar animation runs for about ten seconds and lists nearby devices with signal
+   bars; his iPhone is at the top. He taps **Link**, types his name and keeps the level *Beginner*.
+3. A full-screen greeting appears: "Welcome, Mahmoud · identified by Mahmoud's iPhone · UserID DV-7F3A21". The context
+   bar now shows his name and *Evening*, and the Studio suggests a short quiz.
+4. He starts the camera. His skeleton and both hands (21 points each) appear over the live video. He chooses
+   **Continue with hand controls** and opens tooth 16.
+5. He makes a fist with his left hand and turns the molar; with his right hand he moves the dental mirror and watches
+   the reflection. Pinching with both hands and spreading them zooms in.
+6. He points his right index finger and draws a circle in the air. A green trail follows his fingertip; "○ Next layer ·
+   DollarPy 0.62" flashes and the enamel layer appears. Because he is a beginner, the text stays simple.
+7. He draws a V. DentaVerse reads the enamel description aloud.
+8. After a minute of continuous mid-air work a banner suggests resting his arms. He chooses **Take a break**; the
+   scene pauses and keeps the tooth exactly where it was.
+9. He finishes, writes a reflection, and runs the molar quiz with hints. His score is saved to his own journal and the
+   leaderboard.
 
-**Success:** The student completes the flow, identifies the selected tooth and active tool, and finds their saved reflection. Manual operation remains available if gestures are unsuitable.
+**Success:** Mahmoud is recognised without typing a password, controls the tooth and layers with his hands, gets help
+that matches a beginner, and finds his score and reflection under his own name.
 
-## B Experienced learner
+## B. Sara, final-year student (experienced)
 
-**Context:** The same device hosts a different registered application UserID with an experienced learning profile.
+**Context:** Afternoon, the same laptop, Sara's own phone.
 
-1. Finish or explicitly discard the current session before changing identity.
-2. Read the new UserID over BLE and load a fresh session.
-3. Confirm that content now emphasizes anatomical relationships and self-directed questions, while onboarding is condensed.
-4. Explore the layers, position the mirror, and save a separate reflection.
+1. Sara links her phone with the level *Experienced*. If Mahmoud's session is unsaved, DentaVerse asks whether to save
+   it first.
+2. Her guidance is shorter and asks about relationships ("Describe how dentin surrounds the pulp space"); each layer
+   adds detail such as ameloblasts and odontoblasts.
+3. Her quiz has no hints and a 20-second timer per question. Mahmoud's notes never appear in her journal.
 
-**Success:** The actual guidance differs from beginner mode. Neither progress nor notes from the previous user appear in this user's Journal.
+**Success:** The same tooth produces different content because the identified learner is different.
 
-## C Teaching demonstrator
+## C. Dr. Nour, demonstrator, small-group teaching
 
-**Context:** A demonstrator presents the specimen to a small group using a classroom display.
+**Context:** A classroom display. Three students stand behind her, about 1.5 m from the screen.
 
-1. Load a registered demonstrator profile.
-2. Open tooth 16, enable a layer and read the discussion prompts.
-3. Name the current layer and active tool; move the model to support explanation.
-4. Request reset, cancel once to preserve the view, then explicitly confirm reset when needed.
+1. The camera sees three faces. After a moment the banner reads "3 people watching · presentation mode": labels grow,
+   long text is trimmed and private notes are hidden.
+2. When Dr. Nour steps back to point at the screen, the distance chip reads "≈145 cm · far" and the interface scales up.
+3. She draws a Z to pause on a useful viewpoint and asks the group to name the layer.
 
-**Success:** The display provides teaching prompts and stable labels; reset does not erase saved notes.
+**Success:** The display stays readable from a distance and never exposes personal notes to the audience.
 
-## D Tracking loss
+## D. Stepping away
 
-**Trigger:** The student is manipulating a tool or recording a gesture and their wrist leaves view or visibility becomes unreliable.
+**Trigger:** Mahmoud leaves the desk with the scene open.
 
-1. Cancel the incomplete gesture capture.
-2. Set tracking to lost, freeze manipulation and retain the specimen and tool transforms.
-3. Explain how to return to view. Allow manual mode if the user chooses it.
-4. When tracking becomes available, show readiness but keep the session paused.
-5. Resume only after explicit user confirmation; never replay buffered gesture commands.
+1. After four seconds with nobody in view, DentaVerse pauses and keeps the specimen, tool and layer.
+2. If phone presence is on and his iPhone is out of range, the workspace locks: "Mahmoud's phone moved away".
+3. When he comes back the session resumes with "Welcome back, Mahmoud". Old gestures are never replayed.
 
-**Success:** No unintended command is applied while tracking is lost, and the retained scene resumes without restarting the activity.
+**Success:** No one else can continue his session while he is away, and he loses nothing.
 
-## E Device and network failures
+## E. When things go wrong
 
-- No BLE device: explain the service filter, permit retry and keep manual guest mode visibly distinct.
-- Multiple devices: require selection; never use proximity alone to choose a person.
-- Unknown UserID: preserve the current identity and show an actionable error.
-- BLE disconnect: show identity connection loss; retain the current session and require explicit reconnect.
-- Camera unavailable: show the reason and route to manual operation.
-- TCP worker disconnect: mark the corresponding worker offline; vision loss pauses gesture control.
-- Browser disconnect: disable changes, reconnect, and fetch a full authoritative snapshot before continuing.
+- **Accidental stroke:** a straight line or a scribble is recognised as "not a command" and ignored.
+- **Unclear shape:** "Closest shape was V but not clearly enough; draw it once more, a little slower."
+- **Hand leaves the frame:** manipulation freezes, the scene is kept, and a clear message explains how to resume.
+- **No phone found:** the panel explains how to make an iPhone discoverable; mouse and keyboard remain available.
+- **Camera unavailable:** the reason is shown and every action remains possible with mouse and keyboard.
+- **Worker disconnects:** its status chip turns offline, gesture control pauses, and the browser reconnects to a fresh snapshot.

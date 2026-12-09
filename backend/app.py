@@ -15,12 +15,14 @@ from pydantic import ValidationError
 
 from backend.engine import Engine
 from backend.protocol import MAX_FRAME, Message, read_frame, write_frame
+from backend.speech import Speaker
 from backend.storage import Store
 from backend.supervisor import WorkerSupervisor
 
 ROOT = Path(__file__).resolve().parents[1]
 log = logging.getLogger("dentaverse")
-CONTROLS = {"ble_scan": "bluetooth", "ble_connect": "bluetooth", "ble_disconnect": "bluetooth",
+CONTROLS = {"ble_scan": "bluetooth", "ble_connect": "bluetooth", "ble_disconnect": "bluetooth", "bt_pair": "bluetooth",
+    "draw_record": "vision", "draw_cancel": "vision",
     "vision_calibrate": "vision", "vision_hand": "vision", "capture_start": "vision", "capture_stop": "vision", "capture_cancel": "vision", "template_record": "vision"}
 SERVICE_ACTIONS = {"vision_start": ("vision", True), "vision_stop": ("vision", False), "ble_start": ("bluetooth", True), "ble_stop": ("bluetooth", False)}
 
@@ -36,8 +38,37 @@ class Hub:
         self.worker_tasks = set()
         self.pending_pose = None
         self.pose_task = None
+        self.context_dirty = False
+        self.context_task = None
         self.service_locks = {source: asyncio.Lock() for source in ("vision", "bluetooth")}
         self.supervisor = WorkerSupervisor(ROOT, 8766, self.service_exit)
+        self.speaker = Speaker()
+        self.spoken = None
+        self.engine.state["voice"]["available"] = self.speaker.available
+
+    async def narrate(self):
+        """Read the current narration aloud on the laptop; clear it when the voice finishes."""
+        narration, voice = self.engine.state["narration"], self.engine.state["voice"]
+        if narration is None or not voice["enabled"]:
+            if self.spoken is not None:
+                self.spoken = None
+                await self.speaker.stop()
+            return
+        if narration["id"] == self.spoken or not self.speaker.available:
+            return  # Without a laptop voice the browser speaks it instead.
+        self.spoken = narration["id"]
+        if await self.speaker.say(narration["text"]):
+            task = asyncio.create_task(self._finish_narration(narration["id"], self.speaker.process))
+            self.jobs.add(task)
+            task.add_done_callback(self.jobs.discard)
+
+    async def _finish_narration(self, narration_id, process):
+        await process.wait()
+        current = self.engine.state["narration"]
+        if current and current["id"] == narration_id:
+            self.engine.state["narration"] = None
+            self.spoken = None
+            await self.broadcast()
 
     async def service_exit(self, source, code, expected):
         service = self.engine.state["services"][source]
@@ -93,7 +124,8 @@ class Hub:
                     except Exception:
                         pass
             s = state["session"]
-            context = {"type": "context", "session_id": s["id"], "gesture_active": s["mode"] == "gesture" and not s["paused"], "epoch": s["gesture_epoch"], "hand": state["vision"]["dominant_hand"], "auto_wave": s["mode"] == "hand" and s["wave_enabled"] and not s["paused"] and s["screen"] == "workbench" and s["isolated"]}
+            context = {"type": "context", "session_id": s["id"], "gesture_active": s["mode"] == "gesture" and not s["paused"], "epoch": s["gesture_epoch"], "hand": state["vision"]["dominant_hand"], "auto_wave": s["mode"] == "hand" and s["wave_enabled"] and not s["paused"] and s["screen"] == "workbench" and s["isolated"],
+                **self.engine.worker_context()}
             for source, writer in list(self.workers.items()):
                 try:
                     await write_frame(writer, context)
@@ -116,6 +148,15 @@ class Hub:
                 self.pose_task = asyncio.create_task(self.flush_poses())
                 self.jobs.add(self.pose_task)
                 self.pose_task.add_done_callback(self.jobs.discard)
+            if ack["status"] == "context":
+                # Sensed context changed (presence, audience, distance, pause). Publish the full
+                # state at most a few times per second, never blocking camera ingestion.
+                self.context_dirty = True
+                if self.context_task is None or self.context_task.done():
+                    self.context_task = asyncio.create_task(self.flush_context())
+                    self.jobs.add(self.context_task)
+                    self.context_task.add_done_callback(self.jobs.discard)
+                ack["status"] = "preview"
             return ack
         if message.type in SERVICE_ACTIONS and ack["status"] == "applied":
             source, start = SERVICE_ACTIONS[message.type]
@@ -131,8 +172,15 @@ class Hub:
             if writer:
                 await write_frame(writer, {"type": "command", "command": message.type, "payload": message.payload, "session_id": message.session_id, "epoch": self.engine.state["session"]["gesture_epoch"]})
                 ack["status"] = "dispatched"
+        await self.narrate()
         await self.broadcast()
         return ack
+
+    async def flush_context(self):
+        while self.context_dirty and not self.closing:
+            self.context_dirty = False
+            await self.broadcast()
+            await asyncio.sleep(0.25)
 
     async def flush_poses(self):
         try:
@@ -217,6 +265,7 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
         server = await asyncio.start_server(app.state.hub.handle_worker, "127.0.0.1", tcp_port if tcp_port is not None else int(os.environ.get("DENTAVERSE_TCP_PORT", "8766")))
         app.state.tcp_port = server.sockets[0].getsockname()[1]
         app.state.hub.supervisor.port = app.state.tcp_port
+        await app.state.hub.speaker.warm()
         monitor = asyncio.create_task(app.state.hub.monitor_hand_control())
         app.state.hub.jobs.add(monitor)
         monitor.add_done_callback(app.state.hub.jobs.discard)
@@ -228,6 +277,7 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
                 task.cancel()
             await asyncio.gather(*list(app.state.hub.jobs), return_exceptions=True)
             await app.state.hub.supervisor.close()
+            await app.state.hub.speaker.close()
             for writer in list(app.state.hub.workers.values()):
                 writer.close()
             server.close()

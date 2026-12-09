@@ -91,6 +91,8 @@ test("synthetic hands rotate the tooth, move the mirror and zoom through real so
   const phase = () => state().then((s) => s.hand_control.phase);
   try {
     await expect.poll(() => sensor.session).toBeTruthy();
+    // These synthetic hands drive the specimen; the hand pointer has its own test.
+    await page.addInitScript(() => localStorage.setItem("dv-hand-pointer", "off"));
     await page.goto("/", { waitUntil: "domcontentloaded" });
     if (
       (await state()).session.paused ||

@@ -1,6 +1,20 @@
 # DentaVerse
 
-Gesture-based dental anatomy learning workbench for the HCI Phase II project. The first activity explores FDI 16 with a local React/Three.js interface, Python coordinator, SQLite journal, TCP sensor workers and context-dependent learning guidance.
+A dental-anatomy workbench you control with your hands. Your phone signs you in over Bluetooth, MediaPipe tracks your
+skeleton and both hands, shapes you draw in the air are recognised with DollarPy, and the interface adapts to who you
+are, how far away you sit, who else is watching, whether you are at the desk, how tired your arms are and the time of day.
+
+**Phase III overview, rubric map and 8-minute demo script: [docs/phase-iii.md](docs/phase-iii.md).**
+
+| | |
+|---|---|
+| Phone as key | The workspace opens only for a learner identified by their phone. Discover an iPhone, pair it from inside DentaVerse and link it once; afterwards it signs them in with a welcome screen and locks the workspace when it leaves |
+| Hands only | No mouse needed: the palm moves an on-screen pointer and a thumb–index pinch clicks, drags and scrolls; an on-screen keyboard enters names |
+| Air drawing | Point your index finger and draw ○ (next layer), V (confirm / read aloud) or Z (pause); classified by DollarPy, accidental strokes rejected |
+| Context-aware | Proxemic scaling, presentation mode for audiences, auto-pause when you leave, fatigue coach, night theme, level-based content |
+| Learning | Two-hand 3D molar control, virtual mirror and explorer, tissue layers, voice narration, molar quiz with leaderboard, per-learner journal |
+| Research | One question spec → Google Form (Apps Script), importer and charted report ([guide](docs/research/README-survey.md)) |
+| Design | [Figma file](https://www.figma.com/design/5ZXEIdJmy5PgaRRs4icpdr) imported from the running app, plus [screen exports](deliverables/figma-screens) |
 
 ## Track implementation
 
@@ -14,14 +28,22 @@ Completed code and automated checks do not imply completed participant research,
 
 ## Quick start on Windows
 
-Use Python 3.12 and Node.js 22.19+ or a newer supported LTS. Open PowerShell in the repository.
+Use Python 3.12 and Node.js 22.19+ or a newer supported LTS.
+
+**One click:** double-click `DentaVerse.bat` in the repository folder. The first run installs everything (including the camera models); later runs rebuild the interface only when its source changed, then start the server and open the browser by themselves. Keep the window open while you use DentaVerse and close it to stop. To start without the phone sign-in, run `DentaVerse.bat nophone`.
+
+Or step by step, in PowerShell in the repository:
 
 ```powershell
 powershell -File tools/setup.ps1
 powershell -File tools/run.ps1
 ```
 
-Open http://127.0.0.1:8000. The default is a clearly labelled manual guest workspace; no sensors are fabricated. Choose Anatomy atlas → Inspect specimen. Drag the tooth to rotate, scroll over it to zoom, and drag the selected instrument or its circular grip to move it. Focus the viewer and use arrow keys to rotate, or +/- to zoom. Sliders remain available. Then Finish & review → Save reflection → Open journal.
+Open http://127.0.0.1:8000. DentaVerse starts Bluetooth and the camera by itself and shows **Sign in with your phone**: raise your right hand, move your palm to steer the pointer and pinch thumb and index finger to click. First time: **Link my phone** → on the iPhone open Settings → Bluetooth → choose it → type your name on the on-screen keyboard → **Pair & sign in** → tap **Pair** on the iPhone. Afterwards the phone near the laptop signs you in; taking it away locks the workspace. To run without the phone gate (for example for browser tests), set `DENTAVERSE_PHONE_GATE=0` before starting the server.
+
+Read aloud speaks through the laptop's own voice (Windows speech), so it works in any browser.
+
+Without the gate the default is a clearly labelled manual guest workspace; no sensors are fabricated. Choose Anatomy atlas → Inspect specimen. Drag the tooth to rotate, scroll over it to zoom, and drag the selected instrument or its circular grip to move it. Focus the viewer and use arrow keys to rotate, or +/- to zoom. Sliders remain available. Then Finish & review → Save reflection → Open journal.
 
 Preferences includes **Manual profile preview** to inspect beginner, experienced and demonstrator content. This is explicitly manual and does not count as Bluetooth evidence. Profile changes preserve ownership and request a decision if an activity is unsaved.
 

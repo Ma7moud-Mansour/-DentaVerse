@@ -21,6 +21,23 @@ with connect('ws://127.0.0.1:8001/ws', origin='http://127.0.0.1:5174') as ws:
 `;
 
 export const test = base.extend({
+  // The interface folds fine sliders and the legacy wrist-template tools into
+  // <details>. Tests drive those controls directly, so keep the sections open.
+  page: async ({ page }, use) => {
+    await page.addInitScript(() => {
+      const openAll = () =>
+        document
+          .querySelectorAll("details.fine-controls, details.legacy-templates")
+          .forEach((section) => {
+            section.open = true;
+          });
+      new MutationObserver(openAll).observe(document, {
+        childList: true,
+        subtree: true,
+      });
+    });
+    await use(page);
+  },
   cleanScene: [
     async ({}, use) => {
       await promisify(execFile)(".venv/Scripts/python.exe", ["-c", reset], {

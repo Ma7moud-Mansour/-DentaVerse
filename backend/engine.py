@@ -1,16 +1,35 @@
 import copy
 import math
+import os
 import time
 from collections import deque
 from uuid import UUID, uuid4
 
-from backend.context import LAYERS, content_for
+from backend.airdraw import AirDraw, DRAW_NAMES, DRAW_PHASES
+from backend.context import LAYER_ORDER, LAYERS, content_for
 from backend.protocol import Message, check_fresh
 from backend.preview import validate_camera_image
 from backend.hands import validate_hands
 from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
-from backend.storage import PROFILES, Store
+from backend.storage import LEVELS, PROFILES, Store
+
+POINTER_ZONES = {"off", "ui", "stage"}
+PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
+SCREENS = {"studio", "atlas", "setup", "workbench", "review", "journal", "guide", "preferences", "quiz"}
+
+# Context sensing thresholds (seconds / centimetres). Hysteresis keeps the interface calm.
+AWAY_AFTER, BACK_AFTER = 4.0, 0.8
+AUDIENCE_ON, AUDIENCE_OFF = 1.5, 2.5
+FATIGUE_AFTER, FATIGUE_GAP = 60.0, 8.0
+NEAR_CM, FAR_CM, ZONE_MARGIN = 55.0, 110.0, 8.0
+# Approximate webcam geometry: an adult face is ~15 cm wide; 2*tan(65°/2) ≈ 1.27.
+FACE_CM_FACTOR = 15.0 / 1.27
+
+
+def empty_context() -> dict:
+    return {"presence": "unknown", "people": 0, "audience": False, "distance_cm": None, "zone": None, "fatigue": False,
+            "active_seconds": 0.0, "sensing": False}
 
 
 def new_session() -> dict:
@@ -26,14 +45,25 @@ def number(value, lower: float, upper: float) -> float:
     return float(value)
 
 
+def phone_gate_default() -> bool:
+    """The phone is the key: the workspace opens only for a learner identified over Bluetooth."""
+    return os.environ.get("DENTAVERSE_PHONE_GATE", "1") != "0"
+
+
 class Engine:
-    def __init__(self, store: Store):
+    def __init__(self, store: Store, phone_gate: bool | None = None):
         self.store = store
+        self.phone_gate = phone_gate_default() if phone_gate is None else phone_gate
         self.state = {"profile": copy.deepcopy(PROFILES["guest"]), "identity_source": "manual_guest",
             "pending_identity": None, "session": new_session(), "tracking": "offline",
-            "workers": {"vision": False, "bluetooth": False}, "bluetooth": {"status": "offline", "devices": [], "error": None},
+            "workers": {"vision": False, "bluetooth": False},
+            "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None,
+                "presence": {"enabled": False, "watched": [], "present": []}},
+            "context": empty_context(), "welcome": None, "locked": None, "narration": None,
+            "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
             "vision": {"calibrated": False, "dominant_hand": "right", "capturing": False, "template_counts": {}, "error": None,
-                "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None},
+                "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
+                "draw_counts": {}},
             "services": {name: {"status": "stopped", "managed": False, "error": None} for name in ("vision", "bluetooth")},
             "last_gesture": None, "events": []}
         self.hand_controller = HandControl()
@@ -42,6 +72,11 @@ class Engine:
         self._last_hand_checkpoint = time.monotonic()
         self._last_pose_event = None
         self._last_wave = -math.inf
+        self._absent_since = self._present_since = None
+        self._crowd_since = self._alone_since = None
+        self._active_since = self._last_active = None
+        self._distance = None
+        self._signed_out: set[str] = set()  # Devices that must leave once before signing in again.
         self.seen: set[str] = set()
         self.order: deque[str] = deque()
         self._restore_workspace()
@@ -57,7 +92,7 @@ class Engine:
             return
         try:
             profile_id = record.get("profile_id")
-            if not isinstance(profile_id, str) or profile_id not in PROFILES:
+            if not isinstance(profile_id, str) or profile_id not in self.profiles():
                 raise ValueError("Invalid saved profile")
             saved = record["session"]
             if not isinstance(saved, dict):
@@ -65,7 +100,7 @@ class Engine:
             s = new_session()
             s.update({key: saved[key] for key in s if key in saved})
             UUID(s["id"])
-            if s["screen"] not in {"studio", "atlas", "setup", "workbench", "review", "journal", "guide", "preferences"}:
+            if s["screen"] not in SCREENS:
                 raise ValueError("Invalid saved screen")
             if s["selected_tooth"] is not None and (type(s["selected_tooth"]) is not int or s["selected_tooth"] != 16):
                 raise ValueError("Invalid saved tooth")
@@ -84,12 +119,12 @@ class Engine:
                 raise ValueError("Invalid saved checkpoints")
             if not isinstance(s["note"], str) or len(s["note"]) > 4000 or type(s["gesture_epoch"]) is not int or s["gesture_epoch"] < 0:
                 raise ValueError("Invalid saved reflection or epoch")
-            if s["pause_reason"] not in {None, "manual", "tracking"}:
+            if s["pause_reason"] not in {None, "manual", "tracking", "away"}:
                 raise ValueError("Invalid saved pause state")
             s["gesture_epoch"] += 1
             hand = record.get("hand")
             hand = hand if isinstance(hand, str) and hand in {"left", "right"} else "right"
-            self.state["profile"] = copy.deepcopy(PROFILES[profile_id])
+            self.state["profile"] = copy.deepcopy(self.profiles()[profile_id])
             self.state["identity_source"] = "restored_session"
             self.state["session"] = s
             self.state["vision"]["dominant_hand"] = hand
@@ -99,8 +134,34 @@ class Engine:
             # A malformed checkpoint must not prevent opening the journal.
             return
 
+    def profiles(self) -> dict:
+        """Built-in demo profiles plus learners linked to a Bluetooth device."""
+        linked = {u["id"]: {"id": u["id"], "name": u["name"], "level": u["level"], "device_name": u["device_name"],
+                            "device": u["device"]} for u in self.store.users()}
+        return {**PROFILES, **linked}
+
+    def _linked(self) -> dict:
+        """Device address -> learner for every linked device."""
+        return {u["device"]: u for u in self.store.users()}
+
     def snapshot(self) -> dict:
-        return {**copy.deepcopy(self.state), "content": content_for(self.state), "journal": self.store.journal(self.state["profile"]["id"])}
+        profiles = self.profiles()
+        present = set(self.state["bluetooth"]["presence"]["present"])
+        users = [{"id": u["id"], "name": u["name"], "level": u["level"], "device_name": u["device_name"],
+                  "device_hint": u["device"][-5:], "near": u["device"] in present} for u in self.store.users()]
+        board = [{**row, "name": profiles.get(row["user_id"], {"name": "Former learner"})["name"]} for row in self.store.leaderboard()]
+        state = copy.deepcopy(self.state)
+        state["profile"].pop("device", None)
+        return {**state, "content": content_for(self.state), "journal": self.store.journal(self.state["profile"]["id"]),
+                "users": users, "leaderboard": board}
+
+    def worker_context(self) -> dict:
+        """Extra coordinator context sent to sensor workers with every broadcast."""
+        s, presence = self.state["session"], self.state["bluetooth"]["presence"]
+        watch = sorted(self._linked()) if presence["enabled"] else []
+        return {"presence_watch": watch[:8],
+                "air_draw": s["mode"] == "hand" and not s["paused"] and s["screen"] == "workbench" and s["isolated"]
+                            and self.state["pointer"] != "ui"}
 
     def worker_status(self, source: str, connected: bool):
         self.state["workers"][source] = connected
@@ -115,12 +176,24 @@ class Engine:
             self.state["vision"]["calibration_status"] = "idle"
             self.state["vision"]["calibration_progress"] = 0.0
             self.state["vision"]["pose"] = None
+            self.state["context"] = empty_context()
+            self._absent_since = self._present_since = self._crowd_since = self._alone_since = None
+            self._distance = None
             if self.state["session"]["mode"] in {"gesture", "hand"}:
                 self._pause("tracking")
                 if self._hand_dirty:
                     self.checkpoint()
         elif source == "bluetooth":
             self.state["bluetooth"]["status"] = "idle" if connected else "offline"
+            self.state["bluetooth"]["pairing"] = None
+            if connected and self.phone_gate and self.store.users():
+                self._watch_presence()
+
+    def _watch_presence(self):
+        """Watch every linked phone so the right learner signs in and the workspace locks when they leave."""
+        presence = self.state["bluetooth"]["presence"]
+        if not presence["enabled"]:
+            self.state["bluetooth"]["presence"] = {"enabled": True, "watched": [], "present": []}
 
     def _pause(self, reason: str):
         if self.state["session"]["paused"] and self.state["session"]["pause_reason"] == reason:
@@ -161,6 +234,9 @@ class Engine:
             self._reset_hand_control("waiting", "Open a specimen to use hand controls")
         elif self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
             self._reset_hand_control("waiting", "Finish the gesture recording before controlling the scene")
+        elif self.state["pointer"] == "ui":
+            # The hand pointer is over the interface: a pinch there clicks, it must not grab the specimen.
+            self._reset_hand_control("waiting", "Point at the specimen to grab it")
         elif not self._hand_camera_ready() or pose["control_epoch"] != s["gesture_epoch"]:
             self._reset_hand_control("waiting", "Waiting for fresh hand tracking · open your hand")
         else:
@@ -180,26 +256,114 @@ class Engine:
                 if before != (s["rotation"], s["zoom"], s["tool_position"], s["tool_rotation"]):
                     self._hand_dirty = True
         active = {"rotating", "moving_tool", "zooming", "bimanual"}
+        self._track_fatigue(self.state["hand_control"]["phase"] in active, time.monotonic())
         if self._hand_dirty and (time.monotonic() - self._last_hand_checkpoint >= 0.5 or previous_phase in active and self.state["hand_control"]["phase"] not in active):
             self.checkpoint()
+
+    def _track_fatigue(self, active: bool, now: float):
+        """Mid-air arm work tires quickly ("gorilla arm"); suggest a rest after sustained use."""
+        c = self.state["context"]
+        if active:
+            if self._active_since is None or self._last_active is None or now - self._last_active > FATIGUE_GAP:
+                self._active_since = now
+            self._last_active = now
+        elif self._last_active is not None and now - self._last_active > FATIGUE_GAP:
+            self._active_since = self._last_active = None
+        c["active_seconds"] = float(int(now - self._active_since)) if self._active_since is not None else 0.0
+        if c["active_seconds"] >= FATIGUE_AFTER and not c["fatigue"]:
+            c["fatigue"] = True
+
+    def _sense(self, pose: dict, now: float):
+        """Turn camera observations into context: presence, audience and viewing distance."""
+        c, s = self.state["context"], self.state["session"]
+        faces = pose.get("faces")
+        if faces is None:
+            return
+        c["sensing"] = True
+        body = sum(1 for p in pose["landmarks"][11:13] if p["visibility"] >= .5) if pose["landmarks"] else 0
+        seen = faces["count"] > 0 or body == 2 or bool(pose["hands"])
+        if seen:
+            self._absent_since = None
+            self._present_since = self._present_since or now
+            if c["presence"] != "present" and now - self._present_since >= BACK_AFTER:
+                returning = c["presence"] == "away"
+                c["presence"] = "present"
+                if returning and s["paused"] and s["pause_reason"] == "away":
+                    s.update(paused=False, pause_reason=None)
+                    s["gesture_epoch"] += 1
+                    self._reset_hand_control("waiting", "Welcome back · open your hand to take control")
+                    self._welcome("back")
+        else:
+            self._present_since = None
+            self._absent_since = self._absent_since or now
+            if c["presence"] != "away" and now - self._absent_since >= AWAY_AFTER:
+                c["presence"] = "away"
+                if s["mode"] == "hand" and s["screen"] == "workbench" and not s["paused"]:
+                    self._pause("away")
+                    self.checkpoint()
+        # Audience: two or more faces for a moment switch to a presentation-safe display.
+        crowd = faces["count"] >= 2
+        if crowd:
+            self._alone_since = None
+            self._crowd_since = self._crowd_since or now
+            if not c["audience"] and now - self._crowd_since >= AUDIENCE_ON:
+                c["audience"] = True
+        else:
+            self._crowd_since = None
+            self._alone_since = self._alone_since or now
+            if c["audience"] and now - self._alone_since >= AUDIENCE_OFF:
+                c["audience"] = False
+        c["people"] = faces["count"]
+        # Proxemics: estimate viewing distance from the apparent face width.
+        if faces["largest"] > 0:
+            estimate = FACE_CM_FACTOR / faces["largest"]
+            previous = self._distance if c["distance_cm"] is not None else None
+            # Smooth small changes; jump straight to a new reading after a large move (another person).
+            smoothed = estimate if previous is None or abs(estimate - previous) > 60 else previous + .25 * (estimate - previous)
+            self._distance = max(20.0, min(400.0, smoothed))
+            # Publish 5 cm steps so jitter does not repaint the interface.
+            c["distance_cm"] = int(5 * round(self._distance / 5))
+            zone = c["zone"]
+            d = c["distance_cm"]
+            if zone is None:
+                zone = "near" if d < NEAR_CM else "far" if d > FAR_CM else "medium"
+            elif zone == "near" and d > NEAR_CM + ZONE_MARGIN:
+                zone = "far" if d > FAR_CM else "medium"
+            elif zone == "far" and d < FAR_CM - ZONE_MARGIN:
+                zone = "near" if d < NEAR_CM else "medium"
+            elif zone == "medium":
+                zone = "near" if d < NEAR_CM - ZONE_MARGIN else "far" if d > FAR_CM + ZONE_MARGIN else "medium"
+            c["zone"] = zone
 
     def _checkpoint(self, name: str):
         points = self.state["session"]["checkpoints"]
         if name not in points:
             points.append(name)
 
+    def _welcome(self, kind: str):
+        profile = self.state["profile"]
+        self.state["welcome"] = {"id": str(uuid4()), "kind": kind, "at": time.time(), "name": profile["name"], "level": profile["level"],
+                                 "user_id": profile["id"], "device_name": profile.get("device_name", ""), "source": self.state["identity_source"]}
+
     def _switch(self, user_id: str, source: str):
-        if user_id not in PROFILES:
+        profiles = self.profiles()
+        if user_id not in profiles:
             raise ValueError("Unknown application UserID; register a profile before connecting")
-        self.state["profile"] = copy.deepcopy(PROFILES[user_id])
+        self.state["profile"] = copy.deepcopy(profiles[user_id])
         self.state["identity_source"] = source
         self.state["pending_identity"] = None
+        self.state["locked"] = None
         self.state["session"] = new_session()
+        if source == "bluetooth":
+            self._welcome("hello")
 
     def _identify(self, user_id: str, source: str):
-        if user_id not in PROFILES or user_id == "guest":
+        if user_id not in self.profiles() or user_id == "guest":
             raise ValueError("Unknown application UserID")
         if user_id == self.state["profile"]["id"]:
+            if source == "bluetooth" and self.state["identity_source"] != "bluetooth":
+                self.state["identity_source"] = source
+                self._welcome("hello")
             self.state["identity_source"] = source
             return
         session = self.state["session"]
@@ -218,8 +382,11 @@ class Engine:
                 return {"type": "ack", "event_id": message.event_id, "status": "preview_stale"}
             self.state["vision"]["pose"] = self._pose(message)
             self._last_pose_event = message.event_id
+            context_before = copy.deepcopy((self.state["context"], self.state["session"]["paused"], self.state["welcome"]))
+            self._sense(self.state["vision"]["pose"], time.monotonic())
             self._apply_hand_frame(message)
-            return {"type": "ack", "event_id": message.event_id, "status": "preview"}
+            changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
+            return {"type": "ack", "event_id": message.event_id, "status": "context" if changed else "preview"}
         if message.event_id in self.seen:
             return {"type": "ack", "event_id": message.event_id, "status": "duplicate"}
         session = self.state["session"]
@@ -265,7 +432,7 @@ class Engine:
             raise ValueError("Resume the retained scene before manipulating it")
         if action == "navigate":
             screen = payload.get("screen")
-            if screen not in {"studio", "atlas", "setup", "workbench", "review", "journal", "guide", "preferences"}:
+            if screen not in SCREENS:
                 raise ValueError("Unknown screen")
             s["screen"] = screen
         elif action == "select_tooth":
@@ -321,6 +488,8 @@ class Engine:
         elif action == "pause":
             self._pause("manual")
         elif action == "resume":
+            if self.state["locked"]:
+                raise ValueError(f"Locked while {self.state['locked']['user']}'s phone is away. Bring it back, or turn off phone presence.")
             if s["mode"] == "hand" and not self._hand_camera_ready():
                 raise ValueError("Restore live hand tracking before resuming, or use manual controls")
             if s["mode"] == "gesture" and (self.state["tracking"] != "ready" or not self.state["vision"]["calibrated"] or not self.state["workers"]["vision"]):
@@ -358,6 +527,111 @@ class Engine:
             self._switch(pending["id"], pending["source"])
         elif action == "cancel_identity":
             self.state["pending_identity"] = None
+        elif action == "bt_link":
+            device = next((d for d in self.state["bluetooth"]["devices"] if d["id"] == payload.get("device_id")), None)
+            if device is None:
+                raise ValueError("Choose a device from the latest Bluetooth discovery")
+            if payload.get("level") not in LEVELS:
+                raise ValueError("Choose beginner, experienced or demonstrator")
+            user = self.store.link_device(device["id"], device["name"], payload.get("name"), payload["level"])
+            device["user"] = {"id": user["id"], "name": user["name"], "level": user["level"]}
+            if self.state["profile"]["id"] == user["id"]:
+                self.state["profile"] = copy.deepcopy(self.profiles()[user["id"]])
+            self._signed_out.discard(device["id"])
+            self._identify(user["id"], "bluetooth")
+            if self.phone_gate:
+                self._watch_presence()
+        elif action == "bt_pair":
+            if not self.state["workers"]["bluetooth"]:
+                raise ValueError("Start the Bluetooth service first")
+            device = next((d for d in self.state["bluetooth"]["devices"] if d["id"] == payload.get("device_id")), None)
+            if device is None or device["kind"] != "classic":
+                raise ValueError("Choose a phone from the latest Bluetooth discovery")
+            self.state["bluetooth"]["pairing"] = {"device_id": device["id"], "status": "pairing", "pin": None, "error": None}
+        elif action == "sign_out":
+            if payload.get("confirm") is not True:
+                raise ValueError("Confirm before signing out")
+            own = self.state["profile"].get("device")
+            if own:
+                self._signed_out.add(own)
+            self.state["profile"] = copy.deepcopy(PROFILES["guest"])
+            self.state["identity_source"] = "signed_out"
+            self.state["pending_identity"] = self.state["locked"] = self.state["welcome"] = None
+            self.state["session"] = new_session()
+        elif action == "bt_choose":
+            # Several linked phones are near: the learner picks themselves on the sign-in screen.
+            user = next((u for u in self.store.users() if u["id"] == payload.get("user_id")), None)
+            if user is None or user["device"] not in set(self.state["bluetooth"]["presence"]["present"]):
+                raise ValueError("That learner's phone is not near this laptop")
+            if self.state["identity_source"] == "bluetooth":
+                raise ValueError("Sign out before signing in as another learner")
+            self._signed_out.discard(user["device"])
+            if user["id"] == self.state["profile"]["id"]:
+                self.state["identity_source"] = "bluetooth"
+                self.state["locked"] = None
+                self._welcome("hello")
+            else:
+                self._switch(user["id"], "bluetooth")
+        elif action == "read_aloud":
+            content = content_for(self.state)
+            self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
+        elif action == "stop_reading":
+            self.state["narration"] = None
+        elif action == "voice":
+            if type(payload.get("enabled")) is not bool:
+                raise ValueError("Choose whether voice narration is on")
+            self.state["voice"]["enabled"] = payload["enabled"]
+            if not payload["enabled"]:
+                self.state["narration"] = None
+        elif action == "pointer_zone":
+            zone = payload.get("zone")
+            if zone not in POINTER_ZONES:
+                raise ValueError("Unknown pointer zone")
+            self.state["pointer"] = zone
+        elif action == "bt_unlink":
+            user_id = payload.get("user_id")
+            if not isinstance(user_id, str):
+                raise ValueError("Choose a linked learner")
+            if user_id == self.state["profile"]["id"]:
+                raise ValueError("Switch to another learner before unlinking this one")
+            self.store.unlink(user_id)
+            for device in self.state["bluetooth"]["devices"]:
+                if device.get("user") and device["user"]["id"] == user_id:
+                    device["user"] = None
+        elif action == "bt_presence":
+            if type(payload.get("enabled")) is not bool:
+                raise ValueError("Choose whether presence detection is on")
+            if payload["enabled"] and not self.state["workers"]["bluetooth"]:
+                raise ValueError("Start the Bluetooth service first")
+            if payload["enabled"] and not self.store.users():
+                raise ValueError("Link a phone to a learner before turning on presence")
+            self.state["bluetooth"]["presence"] = {"enabled": payload["enabled"], "watched": [], "present": []}
+            if not payload["enabled"]:
+                self.state["locked"] = None
+                if s["paused"] and s["pause_reason"] == "away":
+                    s.update(paused=False, pause_reason=None)
+        elif action == "dismiss_fatigue":
+            if type(payload.get("rest")) is not bool:
+                raise ValueError("Choose whether to take a rest")
+            self.state["context"].update(fatigue=False, active_seconds=0.0)
+            self._active_since = self._last_active = None
+            if payload["rest"]:
+                self._pause("manual")
+        elif action == "quiz_submit":
+            score, total, seconds = payload.get("score"), payload.get("total"), payload.get("seconds")
+            if type(total) is not int or not 1 <= total <= 50 or type(score) is not int or not 0 <= score <= total:
+                raise ValueError("Invalid quiz result")
+            seconds = number(seconds, 0, 3600)
+            if self.state["profile"]["id"] == "guest":
+                raise ValueError("Identify a learner to keep quiz results")
+            self.store.save_quiz(self.state["profile"]["id"], score, total, seconds, self.state["profile"]["level"])
+        elif action == "narrate_done":
+            self.state["narration"] = None
+        elif action in {"draw_record", "draw_cancel"}:
+            if not self.state["workers"]["vision"]:
+                raise ValueError("Start the camera first")
+            if action == "draw_record" and payload.get("name") not in DRAW_NAMES:
+                raise ValueError("Choose circle, V or Z to teach")
         elif action in {"vision_start", "vision_stop", "ble_start", "ble_stop"}:
             source = "vision" if action.startswith("vision") else "bluetooth"
             service = self.state["services"][source]
@@ -446,11 +720,19 @@ class Engine:
                 if any(key not in {"V", "circle", "Z"} or type(value) is not int or not 0 <= value <= 300 for key, value in counts.items()):
                     raise ValueError("Invalid template counts")
                 self.state["vision"]["template_counts"] = counts
+            if isinstance(p.get("draw_counts"), dict):
+                counts = p["draw_counts"]
+                if any(key not in DRAW_NAMES or type(value) is not int or not 0 <= value <= 300 for key, value in counts.items()):
+                    raise ValueError("Invalid taught-shape counts")
+                self.state["vision"]["draw_counts"] = counts
         elif kind == "GESTURE_REJECTED":
             self.state["last_gesture"] = {"name": "Rejected", "score": p.get("score", 0), "reason": str(p.get("reason", "No reliable match"))[:200]}
         elif kind == "GESTURE_RECOGNIZED":
             if p.get("epoch") != s["gesture_epoch"]:
                 raise ValueError("Gesture capture predates the current control state")
+            if p.get("kind") == "air_draw":
+                self._air_draw(p)
+                return
             if p.get("name") == "wave":
                 if s["mode"] != "hand" or s["paused"] or s["screen"] != "workbench" or not s["isolated"] or not s["wave_enabled"] or not self._hand_camera_ready() or self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
                     raise ValueError("Automatic wave control is not currently active")
@@ -489,6 +771,36 @@ class Engine:
         else:
             raise ValueError("Unsupported vision event")
 
+    def _air_draw(self, p: dict):
+        """Apply a shape drawn in the air with the index finger and recognised by DollarPy."""
+        s = self.state["session"]
+        if s["mode"] != "hand" or s["paused"] or s["screen"] != "workbench" or not s["isolated"] or not self._hand_camera_ready():
+            raise ValueError("Air drawing works in Live hand controls on an open specimen")
+        name, score = p.get("name"), number(p.get("score"), 0, 1)
+        if name not in DRAW_NAMES or p.get("method") != "DollarPy" or p.get("template_origin") not in {"authored_reference", "user_taught"}:
+            raise ValueError("Air drawing needs an accepted DollarPy classification")
+        if score < AirDraw.THRESHOLD:
+            raise ValueError("Drawn shape is below the recognition threshold")
+        if name == "circle":
+            following = LAYER_ORDER[(LAYER_ORDER.index(s["layer"]) + 1) % len(LAYER_ORDER)]
+            self._action("layer", {"layer": following})
+            effect = f"Layer → {LAYERS[following][0]}"
+        elif name == "V":
+            if s["tool"] == "mirror":
+                self._action("place_tool", {})
+                effect = "Mirror placement confirmed"
+            else:
+                content = content_for(self.state)
+                self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
+                effect = "Reading this layer aloud"
+        else:
+            self._pause("manual")
+            self.state["last_gesture"] = {"name": name, "score": score, "reason": None, "effect": "Session paused", "kind": "air_draw"}
+            return
+        s["gesture_epoch"] += 1
+        self._reset_hand_control("waiting", f"{effect} · open your hand to continue")
+        self.state["last_gesture"] = {"name": name, "score": score, "reason": None, "effect": effect, "kind": "air_draw"}
+
     def _pose(self, message):
         p = message.payload
         points, trail = p.get("landmarks"), p.get("trail", [])
@@ -511,10 +823,69 @@ class Engine:
             if not isinstance(wave, dict) or wave.get("phase") not in WAVE_PHASES or type(wave.get("turns")) is not int or not 0 <= wave["turns"] <= 2:
                 raise ValueError("Invalid wave feedback")
             wave = {"phase": wave["phase"], "turns": wave["turns"]}
-        return {"wave": wave, "landmarks": landmarks, "trail": path, "capture_points": count,
+        draw = p.get("draw")
+        if draw is not None:
+            if not isinstance(draw, dict) or draw.get("phase") not in DRAW_PHASES or not isinstance(draw.get("trail", []), list) or len(draw.get("trail", [])) > 120:
+                raise ValueError("Invalid air-drawing feedback")
+            trail = []
+            for point in draw.get("trail", []):
+                if not isinstance(point, list) or len(point) != 2:
+                    raise ValueError("Invalid air-drawing trail")
+                trail.append([number(point[0], -2, 3), number(point[1], -2, 3)])
+            result = draw.get("result")
+            if result is not None and (not isinstance(result, str) or len(result) > 20):
+                raise ValueError("Invalid air-drawing result")
+            score = draw.get("score")
+            draw = {"phase": draw["phase"], "trail": trail, "result": result,
+                    "score": None if score is None else number(score, 0, 1),
+                    "recording": draw.get("recording") if draw.get("recording") in DRAW_NAMES else None}
+        faces = p.get("faces")
+        if faces is not None:
+            if not isinstance(faces, dict) or type(faces.get("count")) is not int or not 0 <= faces["count"] <= 10:
+                raise ValueError("Invalid face summary")
+            faces = {"count": faces["count"], "largest": number(faces.get("largest", 0), 0, 1)}
+        return {"wave": wave, "draw": draw, "faces": faces, "landmarks": landmarks, "trail": path, "capture_points": count,
             "capture_elapsed": number(p.get("capture_elapsed", 0), 0, 9), "timestamp": message.timestamp,
             "image": validate_camera_image(p.get("image")), "hands": validate_hands(p.get("hands", [])),
             "hand_tracking": p.get("hand_tracking") is True, "control_epoch": epoch}
+
+    def _presence(self, present: set, watched: set):
+        """Lock when the signed-in learner's phone leaves; sign in or unlock when a linked phone is near."""
+        s, profile = self.state["session"], self.state["profile"]
+        linked = self._linked()
+        # A signed-out phone may sign in again only after it has left once.
+        self._signed_out.intersection_update(present)
+        own = profile.get("device")
+        if self.state["identity_source"] == "bluetooth" and own:
+            if own not in watched:
+                return
+            if own not in present:
+                if not self.state["locked"]:
+                    self.state["locked"] = {"user": profile["name"], "device_name": profile.get("device_name", "")}
+                    if not s["paused"]:
+                        self._pause("away")
+                        self.checkpoint()
+            elif self.state["locked"]:
+                self.state["locked"] = None
+                if s["paused"] and s["pause_reason"] == "away" and (s["mode"] != "hand" or self._hand_camera_ready()):
+                    s.update(paused=False, pause_reason=None)
+                    s["gesture_epoch"] += 1
+                self._welcome("back")
+            return
+        # Nobody is signed in by phone (guest, restored or demo workspace): a linked phone near signs in.
+        nearby = sorted(linked[a]["id"] for a in present if a in linked and a not in self._signed_out)
+        if own in present and own not in self._signed_out:
+            choice = profile["id"]  # The restored workspace belongs to this phone: keep its work.
+        elif len(nearby) == 1:
+            choice = nearby[0]
+        else:
+            return  # Several linked phones near: the learner chooses on screen.
+        if choice == profile["id"]:
+            self.state["identity_source"] = "bluetooth"
+            self.state["locked"] = None
+            self._welcome("hello")
+        else:
+            self._switch(choice, "bluetooth")
 
     def _bluetooth(self, kind: str, p: dict):
         if kind == "BLE_STATUS":
@@ -528,7 +899,46 @@ class Engine:
                 raise ValueError("Invalid device list")
             if any(not isinstance(d, dict) or not isinstance(d.get("id"), str) or not isinstance(d.get("name"), str) or len(d["id"]) > 100 or len(d["name"]) > 100 for d in devices):
                 raise ValueError("Invalid device information")
-            self.state["bluetooth"]["devices"] = [{"id": d["id"], "name": d["name"]} for d in devices]
+            linked = self._linked()
+            rows = []
+            for d in devices:
+                rssi = d.get("rssi")
+                if rssi is not None and (type(rssi) is not int or not -127 <= rssi <= 20):
+                    raise ValueError("Invalid signal strength")
+                user = linked.get(d["id"])
+                rows.append({"id": d["id"], "name": d["name"], "kind": d.get("kind") if d.get("kind") in {"classic", "ble"} else "ble",
+                             "paired": d.get("paired") is True, "gatt": d.get("gatt") is True, "rssi": rssi,
+                             "category": d.get("category") if d.get("category") in {"phone", "computer", "audio", "wearable", "other"} else "other",
+                             "user": {"id": user["id"], "name": user["name"], "level": user["level"]} if user else None})
+            self.state["bluetooth"]["devices"] = rows
+            # Discovery doubles as sign-in: one linked phone answering with a live signal identifies its learner.
+            # (Windows also lists every phone ever paired, near or not, without a signal.)
+            found = {row["user"]["id"] for row in rows if row["user"] and row["rssi"] is not None and row["id"] not in self._signed_out}
+            if len(found) == 1:
+                self._identify(found.pop(), "bluetooth")
+        elif kind == "BLE_PAIRING":
+            pairing, device_id = self.state["bluetooth"]["pairing"], p.get("device_id")
+            if p.get("status") not in PAIRING_STATES or not isinstance(device_id, str):
+                raise ValueError("Invalid pairing report")
+            if not pairing or pairing["device_id"] != device_id:
+                raise ValueError("Pairing report for a device that was not requested")
+            pin = p.get("pin")
+            if pin is not None and (not isinstance(pin, str) or not pin.isdigit() or not 4 <= len(pin) <= 8):
+                raise ValueError("Invalid pairing code")
+            pairing.update(status=p["status"], pin=pin if pin is not None else pairing["pin"], error=str(p.get("error") or "")[:300] or None)
+            if p["status"] == "paired":
+                for device in self.state["bluetooth"]["devices"]:
+                    if device["id"] == device_id:
+                        device["paired"] = True
+        elif kind == "BT_PRESENCE":
+            watched, present = p.get("watched"), p.get("present")
+            if not isinstance(watched, list) or not isinstance(present, list) or len(watched) > 8 or not set(present) <= set(watched):
+                raise ValueError("Invalid presence report")
+            presence = self.state["bluetooth"]["presence"]
+            if not presence["enabled"]:
+                return
+            presence.update(watched=list(watched), present=list(present))
+            self._presence(set(present), set(watched))
         elif kind == "USER_IDENTIFIED":
             user_id = p.get("user_id")
             if not isinstance(user_id, str):

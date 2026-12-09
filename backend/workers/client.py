@@ -14,6 +14,7 @@ class WorkerClient:
         self.session_id = None
         self.gesture_active = False
         self.auto_wave = False
+        self.context: dict = {}
         self.epoch = 0
         self.hand = "right"
         self.generation = 0
@@ -67,6 +68,7 @@ class WorkerClient:
                         self.session_id = msg["session_id"]
                         self.gesture_active = msg["gesture_active"]
                         self.auto_wave = msg.get("auto_wave") is True
+                        self.context = msg
                         self.epoch = msg["epoch"]
                         self.hand = msg.get("hand", self.hand)
                     elif msg.get("type") == "command":
@@ -87,6 +89,7 @@ class WorkerClient:
                 self.session_id = None
                 self.gesture_active = False
                 self.auto_wave = False
+                self.context = {}
                 for future in list(self.pending.values()):
                     if not future.done():
                         future.set_exception(ConnectionError("Coordinator disconnected before acknowledgement"))

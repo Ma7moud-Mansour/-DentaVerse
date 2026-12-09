@@ -1,4 +1,17 @@
-"""Authoritative context selection; UI displays the returned content."""
+"""Authoritative context selection; the UI displays the returned content.
+
+Context inputs and what they change:
+
+* Identity (Bluetooth-linked learner level)  -> guidance depth, prompts, quiz difficulty.
+* Time of day (local clock)                 -> greeting, suggested activity, dark theme at night.
+* Viewing distance (face size, proxemics)   -> interface scale and how much text is shown.
+* Audience (two or more faces)              -> presentation mode: large labels, private notes hidden.
+* Presence (camera and phone)               -> pause on leaving, welcome back on return.
+* Arm fatigue (sustained mid-air use)       -> rest suggestion.
+* Layer, tool and pause state               -> task text and control help.
+"""
+from datetime import datetime
+
 GUIDANCE = {
     "beginner": {
         "title": "Start with the first molar",
@@ -18,31 +31,94 @@ GUIDANCE = {
 }
 LAYERS = {
     "surface": ("External form", "Rotate the specimen to compare the crown and roots."),
-    "enamel": ("Enamel", "Enamel forms the hard outer covering of the crown."),
+    "enamel": ("Enamel", "Enamel forms the hard outer covering of the crown. It is the most mineralised tissue in the body."),
     "dentin": ("Dentin", "Dentin lies beneath enamel in the crown and surrounds the pulp space."),
-    "pulp": ("Pulp", "The pulp is soft tissue within the internal pulp space; this view is schematic."),
+    "pulp": ("Pulp", "The pulp is soft tissue within the internal pulp space, carrying nerves and blood vessels; this view is schematic."),
 }
+LAYER_ORDER = ("surface", "enamel", "dentin", "pulp")
+# Detail shown to experienced learners in addition to the core layer text.
+LAYER_DEPTH = {
+    "surface": "Note the three roots: two buccal and one palatal, the palatal root being the longest.",
+    "enamel": "Enamel is about 96% mineral by weight and is formed by ameloblasts; it cannot regenerate.",
+    "dentin": "Dentin is about 70% mineral and is formed by odontoblasts, whose processes run in dentinal tubules.",
+    "pulp": "The pulp chamber continues into root canals; the tissue keeps forming secondary dentin throughout life.",
+}
+LEVEL_QUIZ = {"beginner": {"hints": True, "seconds": None}, "experienced": {"hints": False, "seconds": 20},
+              "demonstrator": {"hints": False, "seconds": None}}
 
 
-def content_for(state: dict) -> dict:
-    base = GUIDANCE[state["profile"]["level"]]
+def time_context(now: datetime | None = None) -> dict:
+    hour = (now or datetime.now()).hour
+    if 5 <= hour < 12:
+        return {"period": "morning", "greeting": "Good morning", "suggestion": "A fresh start: try the guided molar exercise.", "theme": "light"}
+    if 12 <= hour < 17:
+        return {"period": "afternoon", "greeting": "Good afternoon", "suggestion": "Keep momentum: explore one tissue layer in depth.", "theme": "light"}
+    if 17 <= hour < 21:
+        return {"period": "evening", "greeting": "Good evening", "suggestion": "Wind down with a short quiz to check what you remember.", "theme": "light"}
+    return {"period": "night", "greeting": "Working late", "suggestion": "Night mode is on. Keep it short: a quick quiz, then rest.", "theme": "dark"}
+
+
+def adaptation(state: dict) -> dict:
+    """Interface adaptation derived from the sensed context."""
+    c = state.get("context") or {}
+    zone = c.get("zone")
+    audience = bool(c.get("audience"))
+    scale = 1.35 if audience or zone == "far" else 1.15 if zone == "medium" else 1.0
+    banners = []
+    if audience:
+        banners.append({"kind": "audience", "text": f"{c.get('people', 2)} people watching · presentation mode: larger labels, private notes hidden"})
+    elif zone == "far":
+        banners.append({"kind": "distance", "text": f"You are about {c.get('distance_cm')} cm away · text enlarged so you can read it"})
+    if c.get("fatigue"):
+        banners.append({"kind": "fatigue", "text": "You have kept your arms raised for a while. Rest them for a moment to avoid fatigue."})
+    if state.get("locked"):
+        lock = state["locked"]
+        banners.append({"kind": "locked", "text": f"Locked: {lock['user']}'s phone moved away. Bring it back to continue."})
+    return {"scale": scale, "presentation": audience, "compact": zone == "far" or audience,
+            "hide_private": audience, "banners": banners}
+
+
+def content_for(state: dict, now: datetime | None = None) -> dict:
+    level = state["profile"]["level"]
+    base = GUIDANCE[level]
     session = state["session"]
     layer_title, layer_text = LAYERS[session["layer"]]
+    if level != "beginner":
+        layer_text = f"{layer_text} {LAYER_DEPTH[session['layer']]}"
     recovery = None
     if session["paused"]:
-        recovery = "Tracking is interrupted. Return your shoulder and wrist to view, then explicitly resume." if session["pause_reason"] == "tracking" else "Your scene is retained. Resume when you are ready."
-        if session["mode"] == "hand" and session["pause_reason"] == "tracking":
-            recovery = "Restore the camera, resume explicitly, then show an open hand before grabbing the specimen."
+        reason = session["pause_reason"]
+        if reason == "away":
+            recovery = "You stepped away, so DentaVerse paused and kept your scene. It resumes as soon as you are back."
+            if state.get("locked"):
+                recovery = f"{state['locked']['user']}'s phone moved away, so this workspace is locked. Bring the phone back to unlock it."
+        elif reason == "tracking":
+            recovery = "Tracking is interrupted. Return your shoulder and wrist to view, then explicitly resume."
+            if session["mode"] == "hand":
+                recovery = "Restore the camera, resume explicitly, then show an open hand before grabbing the specimen."
+        else:
+            recovery = "Your scene is retained. Resume when you are ready."
     tool = session["tool"]
     tool_help = "Rotate the specimen using the view controls." if tool == "hand" else "Move and tilt the virtual mirror to inspect the live reflected model." if tool == "mirror" else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
     if session["mode"] == "hand":
         tool_help = "Show an open palm, then grip or pinch to rotate the specimen. Two pinches control zoom." if tool == "hand" else f"Left fist: rotate the tooth. Right hand: move the {tool} in XYZ and tilt. Both pinches: spread hands to zoom in, bring together to zoom out. Open both palms after zoom. Left-hand depth never zooms."
+        tool_help += " Point your right index finger and draw: circle = next layer, V = confirm / read aloud, Z = pause."
+    when = time_context(now)
+    name = state["profile"]["name"] if state["profile"]["id"] != "guest" else ""
+    adapt = adaptation(state)
+    prompts = base["prompts"][:1] if adapt["compact"] else base["prompts"]
     return {
         **base,
+        "prompts": prompts,
         "layer_title": layer_title,
         "layer_text": layer_text,
         "task": "Choose tooth 16 from the map." if session["selected_tooth"] is None else "Isolate the selected tooth." if not session["isolated"] else "Inspect the specimen, explore its layers, then position the mirror.",
         "tool_help": tool_help,
         "recovery": recovery,
-        "rule": f"profile:{state['profile']['level']};layer:{session['layer']};tool:{tool};paused:{session['paused']}",
+        "greeting": f"{when['greeting']}{', ' + name.split(' ')[0] if name else ''}",
+        "time": when,
+        "adapt": adapt,
+        "quiz": LEVEL_QUIZ[level],
+        "rule": f"profile:{level};layer:{session['layer']};tool:{tool};paused:{session['paused']};time:{when['period']};"
+                f"zone:{(state.get('context') or {}).get('zone')};audience:{adapt['presentation']}",
     }
