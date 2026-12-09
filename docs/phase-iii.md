@@ -73,12 +73,12 @@ Everything below is done with the hands: palm = pointer, pinch = click.
 5. **Context.** Step back → text grows (distance chip changes). A friend leans in → presentation mode. Walk away →
    pause; come back → "Welcome back". Take the phone away (presence on) → locked.
 6. **Second learner.** Link a second phone as Experienced → different guidance, deeper layer text, timed quiz, separate journal.
-7. **Quiz.** Molar quiz → answer with keys 1–4 → result saved to the leaderboard.
+7. **Quiz.** Molar quiz → answer by pinching an option (keys 1–4 also work) → result saved to the leaderboard.
 8. **Sockets.** Show `backend/protocol.py` framing and the worker status chips.
 
 ## Verification
 
-- 166 Python tests (`.venv\Scripts\python.exe -m pytest -q`) and 12 browser tests (`npm --prefix frontend run test:e2e`) pass.
+- 189 Python tests (`.venv\Scripts\python.exe -m pytest -q`) and 16 browser tests (`npm --prefix frontend run test:e2e`) pass.
 - Real hardware on the development laptop: Classic + BLE discovery found paired and nearby devices; linking a
   discovered device signed the learner in with the welcome screen; the camera worker ran with pose, hands and face models.
 - An iPhone link and presence check, and live air-drawing trials, are part of the demo rehearsal.
