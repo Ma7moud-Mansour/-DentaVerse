@@ -11,7 +11,7 @@ import { MousePointer2 } from "lucide-react";
 
 const PINCH_DOWN = 0.33; // thumb–index distance / palm width
 const PINCH_UP = 0.48; // hysteresis: release only when clearly open
-const CLICK_SLOP = 22; // px a pinch may wander and still count as a click
+const DRAG_START = 30; // px the hand must travel while pinched before a click becomes a drag
 const LOST_AFTER = 700; // ms without the hand before the pointer fades
 const CLICK_MAX = 1500; // ms: a longer hold is a hold or drag, never a click
 // Steadiness: the camera finds the palm a few pixels off on every frame. Movements smaller than
@@ -32,7 +32,7 @@ const CLICKABLE =
 
 /** One Euro filter (in screen pixels): steady when the hand is still, responsive when it moves. */
 class OneEuro {
-  constructor(minCutoff = 0.6, beta = 0.012, dCutoff = 1) {
+  constructor(minCutoff = 1.2, beta = 0.02, dCutoff = 1) {
     Object.assign(this, { minCutoff, beta, dCutoff, x: null, dx: 0, t: null });
   }
   static alpha(cutoff, dt) {
@@ -207,13 +207,20 @@ export default function HandPointer({ state, send, enabled }) {
     const ny = Math.min(1, Math.max(0, (hand.center.y - reach.y0) / (reach.y1 - reach.y0)));
     const ratio = hand.pinch_ratio;
     const filtered = { x: L.fx.filter(nx * innerWidth, t), y: L.fy.filter(ny * innerHeight, t) };
-    const radius = L.down?.dragging ? 2 : !L.pinched && ratio < CLOSING ? DEAD_ZONE_CLOSING : DEAD_ZONE;
+    // Closing the fingers and holding the pinch keep the wide dead zone, so the click stays put.
+    const radius = L.down?.dragging ? 2 : L.pinched || ratio < CLOSING ? DEAD_ZONE_CLOSING : DEAD_ZONE;
     L.target = settle(L.target, filtered, radius);
+    // Click or drag is decided by how far the hand itself moved since the pinch, never by the
+    // on-screen pointer still catching up with the hand.
+    const down = L.down;
+    if (down && !down.dragging && down.hand && Math.hypot(L.target.x - down.hand.x, L.target.y - down.hand.y) > DRAG_START)
+      down.dragging = true;
     L.seen = performance.now();
     L.open = hand.gesture === "open_palm" || hand.gesture === "neutral";
-    // Both hands pinching is the two-hand zoom, not a click.
+    // Both hands pinching is the two-hand zoom, not a click. That zoom exists only in Live hand
+    // controls; elsewhere the other hand is ignored (it may be holding the phone during linking).
     const other = pose.hands.find((h) => h.id !== side && h.in_frame);
-    const zooming = other && other.pinch_ratio < PINCH_UP;
+    const zooming = latest.current.handStage && other && other.pinch_ratio < PINCH_UP;
     if (!L.pinched && ratio < PINCH_DOWN && hand.gesture !== "fist" && !zooming) press(L);
     else if (L.pinched && (ratio > PINCH_UP || zooming)) release(L, zooming);
   }, [pose?.timestamp, enabled, side]);
@@ -238,7 +245,17 @@ export default function HandPointer({ state, send, enabled }) {
     const element = !under?.closest?.(CLICKABLE) && L.hover && nearRect(L.hover, point.x, point.y, STICKY) ? L.hover : under;
     // Over the specimen in Live hand controls the pinch grabs the tooth (handled by the coordinator).
     const grab = latest.current.handStage && zoneOf(element) === "stage";
-    L.down = { x: point.x, y: point.y, element, grab, dragging: false, scroller: null, lastY: point.y, at: performance.now() };
+    L.down = {
+      x: point.x,
+      y: point.y,
+      hand: L.target ? { ...L.target } : null,
+      element,
+      grab,
+      dragging: false,
+      scroller: null,
+      lastY: point.y,
+      at: performance.now(),
+    };
     if (!element || grab) return;
     element.dispatchEvent(pointerEvent("pointerdown", point.x, point.y, 1));
     element.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: point.x, clientY: point.y }));
@@ -299,13 +316,15 @@ export default function HandPointer({ state, send, enabled }) {
         return;
       }
       const shown = L.shown ?? { ...L.target };
-      shown.x += (L.target.x - shown.x) * 0.35;
-      shown.y += (L.target.y - shown.y) * 0.35;
-      // Keep a pinch still for clicking until it clearly becomes a drag.
+      shown.x += (L.target.x - shown.x) * 0.5;
+      shown.y += (L.target.y - shown.y) * 0.5;
+      // Keep a pinch still for clicking until the hand clearly drags.
+      // (The pointer catches up quietly behind a held click, so a drag starts from where the hand is.)
       let display = shown;
-      if (L.down && !L.down.dragging) {
-        if (Math.hypot(shown.x - L.down.x, shown.y - L.down.y) > CLICK_SLOP) L.down.dragging = true;
-        else display = { x: L.down.x, y: L.down.y };
+      if (L.down && !L.down.dragging) display = { x: L.down.x, y: L.down.y };
+      else if (L.down && !L.down.started) {
+        L.down.started = true; // First frame of a drag: scroll from here, without a jump.
+        L.down.lastY = shown.y;
       }
       L.shown = shown;
       if (ring.current) ring.current.style.transform = `translate(${display.x}px, ${display.y}px)`;

@@ -278,3 +278,10 @@
 - Leftover workers: a window closed with X had left the old Bluetooth worker running; it then served the next server with old code. Workers started by the server now exit by themselves when that server ends (parent process watch). Verified: after killing the server, both workers ended within 3 s.
 - Hand pointer: filtering now works in screen pixels (One Euro, steadier at rest), a soft 7 px dead zone removes tremor without jumps, a 16 px dead zone while the fingers close for a pinch keeps the pointer on the button, a control stays targeted 14 px beyond its edge, and the reach box is wider (less hand-to-screen gain).
 - Tests: 189 Python tests and 13 browser tests pass.
+
+## 2026-12-09 Pinch click fixed
+
+- The pinch stopped clicking when the learner's other hand was in view, for example holding the iPhone during linking: a relaxed or closed other hand counted as the two-hand zoom and cancelled every click. The other hand now matters only in Live hand controls, where the two-hand zoom exists. A browser test reproduced the failure on the previous code (pointer stayed at "hover") and passes now.
+- Click or drag is now decided by how far the hand moved while pinched (30 px beyond the hold dead zone), not by the on-screen pointer still catching up; the pointer filter is lighter (less lag) since the dead zone already removes tremor.
+- New browser tests: the phone-holding hand, a pinch with a palm shift, a pinch moved far (drag, no click) and a slow approach with tremor. 189 Python tests and 16 browser tests pass.
+
