@@ -167,7 +167,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""}`}
+      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""}`}
       style={{ "--ui-scale": adapt?.scale ?? 1 }}
     >
       <WelcomeSplash welcome={state.welcome} />
@@ -614,6 +614,11 @@ export default function App() {
                     <strong>{state.content.layer_title}.</strong>{" "}
                     {state.content.layer_text}
                   </p>
+                  {state.content.hint && (
+                    <p className="mood-hint" role="status">
+                      {state.content.hint}
+                    </p>
+                  )}
                   <button
                     className="text-button"
                     onClick={voice.reading ? voice.stop : voice.read}

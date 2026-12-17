@@ -14,6 +14,7 @@ from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
+from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
 
 POINTER_ZONES = {"off", "ui", "stage"}
 PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
@@ -34,7 +35,7 @@ def empty_face() -> dict:
 
 def empty_context() -> dict:
     return {"presence": "unknown", "people": 0, "audience": False, "distance_cm": None, "zone": None, "fatigue": False,
-            "active_seconds": 0.0, "sensing": False}
+            "active_seconds": 0.0, "sensing": False, "emotion": None}
 
 
 def new_session() -> dict:
@@ -86,6 +87,8 @@ class Engine:
         self._face_absent_since = None
         self._face_streak: tuple[str | None, int] = (None, 0)
         self._enroll: dict | None = None
+        self.expression = ExpressionTracker()
+        self._emotion_quiet: dict[str, float] = {}  # emotion -> time until which its suggestion stays dismissed
         self.seen: set[str] = set()
         self.order: deque[str] = deque()
         self._restore_workspace()
@@ -190,6 +193,7 @@ class Engine:
             self._absent_since = self._present_since = self._crowd_since = self._alone_since = None
             self._distance = None
             self.state["face"] = empty_face()
+            self.expression.reset()
             self._enroll = None
             self._face_streak = (None, 0)
             if self.state["session"]["mode"] in {"gesture", "hand"}:
@@ -327,6 +331,11 @@ class Engine:
             if c["audience"] and now - self._alone_since >= AUDIENCE_OFF:
                 c["audience"] = False
         c["people"] = faces["count"]
+        if pose.get("expression_sensing"):
+            # Facial expression: only with exactly one face in view (whose face would it be otherwise?).
+            emotion = self.expression.update(pose["expression"] if faces["count"] == 1 else None, now)
+            label = emotion["label"] if emotion else None
+            c["emotion"] = None if label is None else {"label": label, "dismissed": self._emotion_quiet.get(label, -math.inf) > now}
         # Proxemics: estimate viewing distance from the apparent face width.
         if faces["largest"] > 0:
             estimate = FACE_CM_FACTOR / faces["largest"]
@@ -620,6 +629,14 @@ class Engine:
             self.state["face"]["enroll"] = None
         elif action == "face_forget":
             self.store.forget_face(payload.get("user_id") if isinstance(payload.get("user_id"), str) else "")
+        elif action == "dismiss_emotion":
+            emotion = self.state["context"].get("emotion")
+            if not emotion:
+                raise ValueError("No expression suggestion is showing")
+            self._emotion_quiet[emotion["label"]] = time.monotonic() + 90.0
+            emotion["dismissed"] = True
+            if payload.get("rest") is True:
+                self._pause("manual")
         elif action == "read_aloud":
             content = content_for(self.state)
             self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
@@ -974,7 +991,10 @@ class Engine:
             if not isinstance(faces, dict) or type(faces.get("count")) is not int or not 0 <= faces["count"] <= 10:
                 raise ValueError("Invalid face summary")
             faces = {"count": faces["count"], "largest": number(faces.get("largest", 0), 0, 1)}
-        return {"wave": wave, "draw": draw, "faces": faces, "landmarks": landmarks, "trail": path, "capture_points": count,
+        expression = p.get("expression")
+        if expression is not None:
+            expression = validate_expression(expression)
+        return {"wave": wave, "draw": draw, "faces": faces, "expression": expression, "expression_sensing": "expression" in p, "landmarks": landmarks, "trail": path, "capture_points": count,
             "capture_elapsed": number(p.get("capture_elapsed", 0), 0, 9), "timestamp": message.timestamp,
             "image": validate_camera_image(p.get("image")), "hands": validate_hands(p.get("hands", [])),
             "hand_tracking": p.get("hand_tracking") is True, "control_epoch": epoch}

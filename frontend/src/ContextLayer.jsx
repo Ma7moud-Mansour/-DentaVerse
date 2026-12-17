@@ -15,7 +15,21 @@ import {
   VolumeX,
   ScanFace,
   LogOut,
+  Smile,
+  Frown,
+  Meh,
+  Annoyed,
+  Zap,
 } from "lucide-react";
+
+export const MOODS = {
+  neutral: { icon: Meh, label: "Neutral" },
+  happy: { icon: Smile, label: "Happy" },
+  surprised: { icon: Zap, label: "Surprised" },
+  confused: { icon: Annoyed, label: "Confused" },
+  sad: { icon: Frown, label: "Down" },
+  tired: { icon: Coffee, label: "Tired" },
+};
 
 const PERIOD_ICON = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon };
 const LEVEL_LABEL = {
@@ -73,6 +87,15 @@ export function ContextBar({ state, send }) {
         title: c.audience ? "Presentation mode" : undefined,
       },
     );
+    if (c.emotion && MOODS[c.emotion.label])
+      chips.push({
+        key: "mood",
+        icon: MOODS[c.emotion.label].icon,
+        text: MOODS[c.emotion.label].label,
+        title: "Facial expression read from the camera (blendshape scores only, no image kept)",
+        on: c.emotion.label !== "neutral",
+        warn: ["confused", "tired", "sad"].includes(c.emotion.label),
+      });
     if (c.distance_cm)
       chips.push({
         key: "distance",
@@ -116,13 +139,21 @@ export function ContextBanners({ state, send }) {
   return (
     <div className="context-banners">
       {banners.map((banner) => (
-        <div key={banner.kind} className={`context-banner ${banner.kind}`} role="status">
-          {banner.kind === "fatigue" ? <Coffee size={17} /> : banner.kind === "locked" ? <Lock size={17} /> : banner.kind === "audience" ? <Users size={17} /> : <Ruler size={17} />}
+        <div key={banner.kind} className={`context-banner ${banner.kind} ${banner.mood ? `mood-${banner.mood}` : ""}`} role="status">
+          {banner.kind === "emotion" ? (() => { const Icon = MOODS[banner.mood]?.icon ?? Meh; return <Icon size={17} />; })() : banner.kind === "fatigue" ? <Coffee size={17} /> : banner.kind === "locked" ? <Lock size={17} /> : banner.kind === "audience" ? <Users size={17} /> : <Ruler size={17} />}
           <span>{banner.text}</span>
           {banner.kind === "fatigue" && (
             <span className="banner-actions">
               <button onClick={() => send("dismiss_fatigue", { rest: true })}>Take a break</button>
               <button onClick={() => send("dismiss_fatigue", { rest: false })}>Keep going</button>
+            </span>
+          )}
+          {banner.kind === "emotion" && (
+            <span className="banner-actions">
+              {banner.mood === "confused" && <button onClick={() => send("read_aloud")}>Read it aloud</button>}
+              {banner.mood === "tired" && <button onClick={() => send("dismiss_emotion", { rest: true })}>Take a break</button>}
+              {banner.mood === "happy" && <button onClick={() => { send("dismiss_emotion"); send("navigate", { screen: "quiz" }); }}>Open the quiz</button>}
+              <button onClick={() => send("dismiss_emotion")}>{banner.mood === "tired" ? "Keep going" : banner.mood === "happy" ? "Not now" : "I'm fine"}</button>
             </span>
           )}
           {banner.kind === "locked" && !state.gate?.enabled && (

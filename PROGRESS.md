@@ -294,3 +294,12 @@
 - Tests: 202 Python tests (13 new in `tests/test_faceid.py`, synthetic embeddings plus a real-model blank-frame check) and 16 browser tests pass; build passes.
 - Live: on the development laptop the camera worker loaded both models and reported one face with an embedding. Enrolling and recognising real learners, and measuring accept/reject rates, remain user checks.
 - Live trial with two people: while Borham was signed in, his friend's face opened the friend's workspace. Fixed: a recognised face signs in only when nobody is signed in; to switch, the current learner signs out (Sign out is now in the top context bar, also on narrow screens). New test reproduces Borham → friend → Borham with sign-outs. 203 Python tests pass.
+
+## 2026-12-18 Phase IV: facial expression monitoring and an emotion-adaptive interface
+
+- Vision worker: MediaPipe Face Landmarker with blendshapes (~5 Hz); nine expression features (0–1) travel in POSE_FRAME. No image leaves the worker.
+- `backend/expression.py`: smoothing, per-emotion hold times and FACS-style rules for happy, surprised, confused, sad and tired (eyes shut > 1 s or yawning); neutral otherwise. Only a single face drives the mood.
+- Adaptation (`backend/context.py`): confused/sad → core text only, plain-language tip, larger reading text, read-aloud offer; tired → break suggestion (pauses on request); happy → quiz challenge; surprised → extra detail even for beginners. Mood chip in the context bar; suggestions can be dismissed for 90 s.
+- Model: `tools/download_expression_model.py`; setup and one-click start include it.
+- Tests: 215 Python tests (12 new, synthetic scores) and 16 browser tests pass; build passes. Live: blendshape features streamed and a calm face classified as neutral. Per-emotion accuracy with participants remains to be measured.
+

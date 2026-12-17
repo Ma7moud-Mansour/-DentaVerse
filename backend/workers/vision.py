@@ -8,6 +8,7 @@ from pathlib import Path
 
 from backend.airdraw import AirDraw
 from backend.faceid import FaceEmbedder
+from backend.expression import summarise as summarise_expression
 from backend.gestures import GestureLibrary
 from backend.hands import HandTracker, CONNECTIONS as HAND_CONNECTIONS
 from backend.pose import PoseTracker
@@ -67,6 +68,8 @@ async def run(args):
     frame_count = 0
     face_detector = None
     face_id = None
+    face_landmarker = None
+    expression = None
     last_face_id = 0.0
 
     async def publish_status(now, force=False):
@@ -101,6 +104,12 @@ async def run(args):
                 face_id = FaceEmbedder(args.face_id_detector, args.face_id_model)
             except Exception as exc:  # An OpenCV build without the face module must not stop the camera.
                 logging.warning("Face identification unavailable: %s", exc)
+        if Path(args.expression_model).is_file():
+            # Expression monitoring: nine blendshape scores leave this process, never the image.
+            face_landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(mp.tasks.vision.FaceLandmarkerOptions(
+                base_options=mp.tasks.BaseOptions(model_asset_path=str(args.expression_model)),
+                running_mode=mp.tasks.vision.RunningMode.VIDEO, num_faces=1, output_face_blendshapes=True,
+                min_face_detection_confidence=0.6, min_face_presence_confidence=0.6, min_tracking_confidence=0.6))
         faces = None
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as landmarker, mp.tasks.vision.HandLandmarker.create_from_options(hand_options) as hand_landmarker:
             while True:
@@ -123,6 +132,9 @@ async def run(args):
                     last_face_id = now
                     seen = await asyncio.to_thread(face_id.embed, frame)
                     await transport.emit("FACE_SEEN", seen)
+                if face_landmarker is not None and frame_count % 3 == 1:
+                    marks = face_landmarker.detect_for_video(camera_image, int(now * 1000) + 1)
+                    expression = summarise_expression(marks.face_blendshapes[0]) if marks.face_blendshapes else None
                 detections = []
                 for index, landmarks in enumerate(hand_result.hand_landmarks):
                     category = hand_result.handedness[index][0]
@@ -234,6 +246,8 @@ async def run(args):
                     preview["draw"] = air.feedback
                     if faces is not None:
                         preview["faces"] = faces
+                    if face_landmarker is not None:
+                        preview["expression"] = expression
                     preview["hands"] = hands
                     preview["hand_tracking"] = True
                     preview["control_epoch"] = transport.epoch
@@ -289,6 +303,8 @@ async def run(args):
         cam.release()
         if face_detector is not None:
             face_detector.close()
+        if face_landmarker is not None:
+            face_landmarker.close()
         if not args.no_preview:
             cv2.destroyAllWindows()
         network.cancel()
@@ -304,6 +320,7 @@ def main():
     parser.add_argument("--templates", default=str(ROOT / "data" / "templates" / "gestures.json"))
     parser.add_argument("--drawn-templates", default=str(ROOT / "data" / "templates" / "air-drawing.json"))
     parser.add_argument("--face-model", default=str(ROOT / "models" / "blaze_face_short_range.tflite"))
+    parser.add_argument("--expression-model", default=str(ROOT / "models" / "face_landmarker.task"))
     parser.add_argument("--face-id-detector", default=str(ROOT / "models" / "face_detection_yunet_2023mar.onnx"))
     parser.add_argument("--face-id-model", default=str(ROOT / "models" / "face_recognition_sface_2021dec.onnx"))
     parser.add_argument("--face-id-interval", type=float, default=0.4, help="Seconds between face identification samples")

@@ -45,6 +45,8 @@ The preview now carries `hand_tracking: true` and `hands: [...]`. It permits at 
 - Worker: `{"type":"context","session_id":"...","gesture_active":true,"epoch":4,"hand":"right"}`. Workers cancel a capture on context/epoch invalidation.
 - Worker control: `{"type":"command","command":"capture_start","session_id":"...","epoch":4,"payload":{}}`.
 
+POSE_FRAME may include `expression: {smile, frown, brow_down, brow_up, jaw_open, eyes_closed, eyes_wide, squint, mouth_press}` (0–1 each, or null without exactly one face); see [facial expression](facial-expression.md). UI action `dismiss_emotion {rest?}` quiets the current suggestion for 90 s.
+
 POSE_FRAME may now include `image: {data: "base64 JPEG bytes", width: 640, height: 480}` for the requested local live video. The JPEG is mirrored to match the landmark display and comes from the same source frame. Width/height preserve the frame aspect ratio within 640×480; base64 data is bounded to 42,000 characters and validated as JPEG. The complete message still fits the existing 64 KiB limit. Both video and points are ephemeral, excluded from journal/checkpoint/history persistence, and discarded on worker loss. Missing image remains valid for older coordinate-only workers.
 
 Personal participant details do not belong in protocol payloads. The latest 20 applied event labels are included for debugging. They are not research results or a durable clinical audit log.

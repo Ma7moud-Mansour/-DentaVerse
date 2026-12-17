@@ -19,6 +19,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Face model download failed.' }
         & '.\.venv\Scripts\python.exe' tools/download_face_id_models.py
         if ($LASTEXITCODE -ne 0) { throw 'Face identification model download failed.' }
+        & '.\.venv\Scripts\python.exe' tools/download_expression_model.py
+        if ($LASTEXITCODE -ne 0) { throw 'Expression model download failed.' }
     }
     Push-Location -LiteralPath frontend
     try {

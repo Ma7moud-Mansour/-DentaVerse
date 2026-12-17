@@ -85,3 +85,37 @@
 .signout-chip:hover {
   border-color: var(--focus);
 }
+
+/* Facial expression: the interface adapts to the learner's current emotion. */
+.mood-hint {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--focus);
+  border-radius: 8px;
+  background: rgb(219 238 171 / 0.14);
+  font-size: 1.05em;
+  line-height: 1.5;
+}
+.context-banner.emotion.mood-confused,
+.context-banner.emotion.mood-sad {
+  border-color: #c9b26a;
+}
+.context-banner.emotion.mood-happy {
+  border-color: var(--focus);
+}
+/* Confused or down: calmer, larger reading text in the inspector. */
+.app.mood-confused .inspector p,
+.app.mood-sad .inspector p {
+  font-size: 1.06em;
+  line-height: 1.6;
+}
+/* Tired: soften the contrast a little. */
+.app.mood-tired .specimen-stage,
+.app.mood-tired .inspector {
+  filter: saturate(0.85) brightness(0.97);
+  transition: filter 0.6s ease;
+}
+/* Happy: a gentle highlight on the quiz entry. */
+.app.mood-happy .nav-item:nth-child(4) {
+  box-shadow: 0 0 0 2px var(--focus) inset;
+}
