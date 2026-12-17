@@ -35,6 +35,7 @@ import PosePreview from "./PosePreview";
 import HandControls from "./HandControls";
 import Quiz from "./Quiz";
 import IdentityPanel from "./IdentityPanel";
+import FacePanel from "./FacePanel";
 import PhoneGate from "./PhoneGate";
 import HandPointer, { HandPointerToggle, useHandPointerPreference } from "./HandPointer";
 import {
@@ -143,7 +144,8 @@ export default function App() {
   const pointerLayer = (
     <HandPointer state={state} send={send} enabled={pointer.on && state.workers.vision && connected} />
   );
-  if (state.gate?.enabled && (state.identity_source !== "bluetooth" || state.locked))
+  const signedIn = ["bluetooth", "face"].includes(state.identity_source);
+  if (state.gate?.enabled && (!signedIn || state.locked))
     return (
       <>
         <PhoneGate state={state} send={send} connected={connected} />
@@ -215,14 +217,16 @@ export default function App() {
                 <small>
                   {state.identity_source === "bluetooth"
                     ? `Bluetooth · ${state.profile.id}`
-                    : state.identity_source === "manual_preview"
+                    : state.identity_source === "face"
+                      ? `Face ID · ${state.profile.id}`
+                      : state.identity_source === "manual_preview"
                       ? "Demo profile"
                       : state.identity_source === "restored_session"
                         ? "Restored local session"
                         : "Manual guest session"}
                 </small>
               </div>
-              {state.gate?.enabled && state.identity_source === "bluetooth" && (
+              {state.gate?.enabled && signedIn && (
                 <button
                   className="icon-button"
                   aria-label="Sign out"
@@ -257,7 +261,7 @@ export default function App() {
           ) : (
             <span className="topbar-copy">{state.content.greeting}</span>
           )}
-          <ContextBar state={state} />
+          <ContextBar state={state} send={connected ? send : null} />
           <HandPointerToggle pointer={pointer} available={state.workers.vision} />
           <VoiceToggle voice={voice} />
           <div className="header-status">
@@ -875,6 +879,7 @@ export default function App() {
                 onContinue={() => go("atlas")}
               />
               <IdentityPanel state={state} send={send} />
+              <FacePanel state={state} send={send} connected={connected} />
             </main>
           )}
           {active === "review" && (
@@ -1204,6 +1209,7 @@ export default function App() {
                 )}
               </details>
               <IdentityPanel state={state} send={send} />
+              <FacePanel state={state} send={send} connected={connected} />
             </main>
           )}
         </fieldset>
@@ -1232,7 +1238,9 @@ export default function App() {
             session ·{" "}
             {state.identity_source === "bluetooth"
               ? "Bluetooth identity"
-              : state.identity_source === "restored_session"
+              : state.identity_source === "face"
+                ? "Face identity"
+                : state.identity_source === "restored_session"
                 ? "Restored identity"
                 : "Manual identity"}
           </span>

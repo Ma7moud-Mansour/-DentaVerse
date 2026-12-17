@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import "./styles.css";
 import "./phase3.css";
 import "./hands-only.css";
+import "./faceid.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

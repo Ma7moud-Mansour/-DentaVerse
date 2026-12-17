@@ -14,7 +14,8 @@ if (Get-NetTCPConnection -LocalPort 8000 -State Listen -ErrorAction SilentlyCont
 }
 
 $python = Join-Path $root '.venv\Scripts\python.exe'
-$models = @('pose_landmarker_lite.task', 'hand_landmarker.task', 'blaze_face_short_range.tflite') |
+$models = @('pose_landmarker_lite.task', 'hand_landmarker.task', 'blaze_face_short_range.tflite',
+    'face_detection_yunet_2023mar.onnx', 'face_recognition_sface_2021dec.onnx') |
     ForEach-Object { Join-Path $root "models\$_" }
 if (-not (Test-Path -LiteralPath $python) -or ($models | Where-Object { -not (Test-Path -LiteralPath $_) })) {
     Write-Host 'First run: installing DentaVerse and its camera models. This takes a few minutes...'

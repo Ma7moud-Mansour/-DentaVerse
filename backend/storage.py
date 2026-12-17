@@ -2,6 +2,7 @@ import hashlib
 import json
 import re
 import sqlite3
+import uuid
 from pathlib import Path
 
 PROFILES = {
@@ -18,6 +19,11 @@ UNSAFE = re.compile(r"[\x00-\x1f\x7f<>]")
 def user_id_for(address: str) -> str:
     """The UserID captured over Bluetooth: a stable, non-reversible tag of the device address."""
     return "DV-" + hashlib.sha256(address.encode("ascii")).hexdigest()[:6].upper()
+
+
+def face_user_id() -> str:
+    """UserID for a learner who signs in with their face only (no phone linked)."""
+    return "DV-F" + uuid.uuid4().hex[:5].upper()
 
 
 def clean_person_name(value) -> str:
@@ -42,16 +48,61 @@ class Store:
         self.db.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
         self.db.execute("CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
         self.db.execute("""CREATE TABLE IF NOT EXISTS users (
-            id TEXT PRIMARY KEY, name TEXT NOT NULL, level TEXT NOT NULL, device TEXT NOT NULL UNIQUE,
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, level TEXT NOT NULL, device TEXT UNIQUE,
             device_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        self._allow_learners_without_phone()
+        # One averaged face embedding per learner (128 numbers). Never a face image.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS faces (
+            user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, embedding TEXT NOT NULL,
+            samples INTEGER NOT NULL, enrolled_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         self.db.execute("""CREATE TABLE IF NOT EXISTS quiz_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL,
             seconds REAL NOT NULL, level TEXT NOT NULL, taken_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         self.db.commit()
 
+    def _allow_learners_without_phone(self):
+        """Databases from Phase III required a phone per learner; face-only learners have none."""
+        columns = {row["name"]: row for row in self.db.execute("PRAGMA table_info(users)")}
+        if not columns["device"]["notnull"]:
+            return
+        self.db.executescript("""BEGIN;
+            CREATE TABLE users_new (
+                id TEXT PRIMARY KEY, name TEXT NOT NULL, level TEXT NOT NULL, device TEXT UNIQUE,
+                device_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+            INSERT INTO users_new SELECT id,name,level,device,device_name,created_at FROM users;
+            DROP TABLE users;
+            ALTER TABLE users_new RENAME TO users;
+            COMMIT;""")
+
     def users(self) -> list[dict]:
-        rows = self.db.execute("SELECT id,name,level,device,device_name FROM users ORDER BY created_at, id")
-        return [dict(row) for row in rows]
+        rows = self.db.execute("""SELECT u.id,u.name,u.level,u.device,u.device_name,f.user_id IS NOT NULL AS face
+            FROM users u LEFT JOIN faces f ON f.user_id=u.id ORDER BY u.created_at, u.id""")
+        return [{**dict(row), "face": bool(row["face"])} for row in rows]
+
+    def create_learner(self, name: str, level: str) -> dict:
+        """A learner without a phone, identified by their face."""
+        if level not in LEVELS:
+            raise ValueError("Choose beginner, experienced or demonstrator")
+        user = {"id": face_user_id(), "name": clean_person_name(name), "level": level}
+        self.db.execute("INSERT INTO users(id,name,level,device,device_name) VALUES(:id,:name,:level,NULL,'')", user)
+        self.db.commit()
+        return {**user, "device": None, "device_name": "", "face": False}
+
+    def save_face(self, user_id: str, embedding: list[float], samples: int) -> None:
+        if self.db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone() is None:
+            raise ValueError("Enrol a face for a registered learner")
+        self.db.execute("""INSERT INTO faces(user_id,embedding,samples) VALUES(?,?,?)
+            ON CONFLICT(user_id) DO UPDATE SET embedding=excluded.embedding, samples=excluded.samples,
+            enrolled_at=CURRENT_TIMESTAMP""", (user_id, json.dumps([round(v, 6) for v in embedding]), samples))
+        self.db.commit()
+
+    def faces(self) -> dict[str, list[float]]:
+        return {row["user_id"]: json.loads(row["embedding"]) for row in self.db.execute("SELECT user_id, embedding FROM faces")}
+
+    def forget_face(self, user_id: str) -> None:
+        if self.db.execute("DELETE FROM faces WHERE user_id=?", (user_id,)).rowcount != 1:
+            raise ValueError("No face is enrolled for that learner")
+        self.db.commit()
 
     def link_device(self, address: str, device_name: str, name: str, level: str) -> dict:
         if not isinstance(address, str) or not ADDRESS.match(address):
@@ -66,6 +117,7 @@ class Store:
         return user
 
     def unlink(self, user_id: str) -> None:
+        self.db.execute("DELETE FROM faces WHERE user_id=?", (user_id,))
         if self.db.execute("DELETE FROM users WHERE id=?", (user_id,)).rowcount != 1:
             raise ValueError("That learner is not linked")
         self.db.commit()

@@ -26,7 +26,7 @@ The timestamp above is illustrative. Send the actual current Unix timestamp. Eve
 
 | Source | Events |
 |---|---|
-| vision | TRACKING_STATUS, VISION_STATUS, POSE_FRAME, GESTURE_RECOGNIZED, GESTURE_REJECTED |
+| vision | TRACKING_STATUS, VISION_STATUS, POSE_FRAME, GESTURE_RECOGNIZED, GESTURE_REJECTED, FACE_SEEN (`{count, embedding}`: 128 numbers or null, see [face identification](face-identification.md)) |
 | bluetooth | BLE_STATUS, BLE_DEVICES, USER_IDENTIFIED |
 | ui | navigate, select_tooth, isolate, rotate, zoom, layer, tool, move_tool, place_tool, reset, pause, resume, set_mode, edit_note, save_session, new_session, preview_profile, confirm_identity, cancel_identity |
 | ui worker controls | ble_scan, ble_connect, ble_disconnect, vision_hand, vision_calibrate, capture_start, capture_stop, capture_cancel, template_record |

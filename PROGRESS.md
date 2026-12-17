@@ -285,3 +285,12 @@
 - Click or drag is now decided by how far the hand moved while pinched (30 px beyond the hold dead zone), not by the on-screen pointer still catching up; the pointer filter is lighter (less lag) since the dead zone already removes tremor.
 - New browser tests: the phone-holding hand, a pinch with a palm shift, a pinch moved far (drag, no click) and a slow approach with tremor. 189 Python tests and 16 browser tests pass.
 
+## 2026-12-17 Phase IV: face identification captures the UserID
+
+- New `backend/faceid.py`: the vision worker runs OpenCV YuNet (detection + 5 landmarks) and SFace (128-number embedding) about 2.5 times a second and sends only `FACE_SEEN {count, embedding}`; no face image leaves the worker or is stored.
+- Coordinator: enrolment averages five consistent samples, refuses a face already enrolled as someone else, and stores one embedding per learner (`faces` table). Learners may now be face-only (`DV-Fxxxxx`, no phone); a Phase III database migrates automatically. Matching uses cosine ≥ 0.42 with a 0.06 margin and three consecutive observations. Crowds never sign in; a phone sign-in is never taken over; a signed-out face must leave for 3 s.
+- Interface: face panel on the sign-in screen (hands-only, on-screen keyboard), Session setup and Preferences; Face ID shown in the sidebar, context chip, welcome screen and footer. The phone gate opens for `identity_source` bluetooth or face.
+- Models: `tools/download_face_id_models.py` (OpenCV Zoo, Apache 2.0); `setup.ps1 -WithVision` and `start.ps1` include them.
+- Tests: 202 Python tests (13 new in `tests/test_faceid.py`, synthetic embeddings plus a real-model blank-frame check) and 16 browser tests pass; build passes.
+- Live: on the development laptop the camera worker loaded both models and reported one face with an embedding. Enrolling and recognising real learners, and measuring accept/reject rates, remain user checks.
+- Live trial with two people: while Borham was signed in, his friend's face opened the friend's workspace. Fixed: a recognised face signs in only when nobody is signed in; to switch, the current learner signs out (Sign out is now in the top context bar, also on narrow screens). New test reproduces Borham → friend → Borham with sign-outs. 203 Python tests pass.

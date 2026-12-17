@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from backend.airdraw import AirDraw
+from backend.faceid import FaceEmbedder
 from backend.gestures import GestureLibrary
 from backend.hands import HandTracker, CONNECTIONS as HAND_CONNECTIONS
 from backend.pose import PoseTracker
@@ -65,6 +66,8 @@ async def run(args):
     last_status = last_preview = last_tracking = last_finish = 0.0
     frame_count = 0
     face_detector = None
+    face_id = None
+    last_face_id = 0.0
 
     async def publish_status(now, force=False):
         nonlocal last_status
@@ -72,7 +75,8 @@ async def run(args):
             return
         await transport.emit("VISION_STATUS", {"calibrated": tracker.calibrated, "dominant_hand": tracker.hand,
             "capturing": capture.active, "capture_name": capture.template_name, "template_counts": library.counts, "draw_counts": drawn.counts,
-            "calibration_progress": tracker.progress, "calibration_status": "collecting" if tracker.started is not None else "ready" if tracker.calibrated else "needs_position" if tracker.error else "idle", "error": tracker.error})
+            "calibration_progress": tracker.progress, "calibration_status": "collecting" if tracker.started is not None else "ready" if tracker.calibrated else "needs_position" if tracker.error else "idle", "error": tracker.error,
+            "face_id": face_id is not None})
         last_status = now
 
     try:
@@ -91,6 +95,12 @@ async def run(args):
             face_detector = mp.tasks.vision.FaceDetector.create_from_options(mp.tasks.vision.FaceDetectorOptions(
                 base_options=mp.tasks.BaseOptions(model_asset_path=str(args.face_model)),
                 running_mode=mp.tasks.vision.RunningMode.VIDEO, min_detection_confidence=0.6))
+        if Path(args.face_id_detector).is_file() and Path(args.face_id_model).is_file():
+            # Face identification: only a 128-number embedding leaves this process, never the image.
+            try:
+                face_id = FaceEmbedder(args.face_id_detector, args.face_id_model)
+            except Exception as exc:  # An OpenCV build without the face module must not stop the camera.
+                logging.warning("Face identification unavailable: %s", exc)
         faces = None
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as landmarker, mp.tasks.vision.HandLandmarker.create_from_options(hand_options) as hand_landmarker:
             while True:
@@ -109,6 +119,10 @@ async def run(args):
                     width = frame.shape[1]
                     faces = {"count": min(10, len(found)),
                              "largest": round(max((d.bounding_box.width / width for d in found), default=0.0), 4)}
+                if face_id is not None and transport.connected.is_set() and now - last_face_id >= args.face_id_interval:
+                    last_face_id = now
+                    seen = await asyncio.to_thread(face_id.embed, frame)
+                    await transport.emit("FACE_SEEN", seen)
                 detections = []
                 for index, landmarks in enumerate(hand_result.hand_landmarks):
                     category = hand_result.handedness[index][0]
@@ -290,6 +304,9 @@ def main():
     parser.add_argument("--templates", default=str(ROOT / "data" / "templates" / "gestures.json"))
     parser.add_argument("--drawn-templates", default=str(ROOT / "data" / "templates" / "air-drawing.json"))
     parser.add_argument("--face-model", default=str(ROOT / "models" / "blaze_face_short_range.tflite"))
+    parser.add_argument("--face-id-detector", default=str(ROOT / "models" / "face_detection_yunet_2023mar.onnx"))
+    parser.add_argument("--face-id-model", default=str(ROOT / "models" / "face_recognition_sface_2021dec.onnx"))
+    parser.add_argument("--face-id-interval", type=float, default=0.4, help="Seconds between face identification samples")
     parser.add_argument("--threshold", type=float, default=0.72, help="Initial hypothesis; evaluate using held-out captures")
     parser.add_argument("--no-preview", action="store_true", help="Send live video and coordinates to the browser without a native preview window")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional bounded hardware diagnostic; zero runs until stopped")

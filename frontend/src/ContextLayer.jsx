@@ -13,6 +13,8 @@ import {
   Users,
   Volume2,
   VolumeX,
+  ScanFace,
+  LogOut,
 } from "lucide-react";
 
 const PERIOD_ICON = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon };
@@ -23,11 +25,12 @@ const LEVEL_LABEL = {
 };
 
 /** Live chips showing what the system currently senses and why the interface looks as it does. */
-export function ContextBar({ state }) {
+export function ContextBar({ state, send }) {
   const c = state.context ?? {};
   const time = state.content.time;
   const TimeIcon = PERIOD_ICON[time?.period] ?? Sun;
   const linked = state.identity_source === "bluetooth";
+  const byFace = state.identity_source === "face";
   const chips = [
     {
       key: "time",
@@ -37,17 +40,21 @@ export function ContextBar({ state }) {
     },
     {
       key: "who",
-      icon: linked ? Bluetooth : Eye,
+      icon: linked ? Bluetooth : byFace ? ScanFace : Eye,
       text:
         state.profile.id === "guest"
           ? "Guest"
-          : linked
-            ? `${state.profile.name} · ${LEVEL_LABEL[state.profile.level]}`
+          : byFace
+            ? `${state.profile.name} · Face ID`
+            : linked
+              ? `${state.profile.name} · ${LEVEL_LABEL[state.profile.level]}`
             : state.profile.name,
       title: linked
         ? `Identified by ${state.profile.device_name || "phone"} over Bluetooth`
-        : "Not identified by a phone",
-      on: linked,
+        : byFace
+          ? "Identified by face"
+          : "Not identified by a phone or face",
+      on: linked || byFace,
     },
   ];
   if (c.sensing) {
@@ -88,6 +95,16 @@ export function ContextBar({ state }) {
           {text}
         </span>
       ))}
+      {send && (linked || byFace) && (
+        <button
+          type="button"
+          className="context-chip signout-chip"
+          title={byFace ? "Sign out (step away from the camera before your face signs in again)" : "Sign out (your phone must leave before it signs in again)"}
+          onClick={() => send("sign_out", { confirm: true })}
+        >
+          <LogOut size={13} /> Sign out
+        </button>
+      )}
     </div>
   );
 }
@@ -141,7 +158,11 @@ export function WelcomeSplash({ welcome }) {
         <h1>{visible.kind === "back" ? `Welcome back, ${first}` : `Welcome, ${first}`}</h1>
         <p>
           {LEVEL_LABEL[visible.level]} learner
-          {visible.device_name ? ` · identified by ${visible.device_name}` : ""}
+          {visible.source === "face"
+            ? " · identified by face"
+            : visible.device_name
+              ? ` · identified by ${visible.device_name}`
+              : ""}
         </p>
         {visible.kind !== "back" && <code>UserID {visible.user_id}</code>}
       </div>

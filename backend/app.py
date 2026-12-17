@@ -158,6 +158,11 @@ class Hub:
                     self.context_task.add_done_callback(self.jobs.discard)
                 ack["status"] = "preview"
             return ack
+        if message.source == "vision" and message.type == "FACE_SEEN":
+            # Several face samples a second: publish only when identity or enrolment changed.
+            if ack["status"] != "observed":
+                await self.broadcast()
+            return ack
         if message.type in SERVICE_ACTIONS and ack["status"] == "applied":
             source, start = SERVICE_ACTIONS[message.type]
             task = asyncio.create_task(self.service_action(source, start, message.payload))

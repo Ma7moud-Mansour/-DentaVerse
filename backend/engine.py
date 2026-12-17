@@ -12,7 +12,8 @@ from backend.preview import validate_camera_image
 from backend.hands import validate_hands
 from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
-from backend.storage import LEVELS, PROFILES, Store
+from backend.storage import LEVELS, PROFILES, Store, clean_person_name
+from backend import faceid
 
 POINTER_ZONES = {"off", "ui", "stage"}
 PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
@@ -25,6 +26,10 @@ FATIGUE_AFTER, FATIGUE_GAP = 60.0, 8.0
 NEAR_CM, FAR_CM, ZONE_MARGIN = 55.0, 110.0, 8.0
 # Approximate webcam geometry: an adult face is ~15 cm wide; 2*tan(65°/2) ≈ 1.27.
 FACE_CM_FACTOR = 15.0 / 1.27
+
+
+def empty_face() -> dict:
+    return {"available": False, "faces": 0, "match": None, "enroll": None, "enrolled": None}
 
 
 def empty_context() -> dict:
@@ -59,7 +64,7 @@ class Engine:
             "workers": {"vision": False, "bluetooth": False},
             "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None, "apple_nearby": False,
                 "presence": {"enabled": False, "watched": [], "present": []}},
-            "context": empty_context(), "welcome": None, "locked": None, "narration": None,
+            "context": empty_context(), "face": empty_face(), "welcome": None, "locked": None, "narration": None,
             "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
             "vision": {"calibrated": False, "dominant_hand": "right", "capturing": False, "template_counts": {}, "error": None,
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
@@ -77,6 +82,10 @@ class Engine:
         self._active_since = self._last_active = None
         self._distance = None
         self._signed_out: set[str] = set()  # Devices that must leave once before signing in again.
+        self._face_signed_out: str | None = None  # A face-signed-out learner must leave the camera once.
+        self._face_absent_since = None
+        self._face_streak: tuple[str | None, int] = (None, 0)
+        self._enroll: dict | None = None
         self.seen: set[str] = set()
         self.order: deque[str] = deque()
         self._restore_workspace()
@@ -141,14 +150,15 @@ class Engine:
         return {**PROFILES, **linked}
 
     def _linked(self) -> dict:
-        """Device address -> learner for every linked device."""
-        return {u["device"]: u for u in self.store.users()}
+        """Device address -> learner for every linked device (face-only learners have none)."""
+        return {u["device"]: u for u in self.store.users() if u["device"]}
 
     def snapshot(self) -> dict:
         profiles = self.profiles()
         present = set(self.state["bluetooth"]["presence"]["present"])
         users = [{"id": u["id"], "name": u["name"], "level": u["level"], "device_name": u["device_name"],
-                  "device_hint": u["device"][-5:], "near": u["device"] in present} for u in self.store.users()]
+                  "device_hint": (u["device"] or "")[-5:], "near": bool(u["device"]) and u["device"] in present,
+                  "phone": bool(u["device"]), "face": u["face"]} for u in self.store.users()]
         board = [{**row, "name": profiles.get(row["user_id"], {"name": "Former learner"})["name"]} for row in self.store.leaderboard()]
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
@@ -179,6 +189,9 @@ class Engine:
             self.state["context"] = empty_context()
             self._absent_since = self._present_since = self._crowd_since = self._alone_since = None
             self._distance = None
+            self.state["face"] = empty_face()
+            self._enroll = None
+            self._face_streak = (None, 0)
             if self.state["session"]["mode"] in {"gesture", "hand"}:
                 self._pause("tracking")
                 if self._hand_dirty:
@@ -354,14 +367,14 @@ class Engine:
         self.state["pending_identity"] = None
         self.state["locked"] = None
         self.state["session"] = new_session()
-        if source == "bluetooth":
+        if source in {"bluetooth", "face"}:
             self._welcome("hello")
 
     def _identify(self, user_id: str, source: str):
         if user_id not in self.profiles() or user_id == "guest":
             raise ValueError("Unknown application UserID")
         if user_id == self.state["profile"]["id"]:
-            if source == "bluetooth" and self.state["identity_source"] != "bluetooth":
+            if source in {"bluetooth", "face"} and self.state["identity_source"] not in {"bluetooth", "face"}:
                 self.state["identity_source"] = source
                 self._welcome("hello")
             self.state["identity_source"] = source
@@ -387,6 +400,15 @@ class Engine:
             self._apply_hand_frame(message)
             changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
             return {"type": "ack", "event_id": message.event_id, "status": "context" if changed else "preview"}
+        if message.source == "vision" and message.type == "FACE_SEEN":
+            before = copy.deepcopy((self.state["face"], self.state["profile"]["id"], self.state["identity_source"],
+                                    self.state["welcome"], self.state["pending_identity"]))
+            self._face(message.payload, time.monotonic())
+            changed = before != (self.state["face"], self.state["profile"]["id"], self.state["identity_source"],
+                                 self.state["welcome"], self.state["pending_identity"])
+            if changed and before[1] != self.state["profile"]["id"]:
+                self.checkpoint()
+            return {"type": "ack", "event_id": message.event_id, "status": "applied" if changed else "observed"}
         if message.event_id in self.seen:
             return {"type": "ack", "event_id": message.event_id, "status": "duplicate"}
         session = self.state["session"]
@@ -554,6 +576,9 @@ class Engine:
             own = self.state["profile"].get("device")
             if own:
                 self._signed_out.add(own)
+            if self.state["identity_source"] == "face":
+                self._face_signed_out = self.state["profile"]["id"]
+            self._face_streak = (None, 0)
             self.state["profile"] = copy.deepcopy(PROFILES["guest"])
             self.state["identity_source"] = "signed_out"
             self.state["pending_identity"] = self.state["locked"] = self.state["welcome"] = None
@@ -572,6 +597,29 @@ class Engine:
                 self._welcome("hello")
             else:
                 self._switch(user["id"], "bluetooth")
+        elif action == "face_enroll":
+            if not self.state["workers"]["vision"] or not self.state["face"]["available"]:
+                raise ValueError("Start the camera with the face identification models first")
+            user_id = payload.get("user_id")
+            if user_id is not None:
+                user = next((u for u in self.store.users() if u["id"] == user_id), None)
+                if user is None:
+                    raise ValueError("Choose a registered learner")
+                new, name, level = None, user["name"], user["level"]
+            else:
+                if payload.get("level") not in LEVELS:
+                    raise ValueError("Choose beginner, experienced or demonstrator")
+                name, level = clean_person_name(payload.get("name")), payload["level"]
+                new = {"name": name, "level": level}
+            self._enroll = {"user_id": user_id, "new": new, "samples": [], "last": -math.inf}
+            self.state["face"]["enroll"] = {"user_id": user_id, "name": name, "level": level, "samples": 0,
+                                            "target": faceid.ENROLL_SAMPLES, "message": "Look at the camera"}
+            self.state["face"]["enrolled"] = None
+        elif action == "face_cancel":
+            self._enroll = None
+            self.state["face"]["enroll"] = None
+        elif action == "face_forget":
+            self.store.forget_face(payload.get("user_id") if isinstance(payload.get("user_id"), str) else "")
         elif action == "read_aloud":
             content = content_for(self.state)
             self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
@@ -715,6 +763,8 @@ class Engine:
                 self.state["vision"]["calibration_status"] = p["calibration_status"]
             if "error" in p:
                 self.state["vision"]["error"] = str(p.get("error") or "")[:300] or None
+            if "face_id" in p:
+                self.state["face"]["available"] = p["face_id"] is True
             if isinstance(p.get("template_counts"), dict):
                 counts = p["template_counts"]
                 if any(key not in {"V", "circle", "Z"} or type(value) is not int or not 0 <= value <= 300 for key, value in counts.items()):
@@ -800,6 +850,86 @@ class Engine:
         s["gesture_epoch"] += 1
         self._reset_hand_control("waiting", f"{effect} · open your hand to continue")
         self.state["last_gesture"] = {"name": name, "score": score, "reason": None, "effect": effect, "kind": "air_draw"}
+
+    def _face(self, p: dict, now: float):
+        """Face identification: enrol a learner's face, or sign in the learner whose face is in view."""
+        count, embedding = p.get("count"), p.get("embedding")
+        if type(count) is not int or not 0 <= count <= 10:
+            raise ValueError("Invalid face count")
+        embedding = None if embedding is None else faceid.validate_embedding(embedding)
+        if embedding is not None and count != 1:
+            raise ValueError("A face embedding needs exactly one face in view")
+        f = self.state["face"]
+        f["available"], f["faces"] = True, count
+        if count == 0:
+            self._face_absent_since = self._face_absent_since or now
+            if now - self._face_absent_since >= faceid.LEAVE_AFTER:
+                self._face_signed_out = None
+        else:
+            self._face_absent_since = None
+        if self._enroll is not None:
+            self._enroll_sample(embedding, count, now)
+            return
+        if embedding is None:
+            self._face_streak = (None, 0)
+            f["match"] = None
+            return
+        user_id, score = faceid.best_match(embedding, self.store.faces())
+        if user_id is None:
+            self._face_streak = (None, 0)
+            f["match"] = {"user_id": None, "name": None, "score": round(score, 2)}
+            return
+        streak = self._face_streak[1] + 1 if self._face_streak[0] == user_id else 1
+        self._face_streak = (user_id, streak)
+        name = self.profiles().get(user_id, {}).get("name", "Learner")
+        f["match"] = {"user_id": user_id, "name": name, "score": round(score, 2)}
+        if streak >= faceid.CONFIRMATIONS:
+            self._face_sign_in(user_id)
+
+    def _enroll_sample(self, embedding, count: int, now: float):
+        enroll, view = self._enroll, self.state["face"]["enroll"]
+        if embedding is None:
+            view["message"] = "Only you should be in view" if count > 1 else "Look at the camera"
+            return
+        if now - enroll["last"] < faceid.ENROLL_SPACING:
+            return
+        samples = enroll["samples"]
+        if samples and faceid.cosine(embedding, faceid.mean_embedding(samples)) < faceid.ENROLL_CONSISTENCY:
+            samples.clear()
+            view["message"] = "A different face appeared · starting again"
+        else:
+            view["message"] = "Hold still · turn your head slightly"
+        samples.append(embedding)
+        enroll["last"] = now
+        view["samples"] = len(samples)
+        if len(samples) < faceid.ENROLL_SAMPLES:
+            return
+        # Refuse to enrol a face that already signs in as someone else.
+        mean = faceid.mean_embedding(samples)
+        owner, _ = faceid.best_match(mean, self.store.faces())
+        if owner is not None and owner != enroll["user_id"]:
+            samples.clear()
+            view.update(samples=0, message=f"This face is already enrolled as {self.profiles().get(owner, {}).get('name', 'another learner')}")
+            return
+        user_id = enroll["user_id"]
+        if enroll["new"] is not None:
+            user_id = self.store.create_learner(enroll["new"]["name"], enroll["new"]["level"])["id"]
+        self.store.save_face(user_id, mean, len(samples))
+        self._enroll = None
+        self.state["face"]["enroll"] = None
+        self.state["face"]["enrolled"] = {"user_id": user_id, "name": view["name"]}
+        self._face_signed_out = None
+        self._face_streak = (user_id, faceid.CONFIRMATIONS)
+        self._face_sign_in(user_id)
+
+    def _face_sign_in(self, user_id: str):
+        source = self.state["identity_source"]
+        if user_id == self._face_signed_out or self.state["pending_identity"]:
+            return
+        if source in {"bluetooth", "face"} and user_id != self.state["profile"]["id"]:
+            # Someone is signed in: another face never takes over their workspace. They sign out first.
+            return
+        self._identify(user_id, "face" if source != "bluetooth" else "bluetooth")
 
     def _pose(self, message):
         p = message.payload

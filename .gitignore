@@ -21,3 +21,4 @@ models/*.task
 models/*.tflite
 models/*.download
 *.log
+models/*.onnx
