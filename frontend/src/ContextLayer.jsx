@@ -13,7 +13,23 @@ import {
   Users,
   Volume2,
   VolumeX,
+  ScanFace,
+  LogOut,
+  Smile,
+  Frown,
+  Meh,
+  Annoyed,
+  Zap,
 } from "lucide-react";
+
+export const MOODS = {
+  neutral: { icon: Meh, label: "Neutral" },
+  happy: { icon: Smile, label: "Happy" },
+  surprised: { icon: Zap, label: "Surprised" },
+  confused: { icon: Annoyed, label: "Confused" },
+  sad: { icon: Frown, label: "Down" },
+  tired: { icon: Coffee, label: "Tired" },
+};
 
 const PERIOD_ICON = { morning: Sunrise, afternoon: Sun, evening: Sunset, night: Moon };
 const LEVEL_LABEL = {
@@ -23,11 +39,12 @@ const LEVEL_LABEL = {
 };
 
 /** Live chips showing what the system currently senses and why the interface looks as it does. */
-export function ContextBar({ state }) {
+export function ContextBar({ state, send }) {
   const c = state.context ?? {};
   const time = state.content.time;
   const TimeIcon = PERIOD_ICON[time?.period] ?? Sun;
   const linked = state.identity_source === "bluetooth";
+  const byFace = state.identity_source === "face";
   const chips = [
     {
       key: "time",
@@ -37,17 +54,21 @@ export function ContextBar({ state }) {
     },
     {
       key: "who",
-      icon: linked ? Bluetooth : Eye,
+      icon: linked ? Bluetooth : byFace ? ScanFace : Eye,
       text:
         state.profile.id === "guest"
           ? "Guest"
-          : linked
-            ? `${state.profile.name} · ${LEVEL_LABEL[state.profile.level]}`
+          : byFace
+            ? `${state.profile.name} · Face ID`
+            : linked
+              ? `${state.profile.name} · ${LEVEL_LABEL[state.profile.level]}`
             : state.profile.name,
       title: linked
         ? `Identified by ${state.profile.device_name || "phone"} over Bluetooth`
-        : "Not identified by a phone",
-      on: linked,
+        : byFace
+          ? "Identified by face"
+          : "Not identified by a phone or face",
+      on: linked || byFace,
     },
   ];
   if (c.sensing) {
@@ -66,6 +87,15 @@ export function ContextBar({ state }) {
         title: c.audience ? "Presentation mode" : undefined,
       },
     );
+    if (c.emotion && MOODS[c.emotion.label])
+      chips.push({
+        key: "mood",
+        icon: MOODS[c.emotion.label].icon,
+        text: MOODS[c.emotion.label].label,
+        title: "Facial expression read from the camera (blendshape scores only, no image kept)",
+        on: c.emotion.label !== "neutral",
+        warn: ["confused", "tired", "sad"].includes(c.emotion.label),
+      });
     if (c.distance_cm)
       chips.push({
         key: "distance",
@@ -88,6 +118,16 @@ export function ContextBar({ state }) {
           {text}
         </span>
       ))}
+      {send && (linked || byFace) && (
+        <button
+          type="button"
+          className="context-chip signout-chip"
+          title={byFace ? "Sign out (step away from the camera before your face signs in again)" : "Sign out (your phone must leave before it signs in again)"}
+          onClick={() => send("sign_out", { confirm: true })}
+        >
+          <LogOut size={13} /> Sign out
+        </button>
+      )}
     </div>
   );
 }
@@ -99,13 +139,21 @@ export function ContextBanners({ state, send }) {
   return (
     <div className="context-banners">
       {banners.map((banner) => (
-        <div key={banner.kind} className={`context-banner ${banner.kind}`} role="status">
-          {banner.kind === "fatigue" ? <Coffee size={17} /> : banner.kind === "locked" ? <Lock size={17} /> : banner.kind === "audience" ? <Users size={17} /> : <Ruler size={17} />}
+        <div key={banner.kind} className={`context-banner ${banner.kind} ${banner.mood ? `mood-${banner.mood}` : ""}`} role="status">
+          {banner.kind === "emotion" ? (() => { const Icon = MOODS[banner.mood]?.icon ?? Meh; return <Icon size={17} />; })() : banner.kind === "fatigue" ? <Coffee size={17} /> : banner.kind === "locked" ? <Lock size={17} /> : banner.kind === "audience" ? <Users size={17} /> : <Ruler size={17} />}
           <span>{banner.text}</span>
           {banner.kind === "fatigue" && (
             <span className="banner-actions">
               <button onClick={() => send("dismiss_fatigue", { rest: true })}>Take a break</button>
               <button onClick={() => send("dismiss_fatigue", { rest: false })}>Keep going</button>
+            </span>
+          )}
+          {banner.kind === "emotion" && (
+            <span className="banner-actions">
+              {banner.mood === "confused" && <button onClick={() => send("read_aloud")}>Read it aloud</button>}
+              {banner.mood === "tired" && <button onClick={() => send("dismiss_emotion", { rest: true })}>Take a break</button>}
+              {banner.mood === "happy" && <button onClick={() => { send("dismiss_emotion"); send("navigate", { screen: "quiz" }); }}>Open the quiz</button>}
+              <button onClick={() => send("dismiss_emotion")}>{banner.mood === "tired" ? "Keep going" : banner.mood === "happy" ? "Not now" : "I'm fine"}</button>
             </span>
           )}
           {banner.kind === "locked" && !state.gate?.enabled && (
@@ -141,7 +189,11 @@ export function WelcomeSplash({ welcome }) {
         <h1>{visible.kind === "back" ? `Welcome back, ${first}` : `Welcome, ${first}`}</h1>
         <p>
           {LEVEL_LABEL[visible.level]} learner
-          {visible.device_name ? ` · identified by ${visible.device_name}` : ""}
+          {visible.source === "face"
+            ? " · identified by face"
+            : visible.device_name
+              ? ` · identified by ${visible.device_name}`
+              : ""}
         </p>
         {visible.kind !== "back" && <code>UserID {visible.user_id}</code>}
       </div>

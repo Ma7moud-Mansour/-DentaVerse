@@ -8,6 +8,8 @@ Context inputs and what they change:
 * Audience (two or more faces)              -> presentation mode: large labels, private notes hidden.
 * Presence (camera and phone)               -> pause on leaving, welcome back on return.
 * Arm fatigue (sustained mid-air use)       -> rest suggestion.
+* Facial expression (MediaPipe blendshapes) -> confused: simpler text + hint + read aloud; tired: break;
+                                               happy: challenge; surprised: extra detail; sad: reassurance.
 * Layer, tool and pause state               -> task text and control help.
 """
 from datetime import datetime
@@ -43,6 +45,13 @@ LAYER_DEPTH = {
     "dentin": "Dentin is about 70% mineral and is formed by odontoblasts, whose processes run in dentinal tubules.",
     "pulp": "The pulp chamber continues into root canals; the tissue keeps forming secondary dentin throughout life.",
 }
+# Plain-language hints shown when the learner looks confused or discouraged.
+LAYER_HINTS = {
+    "surface": "Tip: the crown is the white part on top; the three roots below anchor the tooth in the jaw.",
+    "enamel": "Tip: enamel is the hard outer shell of the crown, like a protective helmet.",
+    "dentin": "Tip: dentin is the yellowish layer under the enamel and makes up most of the tooth.",
+    "pulp": "Tip: the pulp is the soft centre that holds the tooth's nerves and blood vessels.",
+}
 LEVEL_QUIZ = {"beginner": {"hints": True, "seconds": None}, "experienced": {"hints": False, "seconds": 20},
               "demonstrator": {"hints": False, "seconds": None}}
 
@@ -58,6 +67,15 @@ def time_context(now: datetime | None = None) -> dict:
     return {"period": "night", "greeting": "Working late", "suggestion": "Night mode is on. Keep it short: a quick quiz, then rest.", "theme": "dark"}
 
 
+EMOTION_BANNERS = {
+    "confused": "This part looks tricky. The text below is simpler now, and there is a hint. Want it read aloud?",
+    "tired": "You look tired. A short break helps you remember more.",
+    "happy": "You seem to be enjoying this! Ready for a challenge? Try the molar quiz.",
+    "surprised": "Curious? A little more detail about this layer is shown below.",
+    "sad": "Take your time: there is no rush, and every view you explore counts.",
+}
+
+
 def adaptation(state: dict) -> dict:
     """Interface adaptation derived from the sensed context."""
     c = state.get("context") or {}
@@ -71,11 +89,16 @@ def adaptation(state: dict) -> dict:
         banners.append({"kind": "distance", "text": f"You are about {c.get('distance_cm')} cm away · text enlarged so you can read it"})
     if c.get("fatigue"):
         banners.append({"kind": "fatigue", "text": "You have kept your arms raised for a while. Rest them for a moment to avoid fatigue."})
+    emotion = c.get("emotion") or {}
+    mood = emotion.get("label") if emotion.get("label") in EMOTION_BANNERS and not emotion.get("dismissed") else None
+    if mood:
+        banners.append({"kind": "emotion", "mood": mood, "text": EMOTION_BANNERS[mood]})
     if state.get("locked"):
         lock = state["locked"]
         banners.append({"kind": "locked", "text": f"Locked: {lock['user']}'s phone moved away. Bring it back to continue."})
     return {"scale": scale, "presentation": audience, "compact": zone == "far" or audience,
-            "hide_private": audience, "banners": banners}
+            "hide_private": audience, "banners": banners, "mood": mood,
+            "simplify": mood in {"confused", "sad"}, "more_detail": mood == "surprised"}
 
 
 def content_for(state: dict, now: datetime | None = None) -> dict:
@@ -83,8 +106,12 @@ def content_for(state: dict, now: datetime | None = None) -> dict:
     base = GUIDANCE[level]
     session = state["session"]
     layer_title, layer_text = LAYERS[session["layer"]]
-    if level != "beginner":
+    adapt = adaptation(state)
+    # Expression adapts the depth: a confused or sad learner gets the core sentence only,
+    # a surprised (curious) one gets the extra detail even as a beginner.
+    if adapt["more_detail"] or level != "beginner" and not adapt["simplify"]:
         layer_text = f"{layer_text} {LAYER_DEPTH[session['layer']]}"
+    hint = LAYER_HINTS[session["layer"]] if adapt["simplify"] else None
     recovery = None
     if session["paused"]:
         reason = session["pause_reason"]
@@ -105,13 +132,13 @@ def content_for(state: dict, now: datetime | None = None) -> dict:
         tool_help += " Point your right index finger and draw: circle = next layer, V = confirm / read aloud, Z = pause."
     when = time_context(now)
     name = state["profile"]["name"] if state["profile"]["id"] != "guest" else ""
-    adapt = adaptation(state)
-    prompts = base["prompts"][:1] if adapt["compact"] else base["prompts"]
+    prompts = base["prompts"][:1] if adapt["compact"] or adapt["simplify"] else base["prompts"]
     return {
         **base,
         "prompts": prompts,
         "layer_title": layer_title,
         "layer_text": layer_text,
+        "hint": hint,
         "task": "Choose tooth 16 from the map." if session["selected_tooth"] is None else "Isolate the selected tooth." if not session["isolated"] else "Inspect the specimen, explore its layers, then position the mirror.",
         "tool_help": tool_help,
         "recovery": recovery,
@@ -120,5 +147,5 @@ def content_for(state: dict, now: datetime | None = None) -> dict:
         "adapt": adapt,
         "quiz": LEVEL_QUIZ[level],
         "rule": f"profile:{level};layer:{session['layer']};tool:{tool};paused:{session['paused']};time:{when['period']};"
-                f"zone:{(state.get('context') or {}).get('zone')};audience:{adapt['presentation']}",
+                f"zone:{(state.get('context') or {}).get('zone')};audience:{adapt['presentation']};mood:{adapt['mood']}",
     }

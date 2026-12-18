@@ -26,7 +26,7 @@ The timestamp above is illustrative. Send the actual current Unix timestamp. Eve
 
 | Source | Events |
 |---|---|
-| vision | TRACKING_STATUS, VISION_STATUS, POSE_FRAME, GESTURE_RECOGNIZED, GESTURE_REJECTED |
+| vision | TRACKING_STATUS, VISION_STATUS, POSE_FRAME, GESTURE_RECOGNIZED, GESTURE_REJECTED, FACE_SEEN (`{count, embedding}`: 128 numbers or null, see [face identification](face-identification.md)) |
 | bluetooth | BLE_STATUS, BLE_DEVICES, USER_IDENTIFIED |
 | ui | navigate, select_tooth, isolate, rotate, zoom, layer, tool, move_tool, place_tool, reset, pause, resume, set_mode, edit_note, save_session, new_session, preview_profile, confirm_identity, cancel_identity |
 | ui worker controls | ble_scan, ble_connect, ble_disconnect, vision_hand, vision_calibrate, capture_start, capture_stop, capture_cancel, template_record |
@@ -44,6 +44,8 @@ The preview now carries `hand_tracking: true` and `hands: [...]`. It permits at 
 - Browser preview: `{"type":"pose","session_id":"...","pose":{"landmarks":[{"x":0.4,"y":0.3,"visibility":0.9}],"trail":[],"capture_points":0,"capture_elapsed":0,"timestamp":1793450000.0}}`. The shortened example shows one point; actual landmark arrays contain **zero or 33** points. Display coordinates are mirrored; anatomical left/right indices are unchanged. Paths contain at most 200 displayed points. Valid previews use a separate bounded stream, do not enter event history, and do not write SQLite. The browser hides stale points after 1.8 seconds.
 - Worker: `{"type":"context","session_id":"...","gesture_active":true,"epoch":4,"hand":"right"}`. Workers cancel a capture on context/epoch invalidation.
 - Worker control: `{"type":"command","command":"capture_start","session_id":"...","epoch":4,"payload":{}}`.
+
+POSE_FRAME may include `expression: {smile, frown, brow_down, brow_up, jaw_open, eyes_closed, eyes_wide, squint, mouth_press}` (0–1 each, or null without exactly one face); see [facial expression](facial-expression.md). UI action `dismiss_emotion {rest?}` quiets the current suggestion for 90 s.
 
 POSE_FRAME may now include `image: {data: "base64 JPEG bytes", width: 640, height: 480}` for the requested local live video. The JPEG is mirrored to match the landmark display and comes from the same source frame. Width/height preserve the frame aspect ratio within 640×480; base64 data is bounded to 42,000 characters and validated as JPEG. The complete message still fits the existing 64 KiB limit. Both video and points are ephemeral, excluded from journal/checkpoint/history persistence, and discarded on worker loss. Missing image remains valid for older coordinate-only workers.
 

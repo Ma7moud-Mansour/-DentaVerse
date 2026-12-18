@@ -1,8 +1,6 @@
-"""Download the MediaPipe FaceLandmarker model (478-point mesh + blendshapes) from Google's host.
+"""Download the MediaPipe Face Landmarker (with blendshapes) used for facial expression monitoring.
 
-Needed for facial-expression (blendshape) detection, gaze estimation and the optional, additional
-face-id path alongside Bluetooth. Only landmark coordinates and blendshape scores leave the vision
-worker; no face image is stored, same discipline as blaze_face_short_range (download_face_model.py).
+Only nine expression scores (0–1) leave the vision worker; no face image is stored or sent.
 """
 import hashlib
 import urllib.request
@@ -17,10 +15,10 @@ def main():
     destination.parent.mkdir(parents=True, exist_ok=True)
     if not destination.exists():
         temporary = destination.with_suffix(".download")
-        with urllib.request.urlopen(URL, timeout=60) as response, temporary.open("wb") as out:
+        with urllib.request.urlopen(URL, timeout=120) as response, temporary.open("wb") as out:
             while chunk := response.read(1024 * 1024):
                 out.write(chunk)
-        if temporary.stat().st_size < 100_000:
+        if temporary.stat().st_size < 1_000_000:
             temporary.unlink()
             raise SystemExit("Downloaded file is unexpectedly small; model was not installed")
         temporary.replace(destination)

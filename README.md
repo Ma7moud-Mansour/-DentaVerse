@@ -11,6 +11,8 @@ are, how far away you sit, who else is watching, whether you are at the desk, ho
 | Phone as key | The workspace opens only for a learner identified by their phone. Discover an iPhone, pair it from inside DentaVerse and link it once; afterwards it signs them in with a welcome screen and locks the workspace when it leaves |
 | Hands only | No mouse needed: the palm moves an on-screen pointer and a thumb–index pinch clicks, drags and scrolls; an on-screen keyboard enters names |
 | Air drawing | Point your index finger and draw ○ (next layer), V (confirm / read aloud) or Z (pause); classified by DollarPy, accidental strokes rejected |
+| Face as key | Enrol a face once (five samples, stored as a 128-number signature, never a picture); the camera then signs that learner in. [How it works](docs/face-identification.md) |
+| Emotion-aware | The camera reads facial expressions (MediaPipe blendshapes): confused → simpler text, a tip and read-aloud; tired → break; happy → quiz challenge; surprised → extra detail. [How it works](docs/facial-expression.md) |
 | Context-aware | Proxemic scaling, presentation mode for audiences, auto-pause when you leave, fatigue coach, night theme, level-based content |
 | Learning | Two-hand 3D molar control, virtual mirror and explorer, tissue layers, voice narration, molar quiz with leaderboard, per-learner journal |
 | Research | One question spec → Google Form (Apps Script), importer and charted report ([guide](docs/research/README-survey.md)) |

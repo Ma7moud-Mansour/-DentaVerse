@@ -6,7 +6,6 @@ import {
   Laptop,
   Link2,
   Radar,
-  ScanFace,
   Search,
   Smartphone,
   Trash2,
@@ -208,57 +207,6 @@ export default function IdentityPanel({ state, send }) {
           {service.error}
         </p>
       )}
-      <FaceIdPanel state={state} send={send} />
     </section>
-  );
-}
-
-function FaceIdPanel({ state, send }) {
-  const face = state.face ?? { enrolled_ids: [], pending_enroll: false, pending_login: false, login_error: null };
-  const cameraRunning = state.workers.vision;
-  const profileId = state.profile.id;
-  const isGuest = profileId === "guest";
-  const enrolledHere = !isGuest && face.enrolled_ids.includes(profileId);
-  return (
-    <div className="linked-users face-id-panel">
-      <div className="section-heading">
-        <div>
-          <span className="eyebrow">Face ID (additional, optional)</span>
-          <h3>Look at the camera to sign in</h3>
-          <p className="muted small">
-            An extra way in alongside Bluetooth, not a replacement -- your phone still works exactly as before.
-          </p>
-        </div>
-        <ScanFace size={22} />
-      </div>
-      {!cameraRunning && <p className="muted small">Start the camera to enroll or sign in with Face ID.</p>}
-      <div className="button-row">
-        {!isGuest && !enrolledHere && (
-          <button className="button" disabled={!cameraRunning || face.pending_enroll} onClick={() => send("face_enroll")}>
-            {face.pending_enroll ? "Look at the camera…" : "Enroll this face"} <ScanFace size={15} />
-          </button>
-        )}
-        {!isGuest && enrolledHere && (
-          <button className="button secondary" onClick={() => send("face_forget")}>
-            Forget this face <Trash2 size={15} />
-          </button>
-        )}
-        {isGuest && face.enrolled_ids.length > 0 && (
-          <button className="button" disabled={!cameraRunning || face.pending_login} onClick={() => send("face_login")}>
-            {face.pending_login ? "Look at the camera…" : "Sign in with Face ID"} <ScanFace size={15} />
-          </button>
-        )}
-        {(face.pending_enroll || face.pending_login) && (
-          <button className="text-button" type="button" onClick={() => send("face_login_cancel")}>
-            Cancel
-          </button>
-        )}
-      </div>
-      {face.login_error && (
-        <p className="inline-error" role="status">
-          {face.login_error}
-        </p>
-      )}
-    </div>
   );
 }

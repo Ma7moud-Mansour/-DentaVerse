@@ -1,0 +1,121 @@
+/* Face identification: enrolment, recognition status and the sign-in screen option. */
+.face-panel .section-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+.face-icon {
+  flex: none;
+  color: var(--focus);
+}
+.face-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  color: inherit;
+  opacity: 0.85;
+}
+.face-status.ok {
+  opacity: 1;
+  color: #5d8a1f;
+}
+.face-status.bad {
+  color: #b5483a;
+  opacity: 1;
+}
+.face-status small {
+  opacity: 0.7;
+}
+.face-enrol {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.face-enrol p {
+  margin: 0;
+}
+.face-progress {
+  height: 10px;
+  border-radius: 999px;
+  background: rgb(127 127 127 / 0.25);
+  overflow: hidden;
+}
+.face-progress i {
+  display: block;
+  height: 100%;
+  background: var(--focus);
+  transition: width 0.3s ease-out;
+}
+.face-new {
+  display: grid;
+  gap: 14px;
+  margin-top: 8px;
+}
+.face-list li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 12px;
+}
+/* On the dark sign-in screen */
+.gate-face {
+  margin-top: 18px;
+  padding: 18px 20px;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  border-radius: 16px;
+  background: rgb(255 255 255 / 0.04);
+  color: #eef3e6;
+}
+.gate-face h2 {
+  margin: 4px 0 0;
+  font-size: 20px;
+}
+.gate-face .face-status.ok {
+  color: var(--focus);
+}
+.gate-face .face-status.bad {
+  color: #f0a597;
+}
+.signout-chip {
+  cursor: pointer;
+  font: inherit;
+}
+.signout-chip:hover {
+  border-color: var(--focus);
+}
+
+/* Facial expression: the interface adapts to the learner's current emotion. */
+.mood-hint {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--focus);
+  border-radius: 8px;
+  background: rgb(219 238 171 / 0.14);
+  font-size: 1.05em;
+  line-height: 1.5;
+}
+.context-banner.emotion.mood-confused,
+.context-banner.emotion.mood-sad {
+  border-color: #c9b26a;
+}
+.context-banner.emotion.mood-happy {
+  border-color: var(--focus);
+}
+/* Confused or down: calmer, larger reading text in the inspector. */
+.app.mood-confused .inspector p,
+.app.mood-sad .inspector p {
+  font-size: 1.06em;
+  line-height: 1.6;
+}
+/* Tired: soften the contrast a little. */
+.app.mood-tired .specimen-stage,
+.app.mood-tired .inspector {
+  filter: saturate(0.85) brightness(0.97);
+  transition: filter 0.6s ease;
+}
+/* Happy: a gentle highlight on the quiz entry. */
+.app.mood-happy .nav-item:nth-child(4) {
+  box-shadow: 0 0 0 2px var(--focus) inset;
+}

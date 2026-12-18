@@ -4,20 +4,20 @@ import {
   Bluetooth,
   Camera,
   Check,
-  Delete,
   Hand,
   Lock,
   RefreshCw,
   Smartphone,
   UserPlus,
 } from "lucide-react";
+import Keyboard from "./Keyboard";
+import FacePanel from "./FacePanel";
 
-const LEVELS = [
+export const LEVELS = [
   ["beginner", "Beginner", "2nd–3rd year"],
   ["experienced", "Experienced", "Final year"],
   ["demonstrator", "Demonstrator", "Teaching staff"],
 ];
-const KEYS = ["QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM"];
 
 /** "Mahmoud's iPhone" → "Mahmoud"; generic names give an empty suggestion. */
 export function suggestName(deviceName = "") {
@@ -34,34 +34,6 @@ function Signal({ rssi }) {
         <i key={n} className={n <= bars ? "on" : ""} style={{ height: 3 + n * 3 }} />
       ))}
     </span>
-  );
-}
-
-function Keyboard({ value, onChange }) {
-  const type = (key) => onChange((value + key).slice(0, 40));
-  return (
-    <div className="gate-keyboard" aria-label="On-screen keyboard">
-      {KEYS.map((row) => (
-        <div key={row}>
-          {[...row].map((key) => (
-            <button key={key} type="button" onClick={() => type(value && !value.endsWith(" ") ? key.toLowerCase() : key)}>
-              {key}
-            </button>
-          ))}
-        </div>
-      ))}
-      <div>
-        <button type="button" className="wide" onClick={() => type(" ")}>
-          Space
-        </button>
-        <button type="button" aria-label="Delete letter" onClick={() => onChange(value.slice(0, -1))}>
-          <Delete size={18} />
-        </button>
-        <button type="button" onClick={() => onChange("")}>
-          Clear
-        </button>
-      </div>
-    </div>
   );
 }
 
@@ -218,11 +190,17 @@ export default function PhoneGate({ state, send, connected }) {
                   <span className="welcome-avatar small">{user.name.slice(0, 1).toUpperCase()}</span>
                   <span>
                     <strong>{user.name}</strong>
-                    <small>{user.device_name || "phone"}</small>
+                    <small>{user.phone ? user.device_name || "phone" : "face only"}</small>
                   </span>
-                  <span className={`presence-dot ${presence.enabled && user.near ? "near" : ""}`}>
-                    {presence.enabled ? (user.near ? "near" : "not found") : "starting"}
-                  </span>
+                  {user.phone ? (
+                    <span className={`presence-dot ${presence.enabled && user.near ? "near" : ""}`}>
+                      {presence.enabled ? (user.near ? "near" : "not found") : "starting"}
+                    </span>
+                  ) : (
+                    <span className={`presence-dot ${state.face?.match?.user_id === user.id ? "near" : ""}`}>
+                      {state.face?.match?.user_id === user.id ? "in view" : "face"}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
@@ -364,6 +342,10 @@ export default function PhoneGate({ state, send, connected }) {
               </button>
             </div>
           </div>
+        )}
+
+        {(view === "intro" || view === "waiting") && (
+          <FacePanel state={state} send={send} connected={connected} gate />
         )}
 
         {(bt.error || state.services.bluetooth.error) && view !== "link" && (
