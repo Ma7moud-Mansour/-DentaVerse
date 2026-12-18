@@ -1182,6 +1182,9 @@ select {
   stroke: #82d2ff;
   stroke-width: 2;
 }
+.gaze-heatmap rect {
+  fill: #ff7a59;
+}
 .pose-empty {
   position: absolute;
   inset: 0;

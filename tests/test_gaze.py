@@ -45,3 +45,34 @@ def test_gaze_and_expression_coexist_in_the_same_frame(engine):
     scores["smile"] = 0.9
     frame(engine, gaze={"x": -0.4, "y": 0.4}, expression_scores=scores)
     assert engine.state["gaze"] == {"x": -0.4, "y": 0.4}
+
+
+def test_heatmap_builds_a_3x3_grid_from_recent_samples(engine):
+    assert engine.state["gaze_heatmap"] is None
+    for _ in range(5):
+        frame(engine, gaze={"x": 0.0, "y": 0.0})
+    heatmap = engine.state["gaze_heatmap"]
+    assert len(heatmap["grid"]) == 9
+    assert heatmap["grid"][4] == 1.0  # center cell is the only one hit
+
+
+def test_sustained_off_specimen_gaze_is_flagged_distracted_and_banners(engine):
+    for _ in range(25):
+        frame(engine, gaze={"x": 1.4, "y": 1.4})
+    assert engine.state["gaze_heatmap"]["distracted"] is True
+    content = engine.snapshot()["content"]
+    assert any(b["kind"] == "gaze" for b in content["adapt"]["banners"])
+
+
+def test_gaze_centered_on_the_specimen_is_not_flagged_distracted(engine):
+    for _ in range(25):
+        frame(engine, gaze={"x": 0.05, "y": -0.05})
+    assert engine.state["gaze_heatmap"]["distracted"] is False
+
+
+def test_switching_profile_clears_the_gaze_history(engine):
+    for _ in range(25):
+        frame(engine, gaze={"x": 1.4, "y": 1.4})
+    assert engine.state["gaze_heatmap"]["distracted"] is True
+    send(engine, "preview_profile", {"user_id": "DV-STUDENT-02"})
+    assert engine.state["gaze_heatmap"] is None

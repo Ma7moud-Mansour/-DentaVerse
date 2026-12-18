@@ -57,6 +57,7 @@ export default function PosePreview({
   online,
   small = false,
   gaze = null,
+  gazeHeatmap = null,
 }) {
   const [now, setNow] = useState(Date.now());
   const [overlay, setOverlay] = useState("hands");
@@ -199,6 +200,20 @@ export default function PosePreview({
                 </text>
               </g>
             ))}
+          {fresh && gazeHeatmap && (
+            <g className="gaze-heatmap" aria-hidden="true">
+              {gazeHeatmap.grid.map((weight, i) => (
+                <rect
+                  key={i}
+                  x={(i % 3) * (640 / 3)}
+                  y={Math.floor(i / 3) * (480 / 3)}
+                  width={640 / 3}
+                  height={480 / 3}
+                  fillOpacity={weight * 0.35}
+                />
+              ))}
+            </g>
+          )}
           {fresh && gaze && (
             <circle
               className="gaze-indicator"

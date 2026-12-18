@@ -6,7 +6,7 @@ from collections import deque
 from uuid import UUID, uuid4
 
 from backend.airdraw import AirDraw, DRAW_NAMES, DRAW_PHASES
-from backend.context import GUIDANCE, LAYER_ORDER, LAYERS, content_for
+from backend.context import GUIDANCE, LAYER_ORDER, LAYERS, content_for, gaze_heatmap
 from backend.protocol import Message, check_fresh
 from backend.preview import validate_camera_image
 from backend.hands import validate_hands
@@ -65,7 +65,7 @@ class Engine:
             "workers": {"vision": False, "bluetooth": False},
             "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None, "apple_nearby": False,
                 "presence": {"enabled": False, "watched": [], "present": []}},
-            "context": empty_context(), "face": empty_face(), "gaze": None, "welcome": None, "locked": None, "narration": None,
+            "context": empty_context(), "face": empty_face(), "gaze": None, "gaze_heatmap": None, "welcome": None, "locked": None, "narration": None,
             "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
             "vision": {"calibrated": False, "dominant_hand": "right", "capturing": False, "template_counts": {}, "error": None,
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
@@ -86,6 +86,7 @@ class Engine:
         self._face_signed_out: str | None = None  # A face-signed-out learner must leave the camera once.
         self._face_absent_since = None
         self._face_streak: tuple[str | None, int] = (None, 0)
+        self._gaze_history: deque = deque(maxlen=60)
         self._enroll: dict | None = None
         self.expression = ExpressionTracker()
         self._emotion_quiet: dict[str, float] = {}  # emotion -> time until which its suggestion stays dismissed
@@ -376,6 +377,8 @@ class Engine:
         self.state["pending_identity"] = None
         self.state["locked"] = None
         self.state["session"] = new_session()
+        self._gaze_history.clear()
+        self.state["gaze_heatmap"] = None
         if source in {"bluetooth", "face"}:
             self._welcome("hello")
 
@@ -410,6 +413,8 @@ class Engine:
             gaze = self.state["vision"]["pose"].get("gaze")
             if gaze is not None:
                 self.state["gaze"] = gaze
+                self._gaze_history.append(gaze)
+                self.state["gaze_heatmap"] = gaze_heatmap(list(self._gaze_history))
                 if self.state["profile"]["id"] != "guest":
                     self.store.log_gaze(self.state["profile"]["id"], gaze["x"], gaze["y"], time.time())
             changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
