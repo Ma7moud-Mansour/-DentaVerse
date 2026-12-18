@@ -1027,6 +1027,16 @@ export default function App() {
                 A record of the specimens you explored and the questions worth
                 revisiting.
               </p>
+              {state.profile.id !== "guest" && (
+                <a
+                  className="button secondary"
+                  href={`/api/report/${state.profile.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open progress report <ArrowRight size={16} />
+                </a>
+              )}
               {adapt?.hide_private ? (
                 <div className="empty-state">
                   <EyeOffIcon />

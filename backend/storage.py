@@ -134,6 +134,16 @@ class Store:
                         (user_id, score, total, round(seconds, 1), level))
         self.db.commit()
 
+    def quiz_history(self, user_id: str, limit: int = 50) -> list[dict]:
+        """Every quiz attempt for one learner, most recent first."""
+        rows = self.db.execute("""SELECT score, total, seconds, level, taken_at FROM quiz_results
+            WHERE user_id = ? ORDER BY taken_at DESC, id DESC LIMIT ?""", (user_id, limit))
+        return [dict(row) for row in rows]
+
+    def user(self, user_id: str) -> dict | None:
+        row = self.db.execute("SELECT id,name,level,device,device_name FROM users WHERE id=?", (user_id,)).fetchone()
+        return dict(row) if row else None
+
     def leaderboard(self, limit: int = 8) -> list[dict]:
         """Best result per learner: most correct answers first, then the fastest time."""
         rows = self.db.execute("""SELECT user_id, score, total, seconds, taken_at FROM (

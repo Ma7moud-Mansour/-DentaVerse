@@ -8,13 +8,14 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from backend.engine import Engine
 from backend.protocol import MAX_FRAME, Message, read_frame, write_frame
+from backend.report import render_progress_report
 from backend.speech import Speaker
 from backend.storage import Store
 from backend.supervisor import WorkerSupervisor
@@ -304,6 +305,14 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
     @app.get("/api/state")
     async def state():
         return JSONResponse(app.state.hub.engine.snapshot())
+
+    @app.get("/api/report/{user_id}", response_class=HTMLResponse)
+    async def report(user_id: str):
+        store = app.state.hub.engine.store
+        user = store.user(user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="Unknown learner")
+        return render_progress_report(user, store.quiz_history(user_id), store.journal(user_id))
 
     @app.websocket("/ws")
     async def browser(ws: WebSocket):
