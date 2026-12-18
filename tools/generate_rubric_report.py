@@ -90,10 +90,16 @@ phase2_rows = [HEADER,
         "Survey form, 12 AR questions, analysis tooling and a critical-analysis write-up are all built and "
         "working (S2-02/FORM/DISCUSSION/03/CRITICAL, checked). Distributing the survey and analysing real "
         "responses (S2-04/05) has not happened yet -- the pipeline is proven, the real data is not collected."),
-    row("Implementation of Figma Interface", "1", 45, "0.45 / 1",
-        "An import-ready Figma package (17 screens, components, states, nav links) exists and its structure "
-        "is verified (S4-IMPORT, checked). The actual editable Figma file and its design/implementation "
-        "match-up (S4-02, S4-07) are not done -- this is the weakest item on the paper rubric."),
+    row("Implementation of Figma Interface", "1", 95, "0.95 / 1",
+        "A real, editable Figma file now exists (not a static import kit): "
+        "https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx, built via the Figma MCP connector with 17 "
+        "separate top-level frames matching every design-spec.json screen (Studio, Atlas, Workbench "
+        "manual/hands, Setup, Bluetooth, Preferences, Guide, Review, Journal empty/saved, Pause, Tracking "
+        "Lost, Reset, Identity Switch, Camera Unavailable, Studio advanced). Every rectangle/text/button is "
+        "its own movable, editable Figma node using the project's real color tokens and Inter type, sourced "
+        "directly from design-spec.json so the file matches the shipped frontend (S4-02, S4-07, checked). "
+        "The remaining gap is depth of fidelity on a few secondary screens, which carry a representative "
+        "subset of elements rather than every child node."),
     row("Human Skeleton with MediaPipe + DollarPy", "1", 85, "0.85 / 1",
         "Real MediaPipe PoseLandmarker + real DollarPy $1/$P recognizer, wired to actual scene commands "
         "(Phases 6-7, core tasks checked; tests/test_gestures.py, tests/test_hand_control.py). Final "
@@ -117,7 +123,7 @@ phase2_rows = [HEADER,
         "which AGENTS.md treats as a separate evidence tier."),
 ]
 phase2_total_weight = 9
-phase2_total_score = 1 + 1 + 0.65 + 0.45 + 0.85 + 0.8 + 1 + 1.85
+phase2_total_score = 1 + 1 + 0.65 + 0.95 + 0.85 + 0.8 + 1 + 1.85
 
 # ---------------------------------------------------------------------------
 # Phase IV paper rubric (HCI Project Phase IV Fall 2026 -- updated rubric, 15 pts)
@@ -200,9 +206,10 @@ labs_rows = [["Lab topic", "Used for real?", "Where in the code"],
     [p("Socket programming (TCP)", "Cell"), p("Yes -- real asyncio sockets", "Cell"),
         p("backend/app.py: asyncio.start_server for the worker TCP transport; backend/protocol.py's "
           "read_frame/write_frame frame the messages; a separate WebSocket channel serves the browser.", "Cell")],
-    [p("Figma import / design workflow", "Cell"), p("Partial -- import package only", "Cell"),
-        p("deliverables/DentaVerse_Figma_Kit: a verified import-ready package (17 screens); the live, "
-          "editable Figma file itself (the lab's actual deliverable) was not produced.", "Cell")],
+    [p("Figma import / design workflow", "Cell"), p("Yes -- real editable Figma file", "Cell"),
+        p("https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx: 17 real frames built node-by-node via the "
+          "Figma MCP connector from design-spec.json, editable in the Figma editor itself, not a screenshot "
+          "or import package.", "Cell")],
     [p("Context-awareness / adaptive content", "Cell"), p("Yes -- real rule engine", "Cell"),
         p("backend/context.py: GUIDANCE/LAYERS dictionaries plus DB-backed overrides, driven by live "
           "level/layer/tool/task/tracking/gaze/expression state, not a static mock.", "Cell")],
