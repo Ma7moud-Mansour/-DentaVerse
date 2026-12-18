@@ -7,7 +7,7 @@ Status distinguishes implemented code, synthetic/local automated checks, and pen
 | Scenario | requirements.md, scenarios.md | Acceptance conditions mapped to runtime behavior | Full live sensor journey |
 | PACT | research/PACT.md | Decisions and validation methods documented | Update with actual participant findings |
 | Survey and critical analysis | Local consent/export form, CSV analyzer, critical-analysis.md and analysis template | Export/consent/no-upload browser check and denominator/duplicate checks; actual development feedback analyzed separately | Actual 12-question survey distribution/responses and resulting participant analysis |
-| Figma interface | React screens, CSS tokens, design-handoff.md | Browser verification recorded in PROGRESS.md when executed | Editable Figma source and actual link |
+| Figma interface | React screens, CSS tokens, design-handoff.md, real editable Figma file (17 frames): https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx | Browser verification recorded in PROGRESS.md when executed; Figma file built via Figma MCP from design-spec.json tokens | Deeper per-element fidelity on a few secondary screens |
 | MediaPipe and DollarPy | workers/vision.py, wave.py, gestures.py, wave-control.md and camera-verification.md | Real camera/33-point body and user-confirmed 21-point hands; actual DollarPy matcher on declared synthetic wave and TCP/WebSocket tool switching; manually recorded shapes retained separately | Human wave accuracy and held-out recorded-shape trials; authored wave reference is not a human capture |
 | Bluetooth | workers/bluetooth.py, ble-peripheral.md, android-ble-setup.md | ID parsing/synthetic TCP events and previous real radio scan; Android setup prepared, no USB phone attached for autonomous setup | Compatible peripheral configuration, two actual UserID reads and resulting content changes |
 | Socket programming | app.py, protocol.py, test_integration.py | Independent server process, real TCP and WebSocket connections | Repeat within the final live journey |
@@ -17,10 +17,10 @@ Software verification: 219 local Python tests and 16 browser scenarios passed (2
 
 ## Live hardware record to complete
 
-- Software commit:
+- Software commit: b9286b8fc8d9248ddba2629fe30501c463a83f04 (feature/face-id-expression-gaze)
 - Operating system and camera model/index:
 - Bluetooth adapter and peripheral:
-- Figma URL:
+- Figma URL: https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx
 - Anatomical asset license and review:
 - Actual gesture library counts and evaluation sample sizes:
 - Actual observed successes, failures and recoveries:
