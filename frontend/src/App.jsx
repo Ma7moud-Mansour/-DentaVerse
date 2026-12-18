@@ -32,6 +32,7 @@ import { useWorkbench } from "./useWorkbench";
 import Specimen from "./Specimen";
 import CameraSetup from "./CameraSetup";
 import PosePreview from "./PosePreview";
+import ARView from "./ARView";
 import HandControls from "./HandControls";
 import Quiz from "./Quiz";
 import IdentityPanel from "./IdentityPanel";
@@ -92,6 +93,7 @@ export default function App() {
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
   const [contentDraft, setContentDraft] = useState(null);
+  const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
@@ -526,17 +528,24 @@ export default function App() {
                     Reset view <RotateCcw size={13} />
                   </button>
                 </div>
-                <Specimen
-                  session={s}
-                  suspended={sceneBlocked || !s.isolated}
-                  disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
-                  onAction={send}
-                />
-                {s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
+                {arView ? (
+                  <ARView pose={state.vision.pose} />
+                ) : (
+                  <Specimen
+                    session={s}
+                    suspended={sceneBlocked || !s.isolated}
+                    disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
+                    onAction={send}
+                  />
+                )}
+                {!arView && s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
                 <div className="stage-toolbar">
                   <span>
                     {s.tool === "hand" ? "Hand control" : `${s.tool} / active`}
                   </span>
+                  <button onClick={() => setArView((v) => !v)} disabled={!state.workers.vision}>
+                    {arView ? "Exit AR view" : "AR view"}
+                  </button>
                   <button onClick={() => go("atlas")}>
                     Return to dentition <ArrowRight size={15} />
                   </button>

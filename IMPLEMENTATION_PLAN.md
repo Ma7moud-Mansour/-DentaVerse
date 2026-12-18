@@ -202,7 +202,7 @@
 
 - [x] P4-01 CRUD Content based on the Context (2) — `backend/storage.py` (جدول `content_items`)، أفعال `content_create`/`content_update`/`content_delete` في `engine.py`، و`backend/context.py` يقرأ أي محتوى مخزّن قبل الرجوع للنص الثابت.
 - [x] P4-02 Applying context awareness service from Scenario (1) — مغطى سابقًا بالمرحلة 9 (Context Engine) ومربوط بسيناريوهات `docs/scenarios.md`؛ لا عمل جديد لازم.
-- [ ] P4-03 Display AR Object (2) — **لم يُنفَّذ بعد**: عرض نموذج 3D فوق فيديو الكاميرا الحي (AR بسيط بدون Unity/Vuforia، باستخدام نفس مشهد Three.js الموجود فوق إطار الكاميرا القادم من `backend/workers/vision.py`).
+- [x] P4-03 Display AR Object (2) — `frontend/src/ARView.jsx`: مشهد Three.js شفاف الخلفية فوق فيديو الكاميرا الحي، يعرض نفس نموذج السن 3D، ومُثبّت (anchored) على مركز الجسم المكتشف بـYOLO (`pose.object`) أو منتصف الشاشة لو مفيش جسم متتبَّع. زر "AR view" في شريط أدوات المنضدة. AR بسيط (نقطة 2D متتبَّعة، مش SLAM كامل)، بدون Unity/Vuforia.
 - [x] P4-04 Object Detection & Tracking using YOLO (1) — `backend/yolo.py` (YOLOv8n عبر `ultralytics`)، متكامل في `backend/workers/vision.py` (كشف كل 5 فريمات) مع تتبّع خفيف بالـtrack id عبر قرب المركز بين الفريمات. صندوق الجسم المكتشف يظهر في `PosePreview.jsx`.
 - [x] P4-05 Action Recognition using $1 for both Objects and Skeleton (1) — $1/$P للهيكل (الرسغ) موجود من المرحلة 7؛ نفس محرك `GestureLibrary`/DollarPy الآن مطبّق أيضًا على مسار الجسم المكتشف بـYOLO (`object_capture_start/stop/cancel`, `object_template_record` في `engine.py`), بمكتبة قوالب منفصلة `live_object`.
 - [x] P4-06 Capture user ID using Face Identification (1) — Borhm's `backend/faceid.py` (OpenCV YuNet + SFace)، مدموج ومُختبر في هذا الفرع.
@@ -213,7 +213,7 @@
 - [x] P4-11 Analysis the Heuristic Evaluation based on your App (1) — `docs/heuristic-evaluation.md`: تقييم استكشافي حقيقي بمعايير نيلسن العشرة على الواجهة الفعلية المنفذة، بدرجة خطورة لكل ملاحظة ومرجع للملف/السلوك المفحوص.
 - [ ] P4-03 Display AR Object (2) — لسه ناقص، يحتاج دورة عمل منفصلة.
 
-المخرجات: `backend/storage.py` (`content_items`)، `backend/context.py` (`gaze_heatmap`)، `backend/yolo.py`، `tools/analyze_experiment.py`، `docs/heuristic-evaluation.md`. P4-09 يبقى مؤجّلًا حتى تتوفر تجربة بشرية حقيقية؛ P4-03 متبقّي صراحة كعمل لاحق (14/15 درجة منفّذة ومُختبرة).
+المخرجات: `backend/storage.py` (`content_items`)، `backend/context.py` (`gaze_heatmap`)، `backend/yolo.py`، `frontend/src/ARView.jsx`، `tools/analyze_experiment.py`، `docs/heuristic-evaluation.md`. P4-09 (تجربة الـ5 مستخدمين الحقيقية) هو البند الوحيد المتبقي، ويبقى مؤجّلًا حتى تتوفر تجربة بشرية حقيقية (14 من 15 درجة منفّذة ومُختبرة؛ `pytest -q` = 241 ناجح، `npm run build` ناجح، `npm run test:e2e` = 16/16 ناجح).
 
 ## تعريف الاكتمال
 

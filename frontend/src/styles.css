@@ -1194,6 +1194,40 @@ select {
   fill: #7dffb0;
   font-size: 13px;
 }
+.ar-view {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+}
+.ar-view-feed {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.ar-view-anchor {
+  position: absolute;
+  pointer-events: none;
+}
+.ar-view-anchor canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.ar-view-caption {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  margin: 0;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+}
 .pose-empty {
   position: absolute;
   inset: 0;
