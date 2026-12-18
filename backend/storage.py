@@ -58,6 +58,12 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS quiz_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL,
             seconds REAL NOT NULL, level TEXT NOT NULL, taken_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        # Editable content for a (context, layer) pair; overrides backend/context.py's built-in text when present.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS content_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, context TEXT NOT NULL, layer TEXT NOT NULL,
+            title TEXT NOT NULL, body TEXT NOT NULL, author_id TEXT NOT NULL,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(context, layer))""")
         self.db.commit()
         self.gaze_log_path = (Path(path).parent / "gaze_log.csv") if str(path) != ":memory:" else None
 
@@ -158,6 +164,32 @@ class Store:
             if is_new:
                 handle.write("timestamp,profile_id,x,y\n")
             handle.write(f"{timestamp:.3f},{profile_id},{x:.4f},{y:.4f}\n")
+
+    def content_items(self) -> list[dict]:
+        rows = self.db.execute("SELECT id,context,layer,title,body,author_id,created_at,updated_at FROM content_items ORDER BY context,layer")
+        return [dict(row) for row in rows]
+
+    def content_for(self, context: str, layer: str) -> dict | None:
+        row = self.db.execute("SELECT id,context,layer,title,body,author_id,created_at,updated_at FROM content_items WHERE context=? AND layer=?",
+            (context, layer)).fetchone()
+        return dict(row) if row else None
+
+    def create_content(self, context: str, layer: str, title: str, body: str, author_id: str) -> dict:
+        self.db.execute("""INSERT INTO content_items(context,layer,title,body,author_id) VALUES(?,?,?,?,?)
+            ON CONFLICT(context,layer) DO UPDATE SET title=excluded.title, body=excluded.body,
+                author_id=excluded.author_id, updated_at=CURRENT_TIMESTAMP""", (context, layer, title, body, author_id))
+        self.db.commit()
+        return self.content_for(context, layer)
+
+    def update_content(self, item_id: int, title: str, body: str) -> dict | None:
+        self.db.execute("UPDATE content_items SET title=?, body=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (title, body, item_id))
+        self.db.commit()
+        row = self.db.execute("SELECT id,context,layer,title,body,author_id,created_at,updated_at FROM content_items WHERE id=?", (item_id,)).fetchone()
+        return dict(row) if row else None
+
+    def delete_content(self, item_id: int) -> None:
+        self.db.execute("DELETE FROM content_items WHERE id=?", (item_id,))
+        self.db.commit()
 
     def close(self):
         self.db.close()

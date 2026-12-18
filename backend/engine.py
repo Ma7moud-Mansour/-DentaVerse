@@ -6,7 +6,7 @@ from collections import deque
 from uuid import UUID, uuid4
 
 from backend.airdraw import AirDraw, DRAW_NAMES, DRAW_PHASES
-from backend.context import LAYER_ORDER, LAYERS, content_for
+from backend.context import GUIDANCE, LAYER_ORDER, LAYERS, content_for
 from backend.protocol import Message, check_fresh
 from backend.preview import validate_camera_image
 from backend.hands import validate_hands
@@ -165,8 +165,8 @@ class Engine:
         board = [{**row, "name": profiles.get(row["user_id"], {"name": "Former learner"})["name"]} for row in self.store.leaderboard()]
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
-        return {**state, "content": content_for(self.state), "journal": self.store.journal(self.state["profile"]["id"]),
-                "users": users, "leaderboard": board}
+        return {**state, "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
+                "users": users, "leaderboard": board, "content_items": self.store.content_items()}
 
     def worker_context(self) -> dict:
         """Extra coordinator context sent to sensor workers with every broadcast."""
@@ -642,8 +642,28 @@ class Engine:
             emotion["dismissed"] = True
             if payload.get("rest") is True:
                 self._pause("manual")
+        elif action == "content_create":
+            level, layer, title, body = payload.get("level"), payload.get("layer"), payload.get("title"), payload.get("body")
+            if level not in GUIDANCE or layer not in LAYERS:
+                raise ValueError("Unknown context (level/layer) for this content item")
+            if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
+                raise ValueError("Title and body are required")
+            self.store.create_content(level, layer, title.strip()[:200], body.strip()[:4000], self.state["profile"]["id"])
+        elif action == "content_update":
+            item_id, title, body = payload.get("id"), payload.get("title"), payload.get("body")
+            if not isinstance(item_id, int):
+                raise ValueError("Missing content item id")
+            if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
+                raise ValueError("Title and body are required")
+            if self.store.update_content(item_id, title.strip()[:200], body.strip()[:4000]) is None:
+                raise ValueError("Content item not found")
+        elif action == "content_delete":
+            item_id = payload.get("id")
+            if not isinstance(item_id, int):
+                raise ValueError("Missing content item id")
+            self.store.delete_content(item_id)
         elif action == "read_aloud":
-            content = content_for(self.state)
+            content = content_for(self.state, store=self.store)
             self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
         elif action == "stop_reading":
             self.state["narration"] = None
@@ -862,7 +882,7 @@ class Engine:
                 self._action("place_tool", {})
                 effect = "Mirror placement confirmed"
             else:
-                content = content_for(self.state)
+                content = content_for(self.state, store=self.store)
                 self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
                 effect = "Reading this layer aloud"
         else:

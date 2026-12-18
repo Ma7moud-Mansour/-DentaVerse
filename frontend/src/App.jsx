@@ -91,6 +91,7 @@ export default function App() {
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
+  const [contentDraft, setContentDraft] = useState(null);
   const voice = useNarration(state, send);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
@@ -611,14 +612,53 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-                  <p>
-                    <strong>{state.content.layer_title}.</strong>{" "}
-                    {state.content.layer_text}
-                  </p>
+                  {contentDraft ? (
+                    <form
+                      className="content-edit"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        send("content_create", { level: state.profile.level, layer: s.layer, title: contentDraft.title, body: contentDraft.body });
+                        setContentDraft(null);
+                      }}
+                    >
+                      <input value={contentDraft.title} onChange={(e) => setContentDraft({ ...contentDraft, title: e.target.value })} placeholder="Title" required />
+                      <textarea value={contentDraft.body} onChange={(e) => setContentDraft({ ...contentDraft, body: e.target.value })} placeholder="Body" rows={3} required />
+                      <div className="button-row">
+                        <button type="submit" className="button">Save</button>
+                        <button type="button" className="text-button" onClick={() => setContentDraft(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <p>
+                      <strong>{state.content.layer_title}.</strong>{" "}
+                      {state.content.layer_text}
+                    </p>
+                  )}
                   {state.content.hint && (
                     <p className="mood-hint" role="status">
                       {state.content.hint}
                     </p>
+                  )}
+                  {!contentDraft && (
+                    <div className="button-row">
+                      <button
+                        className="text-button"
+                        onClick={() => setContentDraft({ title: state.content.layer_title, body: state.content.layer_text })}
+                      >
+                        Edit this content
+                      </button>
+                      {state.content.custom_content && (
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            const item = (state.content_items || []).find((i) => i.context === state.profile.level && i.layer === s.layer);
+                            if (item) send("content_delete", { id: item.id });
+                          }}
+                        >
+                          Reset to default
+                        </button>
+                      )}
+                    </div>
                   )}
                   <button
                     className="text-button"

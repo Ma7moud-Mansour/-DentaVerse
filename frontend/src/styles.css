@@ -291,6 +291,21 @@ svg {
   align-items: center;
   flex-wrap: wrap;
 }
+.content-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.content-edit input,
+.content-edit textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+  background: var(--surface, rgba(255, 255, 255, 0.05));
+  color: inherit;
+  resize: vertical;
+}
 .hero {
   display: grid;
   grid-template-columns: 1.1fr 1fr;

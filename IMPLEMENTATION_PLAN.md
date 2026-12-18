@@ -196,6 +196,24 @@
 
 المخرجات: `backend/faceid.py`/`backend/expression.py` (Borhm، من `main`)، تعديلات `backend/engine.py`/`backend/storage.py`/`backend/workers/vision.py` (حقل `gaze` فوق FaceLandmarker الموجود)، `frontend/src/PosePreview.jsx`، `tools/replay_gaze.py`، `tools/experiment_timing.py`، ومطابقة `matplotlib` الأساسية (`0885591`). البنود المؤجَّلة أعلاه ليست فشلًا تقنيًا، بل تحتاج مدخلات خارج نطاق الكود (ترخيص بيانات، أجهزة، قرار فريق).
 
+- [ ] **المرحلة 11 Phase IV الرسمي (روبريك محدّث 2026-12-18، `HCI Project (Phase IV) Fall 2026.docx` على e-learning، 15 درجة)**
+
+مرجع البنود الرسمي محفوظ خارج المستودع (نفس سياسة الملفات الأصلية في أعلى هذا الملف). الوزن مكتوب أمام كل بند.
+
+- [x] P4-01 CRUD Content based on the Context (2) — `backend/storage.py` (جدول `content_items`)، أفعال `content_create`/`content_update`/`content_delete` في `engine.py`، و`backend/context.py` يقرأ أي محتوى مخزّن قبل الرجوع للنص الثابت.
+- [x] P4-02 Applying context awareness service from Scenario (1) — مغطى سابقًا بالمرحلة 9 (Context Engine) ومربوط بسيناريوهات `docs/scenarios.md`؛ لا عمل جديد لازم.
+- [ ] P4-03 Display AR Object (2) — **لم يُنفَّذ بعد**: عرض نموذج 3D فوق فيديو الكاميرا الحي (AR بسيط بدون Unity/Vuforia، باستخدام نفس مشهد Three.js الموجود فوق إطار الكاميرا القادم من `backend/workers/vision.py`).
+- [ ] P4-04 Object Detection & Tracking using YOLO (1) — **لم يُنفَّذ بعد**: يحتاج موديل YOLO صغير (`ultralytics`/`yolov8n`) داخل `backend/workers/vision.py`.
+- [ ] P4-05 Action Recognition using $1 for both Objects and Skeleton (1) — $1/$P للهيكل (الرسغ) موجود من المرحلة 7؛ **تصنيف حركة لمسار جسم مكتشف بـYOLO بنفس $1 لم يُنفَّذ بعد**.
+- [x] P4-06 Capture user ID using Face Identification (1) — Borhm's `backend/faceid.py` (OpenCV YuNet + SFace)، مدموج ومُختبر في هذا الفرع.
+- [x] P4-07 Facial Expression monitoring + Adaptive interface based on emotion (1) — Borhm's `backend/expression.py` + `ContextLayer.jsx` mood chip، مدموج ومُختبر.
+- [ ] P4-08 Gaze Tracking Heatmap & Adaptive interface (2) — نقطة النظر `{x,y}` موجودة من هذا الفرع، **لكن الـheatmap والتكيّف الفعلي حسب مكان النظر لسه ناقصين**.
+- [ ] P4-09 Record Experiments for 5 users (1) — **تجربة بشرية حقيقية مطلوبة**؛ `tools/experiment_timing.py` الحالي صناعي وموسوم بذلك صراحة، ولا يُعتبر دليلًا بديلاً.
+- [ ] P4-10 Writing results of the Experiments using Anova (2) — **لم يُنفَّذ بعد**: سكربت تحليل ANOVA لنتائج تجربة التوقيت.
+- [ ] P4-11 Analysis the Heuristic Evaluation based on your App (1) — **لم يُنفَّذ بعد**: تقييم استكشافي بمعايير نيلسن العشرة على الواجهة الفعلية.
+
+المخرجات المتوقعة: `backend/yolo.py` أو ما يعادله، `frontend/src/ARView.jsx` أو مكوّن مكافئ، `frontend/src/GazeHeatmap.jsx`، `tools/analyze_experiment.py`، `docs/heuristic-evaluation.md`. P4-09 يبقى مؤجّلًا حتى تتوفر تجربة بشرية حقيقية؛ P4-10 يُحلّل بيانات P4-09 الصناعية الحالية مع تمييزها صراحة بأنها غير حقيقية حتى تُستبدل.
+
 ## تعريف الاكتمال
 
 تكتمل الخطة عندما يوجد لكل بند تنفيذ قابل للتجربة ودليل محفوظ، وتعمل الرحلة الأساسية من التعرف على المستخدم إلى حفظ الجلسة. تظل مهام الأجهزة والبحث وFigma غير مكتملة حتى يتوفر دليلها، حتى لو اكتمل الكود التحضيري لها.

@@ -101,11 +101,14 @@ def adaptation(state: dict) -> dict:
             "simplify": mood in {"confused", "sad"}, "more_detail": mood == "surprised"}
 
 
-def content_for(state: dict, now: datetime | None = None) -> dict:
+def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     level = state["profile"]["level"]
     base = GUIDANCE[level]
     session = state["session"]
     layer_title, layer_text = LAYERS[session["layer"]]
+    custom = store.content_for(level, session["layer"]) if store is not None else None
+    if custom is not None:
+        layer_title, layer_text = custom["title"], custom["body"]
     adapt = adaptation(state)
     # Expression adapts the depth: a confused or sad learner gets the core sentence only,
     # a surprised (curious) one gets the extra detail even as a beginner.
@@ -138,6 +141,7 @@ def content_for(state: dict, now: datetime | None = None) -> dict:
         "prompts": prompts,
         "layer_title": layer_title,
         "layer_text": layer_text,
+        "custom_content": custom is not None,
         "hint": hint,
         "task": "Choose tooth 16 from the map." if session["selected_tooth"] is None else "Isolate the selected tooth." if not session["isolated"] else "Inspect the specimen, explore its layers, then position the mirror.",
         "tool_help": tool_help,
