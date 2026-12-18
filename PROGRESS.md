@@ -326,4 +326,5 @@
 - Accessibility: a standard "Skip to main content" link (hidden until focused) targeting the existing `main-shell` wrapper, for keyboard and screen-reader users who would otherwise tab through the whole sidebar on every page.
 - Session journal: a client-side search box filters saved reflections by note text, so a learner with many saved sessions can find one again.
 - Tests: `tests/test_report.py` (+1, CSV formatting) and `tests/test_content_crud.py` (+1, revision ordering and captured titles). Full suite: 251 passed. `npm --prefix frontend run build` and `npm --prefix frontend run test:e2e` both succeed.
+- High-contrast mode: a persisted (localStorage) toggle in Preferences that applies a `.high-contrast` class with stronger borders/colour to the whole app, for low-vision or bright-room viewing. Build and `test:e2e` re-run clean afterwards (251 Python tests also still pass).
 

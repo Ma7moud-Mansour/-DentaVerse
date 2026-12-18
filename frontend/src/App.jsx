@@ -93,6 +93,12 @@ export default function App() {
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
   const [journalQuery, setJournalQuery] = useState("");
+  const [highContrast, setHighContrast] = useState(
+    () => localStorage.getItem("dentaverse-high-contrast") === "1"
+  );
+  useEffect(() => {
+    localStorage.setItem("dentaverse-high-contrast", highContrast ? "1" : "0");
+  }, [highContrast]);
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
@@ -171,7 +177,7 @@ export default function App() {
 
   return (
     <div
-      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""}`}
+      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""} ${highContrast ? "high-contrast" : ""}`}
       style={{ "--ui-scale": adapt?.scale ?? 1 }}
     >
       <a href="#main-content" className="skip-link">
@@ -1245,6 +1251,25 @@ export default function App() {
                       ))}
                     </ul>
                   </div>
+                </div>
+              </section>
+              <section className="card preferences-card">
+                <div className="section-heading">
+                  <div>
+                    <h2>High contrast</h2>
+                    <p>
+                      Stronger borders and text colour for low-vision or
+                      bright-room viewing. Saved on this device.
+                    </p>
+                  </div>
+                  <button
+                    role="switch"
+                    aria-checked={highContrast}
+                    className={`toggle ${highContrast ? "on" : ""}`}
+                    onClick={() => setHighContrast((v) => !v)}
+                  >
+                    {highContrast ? "On" : "Off"}
+                  </button>
                 </div>
               </section>
               <TeachShapes state={state} send={send} />

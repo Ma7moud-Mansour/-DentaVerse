@@ -60,6 +60,30 @@ textarea:focus-visible {
 .skip-link:focus {
   top: 1rem;
 }
+.toggle {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.4rem 1.1rem;
+  background: var(--paper);
+  font-weight: 600;
+}
+.toggle.on {
+  background: var(--focus);
+  border-color: #618c2c;
+}
+.high-contrast {
+  --line: #000000;
+  --muted: #202020;
+  color: #000000;
+  background: #ffffff;
+}
+.high-contrast .card {
+  border: 2px solid #000000;
+}
+.high-contrast button:not(:disabled),
+.high-contrast a {
+  text-decoration-thickness: 2px;
+}
 button {
   transition:
     background 0.15s,
