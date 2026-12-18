@@ -207,12 +207,15 @@
 - [ ] P4-05 Action Recognition using $1 for both Objects and Skeleton (1) — $1/$P للهيكل (الرسغ) موجود من المرحلة 7؛ **تصنيف حركة لمسار جسم مكتشف بـYOLO بنفس $1 لم يُنفَّذ بعد**.
 - [x] P4-06 Capture user ID using Face Identification (1) — Borhm's `backend/faceid.py` (OpenCV YuNet + SFace)، مدموج ومُختبر في هذا الفرع.
 - [x] P4-07 Facial Expression monitoring + Adaptive interface based on emotion (1) — Borhm's `backend/expression.py` + `ContextLayer.jsx` mood chip، مدموج ومُختبر.
-- [ ] P4-08 Gaze Tracking Heatmap & Adaptive interface (2) — نقطة النظر `{x,y}` موجودة من هذا الفرع، **لكن الـheatmap والتكيّف الفعلي حسب مكان النظر لسه ناقصين**.
+- [x] P4-08 Gaze Tracking Heatmap & Adaptive interface (2) — `backend/context.gaze_heatmap` (شبكة 3×3 من آخر 60 عينة)، بانر "ابتعد نظرك عن العينة" عند تشتت النظر لفترة، ومؤشر heatmap في `PosePreview.jsx` فوق نقطة النظر الحالية. 4 اختبارات جديدة.
 - [ ] P4-09 Record Experiments for 5 users (1) — **تجربة بشرية حقيقية مطلوبة**؛ `tools/experiment_timing.py` الحالي صناعي وموسوم بذلك صراحة، ولا يُعتبر دليلًا بديلاً.
-- [ ] P4-10 Writing results of the Experiments using Anova (2) — **لم يُنفَّذ بعد**: سكربت تحليل ANOVA لنتائج تجربة التوقيت.
-- [ ] P4-11 Analysis the Heuristic Evaluation based on your App (1) — **لم يُنفَّذ بعد**: تقييم استكشافي بمعايير نيلسن العشرة على الواجهة الفعلية.
+- [x] P4-10 Writing results of the Experiments using Anova (2) — `tools/analyze_experiment.py`: ANOVA أحادي الاتجاه (`scipy.stats.f_oneway`) على بيانات `tools/experiment_timing.py` الصناعية، مع نفس تحذير "ليست بيانات بشرية حقيقية" في الكود والمخرج. 2 اختبار جديد.
+- [x] P4-11 Analysis the Heuristic Evaluation based on your App (1) — `docs/heuristic-evaluation.md`: تقييم استكشافي حقيقي بمعايير نيلسن العشرة على الواجهة الفعلية المنفذة، بدرجة خطورة لكل ملاحظة ومرجع للملف/السلوك المفحوص.
+- [ ] P4-03 Display AR Object (2) — لسه ناقص، يحتاج دورة عمل منفصلة.
+- [ ] P4-04 Object Detection & Tracking using YOLO (1) — لسه ناقص، يحتاج دورة عمل منفصلة.
+- [ ] P4-05 Action Recognition using $1 for both Objects and Skeleton (1) — جزء الهيكل موجود؛ جزء الأجسام يعتمد على P4-04.
 
-المخرجات المتوقعة: `backend/yolo.py` أو ما يعادله، `frontend/src/ARView.jsx` أو مكوّن مكافئ، `frontend/src/GazeHeatmap.jsx`، `tools/analyze_experiment.py`، `docs/heuristic-evaluation.md`. P4-09 يبقى مؤجّلًا حتى تتوفر تجربة بشرية حقيقية؛ P4-10 يُحلّل بيانات P4-09 الصناعية الحالية مع تمييزها صراحة بأنها غير حقيقية حتى تُستبدل.
+المخرجات: `backend/storage.py` (`content_items`)، `backend/context.py` (`gaze_heatmap`)، `tools/analyze_experiment.py`، `docs/heuristic-evaluation.md`. P4-09 يبقى مؤجّلًا حتى تتوفر تجربة بشرية حقيقية؛ P4-03/04/05 متبقّية صراحة كعمل لاحق.
 
 ## تعريف الاكتمال
 
