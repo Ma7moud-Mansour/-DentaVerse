@@ -103,15 +103,21 @@ phase2_rows = [HEADER,
         "(Phase 8, core tasks checked; backend/workers/bluetooth.py). Reading two distinct identities off a "
         "real physical BLE peripheral (S8-05) is the one unchecked step."),
     row("Socket Programming", "1", 100, "1 / 1",
-        "Real asyncio TCP sockets between the coordinator and each worker process, plus the browser "
-        "WebSocket layer (Phase 3, all tasks checked; backend/protocol.py, tests/test_integration.py)."),
-    row("Different Content based on Context", "2", 90, "1.8 / 2",
+        "Real asyncio TCP sockets between the coordinator and each worker process (backend/protocol.py's "
+        "read_frame/write_frame over asyncio.start_server / asyncio.open_connection), plus the browser "
+        "WebSocket layer (Phase 3, all tasks checked; tests/test_integration.py). FastAPI only serves the "
+        "frontend and the browser WebSocket -- it never carries the worker transport the lab actually "
+        "grades, so it does not substitute for or hide the socket programming (docs/architecture.md)."),
+    row("Different Content based on Context", "2", 93, "1.85 / 2",
         "Central Context Engine genuinely varies content by level/layer/tool/task/tracking (Phase 9, core "
-        "tasks checked; backend/context.py, tests/test_context.py). Only the end-to-end proof that a "
-        "real BLE-read identity plus a real gesture together changed content (S9-06) is outstanding."),
+        "tasks checked; backend/context.py, tests/test_context.py). A new engine-level test now proves a "
+        "Bluetooth identity plus a recognized DollarPy gesture together change content end to end "
+        "(tests/test_engine.py::test_content_changes_from_a_real_ble_identity_and_a_real_gesture_together). "
+        "S9-06 itself stays open only because that is software proof, not a live BLE device + camera run, "
+        "which AGENTS.md treats as a separate evidence tier."),
 ]
 phase2_total_weight = 9
-phase2_total_score = 1 + 1 + 0.65 + 0.45 + 0.85 + 0.8 + 1 + 1.8
+phase2_total_score = 1 + 1 + 0.65 + 0.45 + 0.85 + 0.8 + 1 + 1.85
 
 # ---------------------------------------------------------------------------
 # Phase IV paper rubric (HCI Project Phase IV Fall 2026 -- updated rubric, 15 pts)
