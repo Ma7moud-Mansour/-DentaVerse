@@ -92,6 +92,7 @@ export default function App() {
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
+  const [journalQuery, setJournalQuery] = useState("");
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
@@ -173,6 +174,9 @@ export default function App() {
       className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""}`}
       style={{ "--ui-scale": adapt?.scale ?? 1 }}
     >
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <WelcomeSplash welcome={state.welcome} />
       {pointerLayer}
       {!workbench && (
@@ -244,7 +248,7 @@ export default function App() {
           </div>
         </aside>
       )}
-      <div className="main-shell">
+      <div className="main-shell" id="main-content" tabIndex={-1}>
         <header className="topbar">
           {workbench ? (
             <>
@@ -1058,7 +1062,21 @@ export default function App() {
                 </div>
               ) : state.journal.length ? (
                 <div className="journal-list">
-                  {state.journal.map((entry) => (
+                  <input
+                    type="search"
+                    className="journal-search"
+                    placeholder="Search your reflections"
+                    aria-label="Search your reflections"
+                    value={journalQuery}
+                    onChange={(e) => setJournalQuery(e.target.value)}
+                  />
+                  {state.journal
+                    .filter((entry) =>
+                      (entry.note || "")
+                        .toLowerCase()
+                        .includes(journalQuery.trim().toLowerCase())
+                    )
+                    .map((entry) => (
                     <article className="card journal-entry" key={entry.id}>
                       <div className="section-heading">
                         <div>

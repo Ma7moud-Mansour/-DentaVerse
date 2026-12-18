@@ -319,3 +319,11 @@
 - Route: `GET /api/report/{user_id}` (404 for an unknown or guest learner, since guests have no stored account). Frontend: "Open progress report" link on the Session journal page (hidden for the guest profile), opening the report in a new tab -- a user can print it to PDF from the browser.
 - Tests: `tests/test_report.py` (3 new) -- quiz history ordering and user lookup, best-score/escaping/checkpoint rendering, and the empty-history case. Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 249 passed. `npm --prefix frontend run build` -- succeeds.
 
+## 2026-12-19 More real features: CSV export, content audit trail, accessibility, journal search
+
+- `GET /api/leaderboard.csv`: every learner's best quiz result as a downloadable CSV, for an instructor grading a class. Exposed as "Export leaderboard as CSV" on the quiz results screen, visible only to the demonstrator profile.
+- Content accountability: `content_items` create/update/delete now append to a new `content_revisions` table (who changed what, and when) via `Store._log_revision`; `Store.content_history(context, layer)`. `GET /api/content-history/{context}/{layer}` exposes it; an "Edit history" link sits next to each editable teaching text, demonstrator-only.
+- Accessibility: a standard "Skip to main content" link (hidden until focused) targeting the existing `main-shell` wrapper, for keyboard and screen-reader users who would otherwise tab through the whole sidebar on every page.
+- Session journal: a client-side search box filters saved reflections by note text, so a learner with many saved sessions can find one again.
+- Tests: `tests/test_report.py` (+1, CSV formatting) and `tests/test_content_crud.py` (+1, revision ordering and captured titles). Full suite: 251 passed. `npm --prefix frontend run build` and `npm --prefix frontend run test:e2e` both succeed.
+

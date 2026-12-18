@@ -44,6 +44,22 @@ textarea:focus-visible {
   outline: 3px solid #618c2c;
   outline-offset: 3px;
 }
+.skip-link {
+  position: absolute;
+  top: -100%;
+  left: 1rem;
+  z-index: 1000;
+  background: var(--forest);
+  color: var(--enamel);
+  padding: 0.6rem 1rem;
+  border-radius: 8px;
+  text-decoration: none;
+  font-weight: 600;
+  transition: top 0.15s ease;
+}
+.skip-link:focus {
+  top: 1rem;
+}
 button {
   transition:
     background 0.15s,
@@ -1448,6 +1464,14 @@ select {
 .journal-list {
   display: grid;
   gap: 18px;
+}
+.journal-search {
+  width: 100%;
+  max-width: 320px;
+  padding: 0.5rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
 }
 .journal-entry h2 {
   margin-top: 8px;
