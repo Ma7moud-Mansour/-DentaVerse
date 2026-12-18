@@ -13,6 +13,7 @@ from backend.hands import validate_hands
 from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store
+from backend.face import EmotionTracker, FaceIdentity, GazeTracker
 
 POINTER_ZONES = {"off", "ui", "stage"}
 PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
@@ -65,8 +66,14 @@ class Engine:
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
                 "draw_counts": {}},
             "services": {name: {"status": "stopped", "managed": False, "error": None} for name in ("vision", "bluetooth")},
+            "face": {"enrolled_ids": [], "pending_enroll": False, "pending_login": False, "login_error": None, "emotion": None, "gaze": None},
             "last_gesture": None, "events": []}
         self.hand_controller = HandControl()
+        self.face_identity = FaceIdentity()
+        self.face_identity.enrolled = self.store.load_faces()
+        self.state["face"]["enrolled_ids"] = sorted(self.face_identity.enrolled)
+        self.emotion_tracker = EmotionTracker()
+        self.gaze_tracker = GazeTracker()
         self.state["hand_control"] = HandControl.feedback("off", "Enable hand controls to move the specimen")
         self._hand_dirty = False
         self._last_hand_checkpoint = time.monotonic()
@@ -354,14 +361,14 @@ class Engine:
         self.state["pending_identity"] = None
         self.state["locked"] = None
         self.state["session"] = new_session()
-        if source == "bluetooth":
+        if source in {"bluetooth", "face"}:
             self._welcome("hello")
 
     def _identify(self, user_id: str, source: str):
         if user_id not in self.profiles() or user_id == "guest":
             raise ValueError("Unknown application UserID")
         if user_id == self.state["profile"]["id"]:
-            if source == "bluetooth" and self.state["identity_source"] != "bluetooth":
+            if source in {"bluetooth", "face"} and self.state["identity_source"] != source:
                 self.state["identity_source"] = source
                 self._welcome("hello")
             self.state["identity_source"] = source
@@ -385,6 +392,7 @@ class Engine:
             context_before = copy.deepcopy((self.state["context"], self.state["session"]["paused"], self.state["welcome"]))
             self._sense(self.state["vision"]["pose"], time.monotonic())
             self._apply_hand_frame(message)
+            self._face(self.state["vision"]["pose"].get("face"))
             changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
             return {"type": "ack", "event_id": message.event_id, "status": "context" if changed else "preview"}
         if message.event_id in self.seen:
@@ -617,6 +625,29 @@ class Engine:
             self._active_since = self._last_active = None
             if payload["rest"]:
                 self._pause("manual")
+        elif action == "face_enroll":
+            if self.state["profile"]["id"] == "guest":
+                raise ValueError("Identify as a learner (e.g. via Bluetooth) before enrolling Face ID")
+            if not self.state["workers"]["vision"]:
+                raise ValueError("Start the camera first")
+            self.state["face"]["pending_enroll"], self.state["face"]["pending_login"] = True, False
+            self.state["face"]["login_error"] = None
+        elif action == "face_login":
+            if not self.state["workers"]["vision"]:
+                raise ValueError("Start the camera first")
+            if not self.face_identity.enrolled:
+                raise ValueError("No learner has enrolled Face ID yet")
+            self.state["face"]["pending_login"], self.state["face"]["pending_enroll"] = True, False
+            self.state["face"]["login_error"] = None
+        elif action == "face_login_cancel":
+            self.state["face"]["pending_login"] = self.state["face"]["pending_enroll"] = False
+        elif action == "face_forget":
+            profile_id = self.state["profile"]["id"]
+            if profile_id == "guest" or profile_id not in self.face_identity.enrolled:
+                raise ValueError("No enrolled Face ID for this learner")
+            self.face_identity.forget(profile_id)
+            self.store.forget_face(profile_id)
+            self.state["face"]["enrolled_ids"] = sorted(self.face_identity.enrolled)
         elif action == "quiz_submit":
             score, total, seconds = payload.get("score"), payload.get("total"), payload.get("seconds")
             if type(total) is not int or not 1 <= total <= 50 or type(score) is not int or not 0 <= score <= total:
@@ -844,10 +875,48 @@ class Engine:
             if not isinstance(faces, dict) or type(faces.get("count")) is not int or not 0 <= faces["count"] <= 10:
                 raise ValueError("Invalid face summary")
             faces = {"count": faces["count"], "largest": number(faces.get("largest", 0), 0, 1)}
-        return {"wave": wave, "draw": draw, "faces": faces, "landmarks": landmarks, "trail": path, "capture_points": count,
+        face = p.get("face")
+        if face is not None:
+            face_landmarks = face.get("landmarks")
+            if not isinstance(face_landmarks, list) or len(face_landmarks) not in {0, 478}:
+                raise ValueError("Invalid face mesh dimensions")
+            face_landmarks = [{"x": number(pt["x"], -2, 3), "y": number(pt["y"], -2, 3), "z": number(pt.get("z", 0), -2, 2)} for pt in face_landmarks]
+            blendshapes = face.get("blendshapes") or {}
+            if not isinstance(blendshapes, dict) or len(blendshapes) > 60:
+                raise ValueError("Invalid blendshape summary")
+            blendshapes = {str(k)[:40]: number(v, 0, 1) for k, v in blendshapes.items()}
+            face = {"landmarks": face_landmarks, "blendshapes": blendshapes}
+        return {"wave": wave, "draw": draw, "faces": faces, "face": face, "landmarks": landmarks, "trail": path, "capture_points": count,
             "capture_elapsed": number(p.get("capture_elapsed", 0), 0, 9), "timestamp": message.timestamp,
             "image": validate_camera_image(p.get("image")), "hands": validate_hands(p.get("hands", [])),
             "hand_tracking": p.get("hand_tracking") is True, "control_epoch": epoch}
+
+    def _face(self, face: dict | None):
+        """Consume one frame of face-mesh data: smoothed emotion/gaze, and a pending enroll/login."""
+        if face is None or not face["landmarks"]:
+            return
+        landmarks = face["landmarks"]
+        self.state["face"]["emotion"] = self.emotion_tracker.observe(face["blendshapes"])
+        gaze = self.gaze_tracker.observe(landmarks)
+        if gaze is not None:
+            self.state["face"]["gaze"] = gaze
+            if self.state["profile"]["id"] != "guest":
+                self.store.log_gaze(self.state["profile"]["id"], gaze["x"], gaze["y"], time.time())
+        if self.state["face"]["pending_enroll"]:
+            self.state["face"]["pending_enroll"] = False
+            profile_id = self.state["profile"]["id"]
+            if self.face_identity.enroll(profile_id, landmarks):
+                self.store.save_face(profile_id, self.face_identity.enrolled[profile_id])
+                self.state["face"]["enrolled_ids"] = sorted(self.face_identity.enrolled)
+            else:
+                self.state["face"]["login_error"] = "Could not read a clear face; face the camera and try again"
+        elif self.state["face"]["pending_login"]:
+            self.state["face"]["pending_login"] = False
+            match = self.face_identity.match(landmarks)
+            if match is None:
+                self.state["face"]["login_error"] = "No enrolled learner matched; try Bluetooth or re-enroll"
+            else:
+                self._identify(match[0], "face")
 
     def _presence(self, present: set, watched: set):
         """Lock when the signed-in learner's phone leaves; sign in or unlock when a linked phone is near."""

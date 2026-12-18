@@ -56,6 +56,7 @@ export default function PosePreview({
   tracking,
   online,
   small = false,
+  gaze = null,
 }) {
   const [now, setNow] = useState(Date.now());
   const [overlay, setOverlay] = useState("hands");
@@ -198,6 +199,15 @@ export default function PosePreview({
                 </text>
               </g>
             ))}
+          {fresh && gaze && (
+            <circle
+              className="gaze-indicator"
+              cx={(0.5 + gaze.x / 3) * 640}
+              cy={(0.5 + gaze.y / 3) * 480}
+              r={10}
+              aria-label="Where you are looking"
+            />
+          )}
           {fresh && showBody && pose.trail?.length > 1 && (
             <polyline
               className="pose-trail"

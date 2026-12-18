@@ -1162,6 +1162,11 @@ select {
   stroke-width: 3;
   stroke-linejoin: round;
 }
+.gaze-indicator {
+  fill: rgba(130, 210, 255, 0.55);
+  stroke: #82d2ff;
+  stroke-width: 2;
+}
 .pose-empty {
   position: absolute;
   inset: 0;

@@ -65,6 +65,9 @@ async def run(args):
     last_status = last_preview = last_tracking = last_finish = 0.0
     frame_count = 0
     face_detector = None
+    face_landmarker = None
+    BLENDSHAPE_NAMES = ("mouthSmileLeft", "mouthSmileRight", "browInnerUp", "jawOpen",
+                        "browDownLeft", "browDownRight", "eyeBlinkLeft", "eyeBlinkRight")
 
     async def publish_status(now, force=False):
         nonlocal last_status
@@ -91,6 +94,13 @@ async def run(args):
             face_detector = mp.tasks.vision.FaceDetector.create_from_options(mp.tasks.vision.FaceDetectorOptions(
                 base_options=mp.tasks.BaseOptions(model_asset_path=str(args.face_model)),
                 running_mode=mp.tasks.vision.RunningMode.VIDEO, min_detection_confidence=0.6))
+        if Path(args.face_landmarker_model).is_file():
+            # Expression/gaze/face-id signals only: landmark coordinates and blendshape scores
+            # leave this process, never the face image itself (same discipline as face_detector above).
+            face_landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(mp.tasks.vision.FaceLandmarkerOptions(
+                base_options=mp.tasks.BaseOptions(model_asset_path=str(args.face_landmarker_model)),
+                running_mode=mp.tasks.vision.RunningMode.VIDEO, num_faces=1, output_face_blendshapes=True,
+                min_face_detection_confidence=0.6, min_face_presence_confidence=0.6, min_tracking_confidence=0.6))
         faces = None
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as landmarker, mp.tasks.vision.HandLandmarker.create_from_options(hand_options) as hand_landmarker:
             while True:
@@ -109,6 +119,18 @@ async def run(args):
                     width = frame.shape[1]
                     faces = {"count": min(10, len(found)),
                              "largest": round(max((d.bounding_box.width / width for d in found), default=0.0), 4)}
+                face_payload = None
+                if face_landmarker is not None:
+                    face_result = face_landmarker.detect_for_video(camera_image, int(now * 1000))
+                    if face_result.face_landmarks:
+                        mesh = face_result.face_landmarks[0]
+                        points = [{"x": round(max(-2, min(3, p.x)), 6), "y": round(max(-2, min(3, p.y)), 6),
+                                   "z": round(max(-2, min(2, p.z)), 6)} for p in mesh]
+                        scores = {}
+                        if face_result.face_blendshapes:
+                            by_name = {c.category_name: c.score for c in face_result.face_blendshapes[0]}
+                            scores = {name: round(float(by_name[name]), 4) for name in BLENDSHAPE_NAMES if name in by_name}
+                        face_payload = {"landmarks": points, "blendshapes": scores}
                 detections = []
                 for index, landmarks in enumerate(hand_result.hand_landmarks):
                     category = hand_result.handedness[index][0]
@@ -220,6 +242,8 @@ async def run(args):
                     preview["draw"] = air.feedback
                     if faces is not None:
                         preview["faces"] = faces
+                    if face_payload is not None:
+                        preview["face"] = face_payload
                     preview["hands"] = hands
                     preview["hand_tracking"] = True
                     preview["control_epoch"] = transport.epoch
@@ -275,6 +299,8 @@ async def run(args):
         cam.release()
         if face_detector is not None:
             face_detector.close()
+        if face_landmarker is not None:
+            face_landmarker.close()
         if not args.no_preview:
             cv2.destroyAllWindows()
         network.cancel()
@@ -290,6 +316,8 @@ def main():
     parser.add_argument("--templates", default=str(ROOT / "data" / "templates" / "gestures.json"))
     parser.add_argument("--drawn-templates", default=str(ROOT / "data" / "templates" / "air-drawing.json"))
     parser.add_argument("--face-model", default=str(ROOT / "models" / "blaze_face_short_range.tflite"))
+    parser.add_argument("--face-landmarker-model", default=str(ROOT / "models" / "face_landmarker.task"),
+        help="Optional: enables facial-expression, gaze and the additional Face ID path (tools/download_face_landmarker_model.py)")
     parser.add_argument("--threshold", type=float, default=0.72, help="Initial hypothesis; evaluate using held-out captures")
     parser.add_argument("--no-preview", action="store_true", help="Send live video and coordinates to the browser without a native preview window")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional bounded hardware diagnostic; zero runs until stopped")

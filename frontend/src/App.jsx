@@ -552,6 +552,7 @@ export default function App() {
                       vision={state.vision}
                       tracking={state.tracking}
                       online={state.workers.vision}
+                      gaze={state.face?.gaze}
                       small
                     />
                     <AirDrawCard
@@ -807,6 +808,7 @@ export default function App() {
                           vision={state.vision}
                           tracking={state.tracking}
                           online={state.workers.vision}
+                          gaze={state.face?.gaze}
                           small
                         />
                       )}
@@ -1155,6 +1157,7 @@ export default function App() {
                   vision={state.vision}
                   tracking={state.tracking}
                   online={state.workers.vision}
+                  gaze={state.face?.gaze}
                   small
                 />
                 <button className="text-button" onClick={() => go("setup")}>
