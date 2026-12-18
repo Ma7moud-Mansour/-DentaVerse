@@ -124,3 +124,44 @@ async def test_synthetic_pose_uses_lightweight_browser_channel(running_server):
         finally:
             writer.close()
             await writer.wait_closed()
+
+
+async def test_an_unrecognized_origin_is_rejected(running_server):
+    http, tcp = running_server
+    with pytest.raises(websockets.exceptions.InvalidStatus):
+        async with websockets.connect(f"ws://127.0.0.1:{http}/ws", origin="https://not-allowed.example"):
+            pass
+
+
+@pytest.fixture
+def running_server_with_extra_origin(tmp_path):
+    http, tcp = free_port(), free_port()
+    env = {**os.environ, "DENTAVERSE_DB": str(tmp_path / "integration.db"), "DENTAVERSE_TCP_PORT": str(tcp),
+           "DENTAVERSE_EXTRA_ORIGINS": "https://dentaverse.example"}
+    with (tmp_path / "server.log").open("w") as logs:
+        process = subprocess.Popen([sys.executable, "-m", "uvicorn", "backend.app:app", "--host", "127.0.0.1", "--port", str(http)],
+            cwd=Path(__file__).resolve().parents[1], env=env, stdout=logs, stderr=logs)
+        try:
+            for _ in range(200):
+                if process.poll() is not None:
+                    pytest.fail((tmp_path / "server.log").read_text())
+                try:
+                    with urllib.request.urlopen(f"http://127.0.0.1:{http}/api/health", timeout=0.3):
+                        break
+                except OSError:
+                    time.sleep(0.05)
+            else:
+                pytest.fail("Coordinator did not become ready")
+            yield http, tcp
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+async def test_deployment_can_opt_in_an_extra_origin_via_env_var(running_server_with_extra_origin):
+    http, tcp = running_server_with_extra_origin
+    async with websockets.connect(f"ws://127.0.0.1:{http}/ws", origin="https://dentaverse.example") as browser:
+        await receive_until(browser, lambda m: m["type"] == "state")
+    with pytest.raises(websockets.exceptions.InvalidStatus):
+        async with websockets.connect(f"ws://127.0.0.1:{http}/ws", origin="https://other.example"):
+            pass

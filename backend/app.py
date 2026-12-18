@@ -308,6 +308,9 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
     @app.websocket("/ws")
     async def browser(ws: WebSocket):
         origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:8000", "http://localhost:8000"}
+        # Local-only by default (AGENTS.md: keep the server bound to loopback). A reverse-proxied
+        # deployment opts in explicitly via this env var; it never widens the default allowlist.
+        origins |= {o for o in os.environ.get("DENTAVERSE_EXTRA_ORIGINS", "").split(",") if o}
         if ws.headers.get("origin") not in origins:
             await ws.close(code=1008)
             return
