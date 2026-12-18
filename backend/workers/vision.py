@@ -11,6 +11,7 @@ from backend.airdraw import AirDraw
 from backend.faceid import FaceEmbedder
 from backend.expression import summarise as summarise_expression
 from backend.gestures import GestureLibrary
+from backend.yolo import ObjectDetector
 from backend.hands import HandTracker, CONNECTIONS as HAND_CONNECTIONS
 from backend.pose import PoseTracker
 from backend.preview import encode_camera_image
@@ -101,6 +102,13 @@ async def run(args):
     gaze = None
     gaze_smooth: deque = deque(maxlen=4)
     last_face_id = 0.0
+    object_detector = None
+    detected_object = None
+    if Path(args.yolo_model).is_file():
+        try:
+            object_detector = ObjectDetector(args.yolo_model)
+        except Exception as exc:  # A missing/broken torch install must not stop the camera.
+            logging.warning("Object detection unavailable: %s", exc)
 
     async def publish_status(now, force=False):
         nonlocal last_status
@@ -163,6 +171,8 @@ async def run(args):
                     last_face_id = now
                     seen = await asyncio.to_thread(face_id.embed, frame)
                     await transport.emit("FACE_SEEN", seen)
+                if object_detector is not None and frame_count % 5 == 2:
+                    detected_object = await asyncio.to_thread(object_detector.detect, frame)
                 if face_landmarker is not None and frame_count % 3 == 1:
                     marks = face_landmarker.detect_for_video(camera_image, int(now * 1000) + 1)
                     expression = summarise_expression(marks.face_blendshapes[0]) if marks.face_blendshapes else None
@@ -285,6 +295,8 @@ async def run(args):
                     if face_landmarker is not None:
                         preview["expression"] = expression
                         preview["gaze"] = gaze
+                    if object_detector is not None:
+                        preview["object"] = detected_object
                     preview["hands"] = hands
                     preview["hand_tracking"] = True
                     preview["control_epoch"] = transport.epoch
@@ -362,6 +374,7 @@ def main():
     parser.add_argument("--face-id-detector", default=str(ROOT / "models" / "face_detection_yunet_2023mar.onnx"))
     parser.add_argument("--face-id-model", default=str(ROOT / "models" / "face_recognition_sface_2021dec.onnx"))
     parser.add_argument("--face-id-interval", type=float, default=0.4, help="Seconds between face identification samples")
+    parser.add_argument("--yolo-model", default=str(ROOT / "models" / "yolov8n.pt"), help="Run tools/download_yolo_model.py first")
     parser.add_argument("--threshold", type=float, default=0.72, help="Initial hypothesis; evaluate using held-out captures")
     parser.add_argument("--no-preview", action="store_true", help="Send live video and coordinates to the browser without a native preview window")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional bounded hardware diagnostic; zero runs until stopped")

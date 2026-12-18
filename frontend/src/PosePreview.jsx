@@ -81,6 +81,7 @@ export default function PosePreview({
     points[index].y <= 1;
   const count = points.filter((_, index) => visible(index)).length;
   const wrist = vision.dominant_hand === "left" ? 15 : 16;
+  const trackedObject = fresh ? pose.object : null;
   return (
     <div
       className={`pose-preview ${small ? "pose-small" : ""}`}
@@ -200,6 +201,19 @@ export default function PosePreview({
                 </text>
               </g>
             ))}
+          {trackedObject && (
+            <g className="tracked-object" aria-hidden="true">
+              <rect
+                x={(trackedObject.cx - trackedObject.w / 2) * 640}
+                y={(trackedObject.cy - trackedObject.h / 2) * 480}
+                width={trackedObject.w * 640}
+                height={trackedObject.h * 480}
+              />
+              <text x={(trackedObject.cx - trackedObject.w / 2) * 640} y={Math.max(12, (trackedObject.cy - trackedObject.h / 2) * 480 - 6)}>
+                {trackedObject.label} {Math.round(trackedObject.confidence * 100)}%
+              </text>
+            </g>
+          )}
           {fresh && gazeHeatmap && (
             <g className="gaze-heatmap" aria-hidden="true">
               {gazeHeatmap.grid.map((weight, i) => (

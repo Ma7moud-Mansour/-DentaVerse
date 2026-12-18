@@ -1185,6 +1185,15 @@ select {
 .gaze-heatmap rect {
   fill: #ff7a59;
 }
+.tracked-object rect {
+  fill: none;
+  stroke: #7dffb0;
+  stroke-width: 2;
+}
+.tracked-object text {
+  fill: #7dffb0;
+  font-size: 13px;
+}
 .pose-empty {
   position: absolute;
   inset: 0;
