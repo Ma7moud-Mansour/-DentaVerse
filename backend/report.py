@@ -7,6 +7,8 @@ simulated or assumed activity.
 """
 from __future__ import annotations
 
+import csv
+import io
 from html import escape
 
 
@@ -39,6 +41,22 @@ def _journal_rows(entries: list[dict]) -> str:
             f"{checkpoints}/3 checkpoints<br><span class=\"note\">{note}</span></li>"
         )
     return "\n".join(items)
+
+
+def render_leaderboard_csv(rows: list[dict]) -> str:
+    """CSV of the quiz leaderboard for an instructor to open in a spreadsheet.
+
+    `rows` are Store.leaderboard() rows, each with a 'name' key merged in by the caller.
+    """
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(["learner_id", "name", "score", "total", "percent", "seconds", "taken_at"])
+    for row in rows:
+        writer.writerow([
+            row["user_id"], row.get("name", ""), row["score"], row["total"],
+            _pct(row["score"], row["total"]), row["seconds"], row["taken_at"],
+        ])
+    return buffer.getvalue()
 
 
 def render_progress_report(user: dict, quiz_history: list[dict], journal: list[dict]) -> str:

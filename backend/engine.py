@@ -679,13 +679,13 @@ class Engine:
                 raise ValueError("Missing content item id")
             if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
                 raise ValueError("Title and body are required")
-            if self.store.update_content(item_id, title.strip()[:200], body.strip()[:4000]) is None:
+            if self.store.update_content(item_id, title.strip()[:200], body.strip()[:4000], self.state["profile"]["id"]) is None:
                 raise ValueError("Content item not found")
         elif action == "content_delete":
             item_id = payload.get("id")
             if not isinstance(item_id, int):
                 raise ValueError("Missing content item id")
-            self.store.delete_content(item_id)
+            self.store.delete_content(item_id, self.state["profile"]["id"])
         elif action == "read_aloud":
             content = content_for(self.state, store=self.store)
             self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}

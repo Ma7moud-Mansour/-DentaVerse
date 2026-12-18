@@ -9,13 +9,13 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from backend.engine import Engine
 from backend.protocol import MAX_FRAME, Message, read_frame, write_frame
-from backend.report import render_progress_report
+from backend.report import render_leaderboard_csv, render_progress_report
 from backend.speech import Speaker
 from backend.storage import Store
 from backend.supervisor import WorkerSupervisor
@@ -313,6 +313,17 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
         if user is None:
             raise HTTPException(status_code=404, detail="Unknown learner")
         return render_progress_report(user, store.quiz_history(user_id), store.journal(user_id))
+
+    @app.get("/api/content-history/{context}/{layer}")
+    async def content_history(context: str, layer: str):
+        return JSONResponse(app.state.hub.engine.store.content_history(context, layer))
+
+    @app.get("/api/leaderboard.csv", response_class=PlainTextResponse)
+    async def leaderboard_csv():
+        store = app.state.hub.engine.store
+        names = {u["id"]: u["name"] for u in store.users()}
+        rows = [{**row, "name": names.get(row["user_id"], "Former learner")} for row in store.leaderboard(limit=200)]
+        return PlainTextResponse(render_leaderboard_csv(rows), headers={"Content-Disposition": "attachment; filename=dentaverse-leaderboard.csv"})
 
     @app.websocket("/ws")
     async def browser(ws: WebSocket):

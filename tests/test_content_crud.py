@@ -52,3 +52,15 @@ def test_rejects_unknown_context_and_missing_fields(engine):
 def test_every_guidance_level_and_layer_is_a_valid_context_key():
     assert set(GUIDANCE) == {"beginner", "experienced", "demonstrator"}
     assert set(LAYERS) == {"surface", "enamel", "dentin", "pulp"}
+
+
+def test_content_history_records_create_update_and_delete(engine):
+    send(engine, "content_create", {"level": "beginner", "layer": "surface", "title": "V1", "body": "Body V1"})
+    item = engine.store.content_items()[0]
+    send(engine, "content_update", {"id": item["id"], "title": "V2", "body": "Body V2"})
+    send(engine, "content_delete", {"id": item["id"]})
+
+    history = engine.store.content_history("beginner", "surface")
+    assert [h["action"] for h in history] == ["delete", "update", "create"]  # most recent first
+    assert history[0]["title"] == "V2"  # the delete logs the title that was deleted
+    assert history[-1]["title"] == "V1"

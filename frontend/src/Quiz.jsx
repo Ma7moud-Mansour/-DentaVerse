@@ -214,6 +214,11 @@ export default function Quiz({ state, send, onExit }) {
           ) : (
             <p className="muted">No saved results yet.</p>
           )}
+          {state.profile.level === "demonstrator" && (
+            <a className="muted" href="/api/leaderboard.csv" download>
+              Export leaderboard as CSV
+            </a>
+          )}
         </div>
         <div className="button-row">
           <button className="button" onClick={restart}>

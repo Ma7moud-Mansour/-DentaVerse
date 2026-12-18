@@ -64,6 +64,11 @@ class Store:
             title TEXT NOT NULL, body TEXT NOT NULL, author_id TEXT NOT NULL,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             UNIQUE(context, layer))""")
+        # Every create/update/delete of a content item, so instructors can see who changed what.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS content_revisions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, context TEXT NOT NULL, layer TEXT NOT NULL,
+            action TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, author_id TEXT NOT NULL,
+            at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         self.db.commit()
         self.gaze_log_path = (Path(path).parent / "gaze_log.csv") if str(path) != ":memory:" else None
 
@@ -184,21 +189,39 @@ class Store:
             (context, layer)).fetchone()
         return dict(row) if row else None
 
+    def _log_revision(self, context: str, layer: str, action: str, title: str, body: str, author_id: str) -> None:
+        self.db.execute("INSERT INTO content_revisions(context,layer,action,title,body,author_id) VALUES(?,?,?,?,?,?)",
+                         (context, layer, action, title, body, author_id))
+
+    def content_history(self, context: str, layer: str, limit: int = 50) -> list[dict]:
+        rows = self.db.execute("""SELECT action,title,body,author_id,at FROM content_revisions
+            WHERE context=? AND layer=? ORDER BY at DESC, id DESC LIMIT ?""", (context, layer, limit))
+        return [dict(row) for row in rows]
+
     def create_content(self, context: str, layer: str, title: str, body: str, author_id: str) -> dict:
+        action = "update" if self.content_for(context, layer) else "create"
         self.db.execute("""INSERT INTO content_items(context,layer,title,body,author_id) VALUES(?,?,?,?,?)
             ON CONFLICT(context,layer) DO UPDATE SET title=excluded.title, body=excluded.body,
                 author_id=excluded.author_id, updated_at=CURRENT_TIMESTAMP""", (context, layer, title, body, author_id))
+        self._log_revision(context, layer, action, title, body, author_id)
         self.db.commit()
         return self.content_for(context, layer)
 
-    def update_content(self, item_id: int, title: str, body: str) -> dict | None:
+    def update_content(self, item_id: int, title: str, body: str, author_id: str | None = None) -> dict | None:
+        existing = self.db.execute("SELECT context,layer FROM content_items WHERE id=?", (item_id,)).fetchone()
+        if existing is None:
+            return None
         self.db.execute("UPDATE content_items SET title=?, body=?, updated_at=CURRENT_TIMESTAMP WHERE id=?", (title, body, item_id))
+        self._log_revision(existing["context"], existing["layer"], "update", title, body, author_id or "")
         self.db.commit()
         row = self.db.execute("SELECT id,context,layer,title,body,author_id,created_at,updated_at FROM content_items WHERE id=?", (item_id,)).fetchone()
         return dict(row) if row else None
 
-    def delete_content(self, item_id: int) -> None:
+    def delete_content(self, item_id: int, author_id: str | None = None) -> None:
+        row = self.db.execute("SELECT context,layer,title,body FROM content_items WHERE id=?", (item_id,)).fetchone()
         self.db.execute("DELETE FROM content_items WHERE id=?", (item_id,))
+        if row is not None:
+            self._log_revision(row["context"], row["layer"], "delete", row["title"], row["body"], author_id or "")
         self.db.commit()
 
     def close(self):

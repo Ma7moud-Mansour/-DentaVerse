@@ -1,5 +1,19 @@
-from backend.report import render_progress_report
+from backend.report import render_leaderboard_csv, render_progress_report
 from backend.storage import Store
+
+
+def test_leaderboard_csv_has_a_header_and_one_row_per_learner():
+    rows = [
+        {"user_id": "DV-AAAAAA", "name": "Zein", "score": 5, "total": 5, "seconds": 12.3, "taken_at": "2026-12-19 10:00:00"},
+        {"user_id": "DV-BBBBBB", "name": "Lina", "score": 3, "total": 5, "seconds": 40.0, "taken_at": "2026-12-19 10:05:00"},
+    ]
+
+    csv_text = render_leaderboard_csv(rows)
+    lines = csv_text.strip().splitlines()
+
+    assert lines[0] == "learner_id,name,score,total,percent,seconds,taken_at"
+    assert lines[1] == "DV-AAAAAA,Zein,5,5,100,12.3,2026-12-19 10:00:00"
+    assert lines[2] == "DV-BBBBBB,Lina,3,5,60,40.0,2026-12-19 10:05:00"
 
 
 def test_quiz_history_and_user_lookup(tmp_path):

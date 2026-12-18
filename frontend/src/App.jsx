@@ -668,6 +668,16 @@ export default function App() {
                           Reset to default
                         </button>
                       )}
+                      {state.profile.level === "demonstrator" && (
+                        <a
+                          className="text-button"
+                          href={`/api/content-history/${state.profile.level}/${s.layer}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Edit history
+                        </a>
+                      )}
                     </div>
                   )}
                   <button
