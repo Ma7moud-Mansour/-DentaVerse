@@ -13,7 +13,7 @@ Status distinguishes implemented code, synthetic/local automated checks, and pen
 | Socket programming | app.py, protocol.py, test_integration.py | Independent server process, real TCP and WebSocket connections | Repeat within the final live journey |
 | Context content | context.py, engine tests | Different profile/layer/tool content and isolated journals | Identity sourced from an actual BLE read |
 
-Software verification: 102 local Python tests and 8 browser scenarios passed. The browser fixture uses an isolated database/ports and clearly synthetic sensor inputs; image evidence does not establish a physical sensor or clinical accuracy result. [Reviewed interface images](submission/README.md). [Complete Phase II submission map](phase-ii-submission.md).
+Software verification: 219 local Python tests and 16 browser scenarios passed (2026-12-18, after merging Borhm's Face ID/expression and this branch's gaze tracking). The browser fixture uses an isolated database/ports and clearly synthetic sensor inputs; image evidence does not establish a physical sensor or clinical accuracy result. [Reviewed interface images](submission/README.md). [Complete Phase II submission map](phase-ii-submission.md).
 
 ## Live hardware record to complete
 
