@@ -17,6 +17,8 @@ data/exports/
 data/recordings/
 data/templates/
 data/research/
+data/user_study.csv
+data/timing_experiment.csv
 models/*.task
 models/*.tflite
 models/*.download
