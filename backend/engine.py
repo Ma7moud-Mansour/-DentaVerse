@@ -17,6 +17,7 @@ from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
 from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
+from backend.warnings_engine import MODES as WARNING_MODES, WarningTracker
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OBJECT_TEMPLATES = ROOT / "data" / "templates" / "object-gestures.json"
@@ -82,8 +83,11 @@ class Engine:
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
                 "draw_counts": {}},
             "services": {name: {"status": "stopped", "managed": False, "error": None} for name in ("vision", "bluetooth")},
+            "warning": {"mode": "distance", "level": "safe", "message": None, "violation": False, "available": False},
             "last_gesture": None, "events": []}
         self.hand_controller = HandControl()
+        self._warning_tracker = WarningTracker(self.state["warning"]["mode"])
+        self._warning_key = None
         self.state["hand_control"] = HandControl.feedback("off", "Enable hand controls to move the specimen")
         self._hand_dirty = False
         self._last_hand_checkpoint = time.monotonic()
@@ -291,6 +295,34 @@ class Engine:
         self._track_fatigue(self.state["hand_control"]["phase"] in active, time.monotonic())
         if self._hand_dirty and (time.monotonic() - self._last_hand_checkpoint >= 0.5 or previous_phase in active and self.state["hand_control"]["phase"] not in active):
             self.checkpoint()
+        self._update_warning(s)
+
+    def _update_warning(self, s: dict):
+        """Feed the live instrument-tip position (backend.warnings_engine) each hand frame.
+
+        Live-wiring this was previously deferred (see PROGRESS.md) -- tools/warning_study.py
+        proved the decision logic on synthetic tip paths first; this streams the real
+        Three.js tool-tip position (s["tool_position"]) the same way during actual play.
+        """
+        w = self.state["warning"]
+        live = s["mode"] == "hand" and s["screen"] == "workbench" and s["isolated"] and not s["paused"] and s["tool"] != "hand"
+        if not live:
+            w.update(level="safe", message=None, violation=False, available=False)
+            self._warning_key = None
+            return
+        key = (s["tool"], s["selected_tooth"])
+        if key != self._warning_key:
+            self._warning_tracker = WarningTracker(w["mode"])
+            self._warning_key = key
+        tip = (s["tool_position"]["x"], s["tool_position"]["y"], s["tool_position"]["z"])
+        result = self._warning_tracker.update(tip, time.monotonic())
+        w.update(level=result["level"], message=result["message"], violation=result["violation"], available=True)
+
+    def _set_warning_mode(self, mode: str):
+        if mode not in WARNING_MODES:
+            raise ValueError(f"Unknown warning mode: {mode!r}")
+        self.state["warning"]["mode"] = mode
+        self._warning_key = None
 
     def _track_fatigue(self, active: bool, now: float):
         """Mid-air arm work tires quickly ("gorilla arm"); suggest a rest after sustained use."""
@@ -571,6 +603,8 @@ class Engine:
                 raise ValueError("Connect the camera worker and complete calibration first")
             s["mode"] = mode
             s["gesture_epoch"] += 1
+        elif action == "warning_mode":
+            self._set_warning_mode(payload.get("mode"))
         elif action in {"edit_note", "save_session"}:
             note = payload.get("note", "")
             if not isinstance(note, str) or len(note) > 4000:

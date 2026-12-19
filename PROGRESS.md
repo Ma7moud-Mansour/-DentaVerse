@@ -365,6 +365,26 @@
 - Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 277 passed (12 more than before this feature). No frontend changes, so no rebuild was needed for this part.
 - Scope, stated honestly: this is a code-level acceptance study on synthetic tip paths -- exactly the kind of evidence `AGENTS.md` and the brief itself distinguish from a live human trial. Live-wiring the warning tracker into the real-time 3D session (streaming the actual Three.js tool-tip position per frame) is a natural next step and is not yet built.
 
+## 2026-12-19 Live-wiring the warning-rule system into the real-time session
+
+- Closed the gap flagged in the previous entry ("live-wiring it into the real-time 3D session is a
+  natural next step, not yet built"): `Engine._update_warning` (backend/engine.py) now streams the
+  actual `session["tool_position"]` into a `WarningTracker` instance every hand-tracking frame
+  during real play, not just inside `tools/warning_study.py`'s offline synthetic runner.
+- Active only while a real instrument (not the bare "hand" tool) is selected on the live workbench,
+  unpaused; the tracker resets whenever the tool or the selected tooth changes, so stale velocity
+  history never carries over into a new approach.
+- A new `warning_mode` UI action (backend/engine.py) lets the browser switch between the brief's
+  three modes (off/distance/predictive) live; `frontend/src/HandControls.jsx` adds a "Boundary
+  warnings" picker and a caution/violation banner, styled in `frontend/src/styles.css`.
+- `tests/test_live_warning.py` (7 new tests): unavailable without an instrument selected, safe far
+  from the zone, violation at the zone center, tool-switch resets tracker history, pausing hides the
+  warning, mode can be set from the browser and rejects unknown modes, off mode never surfaces a
+  message even on violation.
+- Full suite: 284 passed (was 277). `npm run build` stays clean.
+- `docs/how-to-use.md` updated to describe the live warning banner and mode picker instead of
+  calling it "not yet in the UI".
+
 ## 2026-12-19 Figma secondary-screen navigation fidelity
 
 - The remaining gap on the "Implementation of Figma Interface" rubric row was that 9 of the 17 screens (Session setup, Bluetooth, Preferences, Gesture guide, Session review, Journal empty/saved, Camera unavailable, Studio advanced) had the sidebar rail but no navigation items inside it -- a flat/representative subset, not the full depth the Studio and Anatomy atlas screens already had.

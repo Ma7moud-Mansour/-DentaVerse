@@ -218,10 +218,12 @@ extra_rows = [["Feature", "Status", "%", "Evidence"],
           "B distance-based, C predictive) against a fixed training danger zone. tools/warning_study.py runs "
           "the brief's five acceptance scenarios (approach, retreat, parallel pass, tool switch, jitter) x all "
           "three modes (15/15 passing) and writes a no-PII attempt-level CSV event log. "
-          "tests/test_warnings_engine.py (10/10) + tests/test_warning_study.py (2/2). Scope: a code-level "
-          "acceptance study on synthetic tip paths, matching the brief's own split between code tests and "
-          "consented human trials -- live-wiring it into the real-time 3D session is a natural next step, not "
-          "yet built.", "Cell")],
+          "tests/test_warnings_engine.py (10/10) + tests/test_warning_study.py (2/2). Now also live-wired: "
+          "Engine._update_warning streams the real tool-tip position (session.tool_position) into the same "
+          "WarningTracker every hand-tracking frame during actual play, with a mode picker (off/distance/"
+          "predictive) in Hand controls and a caution/violation banner, covered by tests/test_live_warning.py "
+          "(7/7). Scope: the danger zone is a fixed illustrative training boundary, not a licensed "
+          "anatomical segmentation.", "Cell")],
 ]
 
 # ---------------------------------------------------------------------------
@@ -301,7 +303,7 @@ def build():
 
     story.append(Paragraph("Verification run at report time", styles["Heading2"]))
     story.append(Paragraph(
-        "<b>pytest -q</b>: 277 passed, 0 failed. <b>npm run build</b>: clean. "
+        "<b>pytest -q</b>: 284 passed, 0 failed. <b>npm run build</b>: clean. "
         "<b>npm run test:e2e</b>: 16/16 passed. Live demo: https://dentaverse.tekers.tech (manual-control "
         "features verified in-browser; camera/BLE features correctly report unavailable on the server, by design).",
         styles["Normal"]))
