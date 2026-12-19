@@ -1,0 +1,16 @@
+{
+  "replays": 96,
+  "configurations": 32,
+  "omission_runs": 32,
+  "frozen_during_omission": 32,
+  "frozen_during_omission_rate": 1.0,
+  "opposite_hand_checks": 64,
+  "opposite_hand_exact": 64,
+  "opposite_hand_exact_rate": 1.0,
+  "median_first_return_step_ratio_by_altered_samples": {
+    "1": 0.88,
+    "3": 0.83,
+    "6": 0.81,
+    "12": 0.76
+  }
+}
