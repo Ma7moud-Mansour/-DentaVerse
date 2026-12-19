@@ -1,0 +1,24 @@
+name: Deploy DentaVerse demo
+
+on:
+  push:
+    branches:
+      - main
+      - feature/face-id-expression-gaze
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install deploy key
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.TEKERS_DEPLOY_SSH_KEY }}" > ~/.ssh/tekers_deploy
+          chmod 600 ~/.ssh/tekers_deploy
+
+      - name: Deploy to dentaverse.tekers.tech
+        run: |
+          chmod +x scripts/deploy_tekers.sh
+          ssh-agent bash -c 'ssh-add ~/.ssh/tekers_deploy; bash scripts/deploy_tekers.sh'
