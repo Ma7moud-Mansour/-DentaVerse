@@ -5,6 +5,7 @@ set -euo pipefail
 
 REMOTE_HOST="tekers-dentaverse@187.124.165.183"
 REMOTE_APP_DIR="/home/tekers-dentaverse/htdocs/dentaverse.tekers.tech/app"
+REMOTE_DOCROOT="/home/tekers-dentaverse/htdocs/dentaverse.tekers.tech"
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new)
 
 echo "==> Syncing repository to $REMOTE_HOST:$REMOTE_APP_DIR"
@@ -32,6 +33,19 @@ fi
 cd frontend
 npm ci --no-audit --no-fund
 npm run build
+EOF
+
+echo "==> Publishing the built frontend to the nginx docroot"
+# $REMOTE_APP_DIR is where the app source lives and gets built, but nginx's
+# docroot for the domain is $REMOTE_DOCROOT itself (a sibling directory, not
+# $REMOTE_APP_DIR/frontend/dist) -- without this step the site's index.html
+# updates but its JS/CSS 404, since they were never copied where nginx looks.
+# --exclude ".well-known" preserves ACME/certbot challenge files already there.
+ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" bash -s <<EOF
+set -euo pipefail
+rsync -a --delete --exclude ".well-known" \
+  "$REMOTE_APP_DIR/frontend/dist/" "$REMOTE_DOCROOT/"
+chmod -R a+rX "$REMOTE_DOCROOT"
 EOF
 
 echo "==> Restarting the live service"
