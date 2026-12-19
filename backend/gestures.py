@@ -38,7 +38,7 @@ class GestureLibrary:
     def __init__(self, path: str | Path, threshold: float = 0.72, origin: str = "live_pose"):
         if not 0 <= threshold <= 1:
             raise ValueError("Threshold must be between 0 and 1")
-        if origin not in {"live_pose", "live_hand"}:
+        if origin not in {"live_pose", "live_hand", "live_object"}:
             raise ValueError("Unknown template origin")
         self.origin = origin
         self.path = Path(path)

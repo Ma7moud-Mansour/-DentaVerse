@@ -56,6 +56,8 @@ export default function PosePreview({
   tracking,
   online,
   small = false,
+  gaze = null,
+  gazeHeatmap = null,
 }) {
   const [now, setNow] = useState(Date.now());
   const [overlay, setOverlay] = useState("hands");
@@ -79,6 +81,7 @@ export default function PosePreview({
     points[index].y <= 1;
   const count = points.filter((_, index) => visible(index)).length;
   const wrist = vision.dominant_hand === "left" ? 15 : 16;
+  const trackedObject = fresh ? pose.object : null;
   return (
     <div
       className={`pose-preview ${small ? "pose-small" : ""}`}
@@ -198,6 +201,42 @@ export default function PosePreview({
                 </text>
               </g>
             ))}
+          {trackedObject && (
+            <g className="tracked-object" aria-hidden="true">
+              <rect
+                x={(trackedObject.cx - trackedObject.w / 2) * 640}
+                y={(trackedObject.cy - trackedObject.h / 2) * 480}
+                width={trackedObject.w * 640}
+                height={trackedObject.h * 480}
+              />
+              <text x={(trackedObject.cx - trackedObject.w / 2) * 640} y={Math.max(12, (trackedObject.cy - trackedObject.h / 2) * 480 - 6)}>
+                {trackedObject.label} {Math.round(trackedObject.confidence * 100)}%
+              </text>
+            </g>
+          )}
+          {fresh && gazeHeatmap && (
+            <g className="gaze-heatmap" aria-hidden="true">
+              {gazeHeatmap.grid.map((weight, i) => (
+                <rect
+                  key={i}
+                  x={(i % 3) * (640 / 3)}
+                  y={Math.floor(i / 3) * (480 / 3)}
+                  width={640 / 3}
+                  height={480 / 3}
+                  fillOpacity={weight * 0.35}
+                />
+              ))}
+            </g>
+          )}
+          {fresh && gaze && (
+            <circle
+              className="gaze-indicator"
+              cx={(0.5 + gaze.x / 3) * 640}
+              cy={(0.5 + gaze.y / 3) * 480}
+              r={10}
+              aria-label="Where you are looking"
+            />
+          )}
           {fresh && showBody && pose.trail?.length > 1 && (
             <polyline
               className="pose-trail"

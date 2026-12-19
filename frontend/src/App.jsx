@@ -32,6 +32,7 @@ import { useWorkbench } from "./useWorkbench";
 import Specimen from "./Specimen";
 import CameraSetup from "./CameraSetup";
 import PosePreview from "./PosePreview";
+import ARView from "./ARView";
 import HandControls from "./HandControls";
 import Quiz from "./Quiz";
 import IdentityPanel from "./IdentityPanel";
@@ -91,6 +92,15 @@ export default function App() {
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
+  const [journalQuery, setJournalQuery] = useState("");
+  const [highContrast, setHighContrast] = useState(
+    () => localStorage.getItem("dentaverse-high-contrast") === "1"
+  );
+  useEffect(() => {
+    localStorage.setItem("dentaverse-high-contrast", highContrast ? "1" : "0");
+  }, [highContrast]);
+  const [contentDraft, setContentDraft] = useState(null);
+  const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
@@ -167,9 +177,12 @@ export default function App() {
 
   return (
     <div
-      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""}`}
+      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""} ${highContrast ? "high-contrast" : ""}`}
       style={{ "--ui-scale": adapt?.scale ?? 1 }}
     >
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <WelcomeSplash welcome={state.welcome} />
       {pointerLayer}
       {!workbench && (
@@ -241,7 +254,7 @@ export default function App() {
           </div>
         </aside>
       )}
-      <div className="main-shell">
+      <div className="main-shell" id="main-content" tabIndex={-1}>
         <header className="topbar">
           {workbench ? (
             <>
@@ -525,17 +538,24 @@ export default function App() {
                     Reset view <RotateCcw size={13} />
                   </button>
                 </div>
-                <Specimen
-                  session={s}
-                  suspended={sceneBlocked || !s.isolated}
-                  disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
-                  onAction={send}
-                />
-                {s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
+                {arView ? (
+                  <ARView pose={state.vision.pose} />
+                ) : (
+                  <Specimen
+                    session={s}
+                    suspended={sceneBlocked || !s.isolated}
+                    disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
+                    onAction={send}
+                  />
+                )}
+                {!arView && s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
                 <div className="stage-toolbar">
                   <span>
                     {s.tool === "hand" ? "Hand control" : `${s.tool} / active`}
                   </span>
+                  <button onClick={() => setArView((v) => !v)} disabled={!state.workers.vision}>
+                    {arView ? "Exit AR view" : "AR view"}
+                  </button>
                   <button onClick={() => go("atlas")}>
                     Return to dentition <ArrowRight size={15} />
                   </button>
@@ -556,6 +576,8 @@ export default function App() {
                       vision={state.vision}
                       tracking={state.tracking}
                       online={state.workers.vision}
+                      gaze={state.gaze}
+                      gazeHeatmap={state.gaze_heatmap}
                       small
                     />
                     <AirDrawCard
@@ -610,14 +632,63 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-                  <p>
-                    <strong>{state.content.layer_title}.</strong>{" "}
-                    {state.content.layer_text}
-                  </p>
+                  {contentDraft ? (
+                    <form
+                      className="content-edit"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        send("content_create", { level: state.profile.level, layer: s.layer, title: contentDraft.title, body: contentDraft.body });
+                        setContentDraft(null);
+                      }}
+                    >
+                      <input value={contentDraft.title} onChange={(e) => setContentDraft({ ...contentDraft, title: e.target.value })} placeholder="Title" required />
+                      <textarea value={contentDraft.body} onChange={(e) => setContentDraft({ ...contentDraft, body: e.target.value })} placeholder="Body" rows={3} required />
+                      <div className="button-row">
+                        <button type="submit" className="button">Save</button>
+                        <button type="button" className="text-button" onClick={() => setContentDraft(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <p>
+                      <strong>{state.content.layer_title}.</strong>{" "}
+                      {state.content.layer_text}
+                    </p>
+                  )}
                   {state.content.hint && (
                     <p className="mood-hint" role="status">
                       {state.content.hint}
                     </p>
+                  )}
+                  {!contentDraft && (
+                    <div className="button-row">
+                      <button
+                        className="text-button"
+                        onClick={() => setContentDraft({ title: state.content.layer_title, body: state.content.layer_text })}
+                      >
+                        Edit this content
+                      </button>
+                      {state.content.custom_content && (
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            const item = (state.content_items || []).find((i) => i.context === state.profile.level && i.layer === s.layer);
+                            if (item) send("content_delete", { id: item.id });
+                          }}
+                        >
+                          Reset to default
+                        </button>
+                      )}
+                      {state.profile.level === "demonstrator" && (
+                        <a
+                          className="text-button"
+                          href={`/api/content-history/${state.profile.level}/${s.layer}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Edit history
+                        </a>
+                      )}
+                    </div>
                   )}
                   <button
                     className="text-button"
@@ -816,6 +887,8 @@ export default function App() {
                           vision={state.vision}
                           tracking={state.tracking}
                           online={state.workers.vision}
+                          gaze={state.gaze}
+                          gazeHeatmap={state.gaze_heatmap}
                           small
                         />
                       )}
@@ -974,6 +1047,16 @@ export default function App() {
                 A record of the specimens you explored and the questions worth
                 revisiting.
               </p>
+              {state.profile.id !== "guest" && (
+                <a
+                  className="button secondary"
+                  href={`/api/report/${state.profile.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open progress report <ArrowRight size={16} />
+                </a>
+              )}
               {adapt?.hide_private ? (
                 <div className="empty-state">
                   <EyeOffIcon />
@@ -985,7 +1068,21 @@ export default function App() {
                 </div>
               ) : state.journal.length ? (
                 <div className="journal-list">
-                  {state.journal.map((entry) => (
+                  <input
+                    type="search"
+                    className="journal-search"
+                    placeholder="Search your reflections"
+                    aria-label="Search your reflections"
+                    value={journalQuery}
+                    onChange={(e) => setJournalQuery(e.target.value)}
+                  />
+                  {state.journal
+                    .filter((entry) =>
+                      (entry.note || "")
+                        .toLowerCase()
+                        .includes(journalQuery.trim().toLowerCase())
+                    )
+                    .map((entry) => (
                     <article className="card journal-entry" key={entry.id}>
                       <div className="section-heading">
                         <div>
@@ -1156,6 +1253,25 @@ export default function App() {
                   </div>
                 </div>
               </section>
+              <section className="card preferences-card">
+                <div className="section-heading">
+                  <div>
+                    <h2>High contrast</h2>
+                    <p>
+                      Stronger borders and text colour for low-vision or
+                      bright-room viewing. Saved on this device.
+                    </p>
+                  </div>
+                  <button
+                    role="switch"
+                    aria-checked={highContrast}
+                    className={`toggle ${highContrast ? "on" : ""}`}
+                    onClick={() => setHighContrast((v) => !v)}
+                  >
+                    {highContrast ? "On" : "Off"}
+                  </button>
+                </div>
+              </section>
               <TeachShapes state={state} send={send} />
               <details className="card template-card legacy-templates">
                 <summary>Wrist gesture templates (Camera gestures mode)</summary>
@@ -1165,6 +1281,8 @@ export default function App() {
                   vision={state.vision}
                   tracking={state.tracking}
                   online={state.workers.vision}
+                  gaze={state.gaze}
+                  gazeHeatmap={state.gaze_heatmap}
                   small
                 />
                 <button className="text-button" onClick={() => go("setup")}>

@@ -8,13 +8,14 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
 from backend.engine import Engine
 from backend.protocol import MAX_FRAME, Message, read_frame, write_frame
+from backend.report import render_leaderboard_csv, render_progress_report
 from backend.speech import Speaker
 from backend.storage import Store
 from backend.supervisor import WorkerSupervisor
@@ -305,9 +306,31 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
     async def state():
         return JSONResponse(app.state.hub.engine.snapshot())
 
+    @app.get("/api/report/{user_id}", response_class=HTMLResponse)
+    async def report(user_id: str):
+        store = app.state.hub.engine.store
+        user = store.user(user_id)
+        if user is None:
+            raise HTTPException(status_code=404, detail="Unknown learner")
+        return render_progress_report(user, store.quiz_history(user_id), store.journal(user_id))
+
+    @app.get("/api/content-history/{context}/{layer}")
+    async def content_history(context: str, layer: str):
+        return JSONResponse(app.state.hub.engine.store.content_history(context, layer))
+
+    @app.get("/api/leaderboard.csv", response_class=PlainTextResponse)
+    async def leaderboard_csv():
+        store = app.state.hub.engine.store
+        names = {u["id"]: u["name"] for u in store.users()}
+        rows = [{**row, "name": names.get(row["user_id"], "Former learner")} for row in store.leaderboard(limit=200)]
+        return PlainTextResponse(render_leaderboard_csv(rows), headers={"Content-Disposition": "attachment; filename=dentaverse-leaderboard.csv"})
+
     @app.websocket("/ws")
     async def browser(ws: WebSocket):
         origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:8000", "http://localhost:8000"}
+        # Local-only by default (AGENTS.md: keep the server bound to loopback). A reverse-proxied
+        # deployment opts in explicitly via this env var; it never widens the default allowlist.
+        origins |= {o for o in os.environ.get("DENTAVERSE_EXTRA_ORIGINS", "").split(",") if o}
         if ws.headers.get("origin") not in origins:
             await ws.close(code=1008)
             return

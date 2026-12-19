@@ -132,3 +132,25 @@ def test_editing_saved_reflection_marks_activity_unsaved(engine):
     assert engine.state["pending_identity"]
     assert engine.state["profile"]["id"] == "guest"
     assert engine.snapshot()["journal"][0]["note"] == "First version"
+
+
+def test_content_changes_from_a_real_ble_identity_and_a_real_gesture_together(engine):
+    """Phase 9 / S9-06: content must change as a direct result of a Bluetooth-read user
+    identity combined with a real DollarPy-classified gesture, not from manual UI picks."""
+    guest_content = engine.snapshot()["content"]
+    send(engine, "USER_IDENTIFIED", {"user_id": "DV-TEACHER-01"}, source="bluetooth")
+    assert engine.state["identity_source"] == "bluetooth"
+    identified_content = engine.snapshot()["content"]
+    assert identified_content["prompts"] != guest_content["prompts"]
+
+    send(engine, "select_tooth", {"tooth": 16})
+    send(engine, "isolate")
+    engine.worker_status("vision", True)
+    send(engine, "TRACKING_STATUS", {"status": "ready"}, source="vision")
+    send(engine, "VISION_STATUS", {"calibrated": True}, source="vision")
+    send(engine, "set_mode", {"mode": "gesture"})
+    before_gesture = engine.snapshot()["content"]
+    send(engine, "GESTURE_RECOGNIZED", {"name": "circle", "score": 0.9}, source="vision")
+    after_gesture = engine.snapshot()["content"]
+    assert after_gesture["layer_title"] != before_gesture["layer_title"]
+    assert engine.state["last_gesture"]["name"] == "circle"

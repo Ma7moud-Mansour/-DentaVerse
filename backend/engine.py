@@ -3,10 +3,12 @@ import math
 import os
 import time
 from collections import deque
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from backend.airdraw import AirDraw, DRAW_NAMES, DRAW_PHASES
-from backend.context import LAYER_ORDER, LAYERS, content_for
+from backend.context import GUIDANCE, LAYER_ORDER, LAYERS, content_for, gaze_heatmap
+from backend.gestures import GestureLibrary
 from backend.protocol import Message, check_fresh
 from backend.preview import validate_camera_image
 from backend.hands import validate_hands
@@ -15,6 +17,9 @@ from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
 from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OBJECT_TEMPLATES = ROOT / "data" / "templates" / "object-gestures.json"
 
 POINTER_ZONES = {"off", "ui", "stage"}
 PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
@@ -57,15 +62,16 @@ def phone_gate_default() -> bool:
 
 
 class Engine:
-    def __init__(self, store: Store, phone_gate: bool | None = None):
+    def __init__(self, store: Store, phone_gate: bool | None = None, object_templates: str | Path = DEFAULT_OBJECT_TEMPLATES):
         self.store = store
         self.phone_gate = phone_gate_default() if phone_gate is None else phone_gate
+        self._object_library = GestureLibrary(object_templates, origin="live_object")
         self.state = {"profile": copy.deepcopy(PROFILES["guest"]), "identity_source": "manual_guest",
             "pending_identity": None, "session": new_session(), "tracking": "offline",
             "workers": {"vision": False, "bluetooth": False},
             "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None, "apple_nearby": False,
                 "presence": {"enabled": False, "watched": [], "present": []}},
-            "context": empty_context(), "face": empty_face(), "welcome": None, "locked": None, "narration": None,
+            "context": empty_context(), "face": empty_face(), "gaze": None, "gaze_heatmap": None, "object": None, "welcome": None, "locked": None, "narration": None,
             "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
             "vision": {"calibrated": False, "dominant_hand": "right", "capturing": False, "template_counts": {}, "error": None,
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
@@ -86,6 +92,10 @@ class Engine:
         self._face_signed_out: str | None = None  # A face-signed-out learner must leave the camera once.
         self._face_absent_since = None
         self._face_streak: tuple[str | None, int] = (None, 0)
+        self._gaze_history: deque = deque(maxlen=60)
+        self._object_capture: list | None = None
+        self._object_capture_track_id = None
+        self._object_capture_name: str | None = None
         self._enroll: dict | None = None
         self.expression = ExpressionTracker()
         self._emotion_quiet: dict[str, float] = {}  # emotion -> time until which its suggestion stays dismissed
@@ -165,8 +175,8 @@ class Engine:
         board = [{**row, "name": profiles.get(row["user_id"], {"name": "Former learner"})["name"]} for row in self.store.leaderboard()]
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
-        return {**state, "content": content_for(self.state), "journal": self.store.journal(self.state["profile"]["id"]),
-                "users": users, "leaderboard": board}
+        return {**state, "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
+                "users": users, "leaderboard": board, "content_items": self.store.content_items()}
 
     def worker_context(self) -> dict:
         """Extra coordinator context sent to sensor workers with every broadcast."""
@@ -376,6 +386,8 @@ class Engine:
         self.state["pending_identity"] = None
         self.state["locked"] = None
         self.state["session"] = new_session()
+        self._gaze_history.clear()
+        self.state["gaze_heatmap"] = None
         if source in {"bluetooth", "face"}:
             self._welcome("hello")
 
@@ -407,6 +419,23 @@ class Engine:
             context_before = copy.deepcopy((self.state["context"], self.state["session"]["paused"], self.state["welcome"]))
             self._sense(self.state["vision"]["pose"], time.monotonic())
             self._apply_hand_frame(message)
+            gaze = self.state["vision"]["pose"].get("gaze")
+            if gaze is not None:
+                self.state["gaze"] = gaze
+                self._gaze_history.append(gaze)
+                self.state["gaze_heatmap"] = gaze_heatmap(list(self._gaze_history))
+                if self.state["profile"]["id"] != "guest":
+                    self.store.log_gaze(self.state["profile"]["id"], gaze["x"], gaze["y"], time.time())
+            if self.state["vision"]["pose"].get("object_sensing"):
+                obj = self.state["vision"]["pose"].get("object")
+                self.state["object"] = obj
+                if self._object_capture is not None:
+                    if obj is not None and obj["track_id"] == self._object_capture_track_id:
+                        self._object_capture.append((obj["cx"], obj["cy"]))
+                        if len(self._object_capture) > 1000:
+                            self._object_capture, self._object_capture_track_id = None, None
+                    else:
+                        self._object_capture, self._object_capture_track_id = None, None
             changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
             return {"type": "ack", "event_id": message.event_id, "status": "context" if changed else "preview"}
         if message.source == "vision" and message.type == "FACE_SEEN":
@@ -637,8 +666,28 @@ class Engine:
             emotion["dismissed"] = True
             if payload.get("rest") is True:
                 self._pause("manual")
+        elif action == "content_create":
+            level, layer, title, body = payload.get("level"), payload.get("layer"), payload.get("title"), payload.get("body")
+            if level not in GUIDANCE or layer not in LAYERS:
+                raise ValueError("Unknown context (level/layer) for this content item")
+            if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
+                raise ValueError("Title and body are required")
+            self.store.create_content(level, layer, title.strip()[:200], body.strip()[:4000], self.state["profile"]["id"])
+        elif action == "content_update":
+            item_id, title, body = payload.get("id"), payload.get("title"), payload.get("body")
+            if not isinstance(item_id, int):
+                raise ValueError("Missing content item id")
+            if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
+                raise ValueError("Title and body are required")
+            if self.store.update_content(item_id, title.strip()[:200], body.strip()[:4000], self.state["profile"]["id"]) is None:
+                raise ValueError("Content item not found")
+        elif action == "content_delete":
+            item_id = payload.get("id")
+            if not isinstance(item_id, int):
+                raise ValueError("Missing content item id")
+            self.store.delete_content(item_id, self.state["profile"]["id"])
         elif action == "read_aloud":
-            content = content_for(self.state)
+            content = content_for(self.state, store=self.store)
             self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
         elif action == "stop_reading":
             self.state["narration"] = None
@@ -751,6 +800,37 @@ class Engine:
                 if self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
                     raise ValueError("Finish or cancel the current recording first")
                 self.state["vision"]["pending_capture"] = True
+        elif action in {"object_capture_start", "object_capture_stop", "object_capture_cancel", "object_template_record"}:
+            if action == "object_capture_cancel":
+                self._object_capture, self._object_capture_track_id = None, None
+                return
+            if action in {"object_capture_start", "object_template_record"}:
+                if self.state["object"] is None:
+                    raise ValueError("No tracked object to record a path from")
+                if action == "object_template_record" and payload.get("name") not in {"V", "circle", "Z"}:
+                    raise ValueError("Choose V, circle or Z for the template")
+                if self._object_capture is not None:
+                    raise ValueError("Finish or cancel the current recording first")
+                self._object_capture = [(self.state["object"]["cx"], self.state["object"]["cy"])]
+                self._object_capture_track_id = self.state["object"]["track_id"]
+                if action == "object_template_record":
+                    self._object_capture_name = payload.get("name")
+                else:
+                    self._object_capture_name = None
+            else:  # object_capture_stop
+                if self._object_capture is None:
+                    raise ValueError("Start a recording before recognizing or saving")
+                path, name = self._object_capture, self._object_capture_name
+                self._object_capture, self._object_capture_track_id, self._object_capture_name = None, None, None
+                try:
+                    if name:
+                        self._object_library.add(name, path)
+                        self.state["last_gesture"] = {"name": name, "score": 1.0, "reason": None, "source": "object"}
+                    else:
+                        match = self._object_library.recognize(path)
+                        self.state["last_gesture"] = {**match, "source": "object"}
+                except ValueError as exc:
+                    self.state["last_gesture"] = {"name": None, "score": 0.0, "reason": str(exc)[:200], "source": "object"}
         else:
             raise ValueError("Unknown action")
 
@@ -857,7 +937,7 @@ class Engine:
                 self._action("place_tool", {})
                 effect = "Mirror placement confirmed"
             else:
-                content = content_for(self.state)
+                content = content_for(self.state, store=self.store)
                 self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
                 effect = "Reading this layer aloud"
         else:
@@ -994,7 +1074,20 @@ class Engine:
         expression = p.get("expression")
         if expression is not None:
             expression = validate_expression(expression)
-        return {"wave": wave, "draw": draw, "faces": faces, "expression": expression, "expression_sensing": "expression" in p, "landmarks": landmarks, "trail": path, "capture_points": count,
+        gaze = p.get("gaze")
+        if gaze is not None:
+            if not isinstance(gaze, dict):
+                raise ValueError("Invalid gaze summary")
+            gaze = {"x": number(gaze.get("x"), -1.5, 1.5), "y": number(gaze.get("y"), -1.5, 1.5)}
+        obj = p.get("object")
+        if obj is not None:
+            if not isinstance(obj, dict) or not isinstance(obj.get("label"), str) or type(obj.get("track_id")) is not int:
+                raise ValueError("Invalid detected-object summary")
+            obj = {"label": obj["label"][:40], "confidence": number(obj.get("confidence"), 0, 1),
+                "cx": number(obj.get("cx"), 0, 1), "cy": number(obj.get("cy"), 0, 1),
+                "w": number(obj.get("w"), 0, 1), "h": number(obj.get("h"), 0, 1), "track_id": obj["track_id"]}
+        return {"wave": wave, "draw": draw, "faces": faces, "expression": expression, "expression_sensing": "expression" in p,
+            "gaze": gaze, "object": obj, "object_sensing": "object" in p, "landmarks": landmarks, "trail": path, "capture_points": count,
             "capture_elapsed": number(p.get("capture_elapsed", 0), 0, 9), "timestamp": message.timestamp,
             "image": validate_camera_image(p.get("image")), "hands": validate_hands(p.get("hands", [])),
             "hand_tracking": p.get("hand_tracking") is True, "control_epoch": epoch}
