@@ -24,7 +24,7 @@ if [ ! -d frontend/dist ]; then
 fi
 
 echo "==> Syncing repository (including the already-built frontend/dist) to $REMOTE_HOST:$REMOTE_APP_DIR"
-rsync -az --delete \
+rsync -az --delete --inplace \
   --exclude ".git" \
   --exclude ".venv" \
   --exclude "node_modules" \
@@ -49,7 +49,7 @@ if [ ! -d .venv ]; then
   python3 -m venv .venv
 fi
 .venv/bin/python -m pip install -q -r backend/requirements-core.txt
-rsync -a --delete --exclude ".well-known" \
+rsync -a --delete --inplace --exclude ".well-known" \
   "$REMOTE_APP_DIR/frontend/dist/" "$REMOTE_DOCROOT/"
 chmod -R a+rX "$REMOTE_DOCROOT"
 EOF
