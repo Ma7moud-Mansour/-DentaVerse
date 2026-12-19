@@ -18,6 +18,7 @@ from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
 from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
 from backend.warnings_engine import MODES as WARNING_MODES, WarningTracker
+from backend.specimens import DEFAULT_SPECIMEN, SPECIMENS, specimen_catalog
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OBJECT_TEMPLATES = ROOT / "data" / "templates" / "object-gestures.json"
@@ -133,11 +134,13 @@ class Engine:
             UUID(s["id"])
             if s["screen"] not in SCREENS:
                 raise ValueError("Invalid saved screen")
-            if s["selected_tooth"] is not None and (type(s["selected_tooth"]) is not int or s["selected_tooth"] != 16):
+            if s["selected_tooth"] == 16:  # pre-catalog saved sessions stored the bare FDI number
+                s["selected_tooth"] = DEFAULT_SPECIMEN
+            if s["selected_tooth"] is not None and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid saved tooth")
             if any(type(s[key]) is not bool for key in ["isolated", "paused", "saved", "wave_enabled"]):
                 raise ValueError("Invalid saved state flags")
-            if s["isolated"] and s["selected_tooth"] != 16:
+            if s["isolated"] and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid isolated specimen")
             s["rotation"] = {"yaw": number(s["rotation"]["yaw"], -180, 180), "pitch": number(s["rotation"]["pitch"], -80, 80), "roll": number(s["rotation"].get("roll", 0), -180, 180)}
             s["zoom"] = number(s["zoom"], 0.6, 1.8)
@@ -185,7 +188,7 @@ class Engine:
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
         return {**state, "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
-                "users": users, "leaderboard": board, "content_items": self.store.content_items()}
+                "users": users, "leaderboard": board, "content_items": self.store.content_items(), "specimens": specimen_catalog()}
 
     def worker_context(self) -> dict:
         """Extra coordinator context sent to sensor workers with every broadcast."""
@@ -533,12 +536,15 @@ class Engine:
                 raise ValueError("Unknown screen")
             s["screen"] = screen
         elif action == "select_tooth":
-            if payload.get("tooth") != 16:
-                raise ValueError("This delivery contains the FDI 16 activity only")
-            s["selected_tooth"] = 16
+            tooth = payload.get("tooth")
+            if tooth == 16:  # legacy callers (and the original FDI-16-only delivery) used the bare number
+                tooth = DEFAULT_SPECIMEN
+            if tooth not in SPECIMENS:
+                raise ValueError(f"Unknown specimen; choose one of {sorted(SPECIMENS)}")
+            s["selected_tooth"] = tooth
         elif action == "isolate":
-            if s["selected_tooth"] != 16:
-                raise ValueError("Select tooth 16 first")
+            if s["selected_tooth"] not in SPECIMENS:
+                raise ValueError("Select a specimen first")
             s.update(isolated=True, screen="workbench", saved=False)
             self._checkpoint("located")
         elif action in {"rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool"}:

@@ -33,7 +33,7 @@ function disposeObject(root) {
   materials.forEach((material) => material.dispose());
 }
 
-function prepareModel(source) {
+function prepareModel(source, mirror = true) {
   source.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(source);
   const center = bounds.getCenter(new THREE.Vector3());
@@ -50,10 +50,11 @@ function prepareModel(source) {
     material.roughness = 0.46;
     material.metalness = 0;
     const mesh = new THREE.Mesh(geometry, material);
-    // Orient crown upwards, then mirror the documented left molar to the right.
+    // Orient crown upwards (shared Sketchfab export convention for this source studio);
+    // mirror a documented left-side specimen to the right when the catalog says to.
     // Object-level reflection preserves correct face culling and normal maps.
     mesh.rotation.x = Math.PI;
-    mesh.scale.x = -1;
+    if (mirror) mesh.scale.x = -1;
     surface.add(mesh);
   });
   const specimen = new THREE.Group();
@@ -110,11 +111,14 @@ function prepareModel(source) {
 
 export default function Specimen({
   session,
+  specimen,
   compact = false,
   disabled = false,
   suspended = false,
   onAction,
 }) {
+  const modelUrl = specimen?.model || MODEL_URL;
+  const mirrorModel = specimen?.mirror ?? true;
   const instrumentHandle = useRef(null);
   const [probe, setProbe] = useState("away");
   const [marked, setMarked] = useState(0);
@@ -126,6 +130,7 @@ export default function Specimen({
   const [loadState, setLoadState] = useState("loading");
 
   useEffect(() => {
+    setLoadState("loading");
     const host = mount.current;
     let renderer;
     try {
@@ -525,13 +530,13 @@ export default function Specimen({
     observer.observe(host);
     resize();
     new GLTFLoader().load(
-      MODEL_URL,
+      modelUrl,
       (gltf) => {
         if (disposed) {
           disposeObject(gltf.scene);
           return;
         }
-        tooth.add(prepareModel(gltf.scene));
+        tooth.add(prepareModel(gltf.scene, mirrorModel));
         view.ready = true;
         gltf.scene.traverse((object) => {
           object.geometry?.dispose();
@@ -562,7 +567,7 @@ export default function Specimen({
       canvas.remove();
       sceneRef.current = null;
     };
-  }, [compact]);
+  }, [compact, modelUrl, mirrorModel]);
 
   useEffect(() => {
     const view = sceneRef.current;
@@ -743,7 +748,7 @@ export default function Specimen({
       )}
       {loadState === "loading" && (
         <div className="canvas-fallback" role="status">
-          Loading the molar…
+          Loading the specimen…
         </div>
       )}
       {loadState === "failed" && (
@@ -753,7 +758,9 @@ export default function Specimen({
       )}
       {!compact && (
         <>
-          <span className="specimen-label">FDI 16 / UPPER RIGHT</span>
+          <span className="specimen-label">
+            {specimen?.label?.toUpperCase() || "FDI 16 / UPPER RIGHT"}
+          </span>
           <div className="viewer-instructions">
             {session?.mode === "hand" ? (
               <>

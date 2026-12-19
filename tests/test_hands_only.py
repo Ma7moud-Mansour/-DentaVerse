@@ -93,7 +93,7 @@ def test_restored_workspace_signs_in_when_its_own_phone_answers(store):
     # Both phones near: the restored learner's own phone wins and keeps the restored work.
     presence(later, [PHONE, OTHER])
     assert later.state["profile"]["name"] == "Ali" and later.state["identity_source"] == "bluetooth"
-    assert later.state["session"]["selected_tooth"] == 16
+    assert later.state["session"]["selected_tooth"] == "molar_16"
 
 
 def test_several_phones_near_wait_for_the_learner_to_choose(engine):

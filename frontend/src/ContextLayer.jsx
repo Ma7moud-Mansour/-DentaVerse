@@ -20,7 +20,23 @@ import {
   Meh,
   Annoyed,
   Zap,
+  Mic,
+  MicOff,
 } from "lucide-react";
+
+function pickEnglishVoice(synth) {
+  const voices = synth.getVoices();
+  return voices.find((v) => v.lang?.startsWith("en") && v.localService) ?? voices.find((v) => v.lang?.startsWith("en")) ?? null;
+}
+
+function speak(text) {
+  const synth = window.speechSynthesis;
+  if (!synth || !text) return;
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = pickEnglishVoice(synth);
+  utterance.lang = utterance.voice?.lang ?? "en-US";
+  synth.speak(utterance);
+}
 
 export const MOODS = {
   neutral: { icon: Meh, label: "Neutral" },
@@ -235,6 +251,101 @@ export function useNarration(state, send) {
       send("stop_reading");
     },
   };
+}
+
+/**
+ * Speaks the things that matter -- a context banner (confused/tired/happy/fatigue/audience) or a
+ * live danger-zone warning while probing -- out loud automatically, as soon as they appear,
+ * without the learner having to press "Read aloud" first. Muted by the same voice.enabled toggle
+ * as narration (one mute switch for all automatic speech). Does not read ordinary step-by-step
+ * content aloud by itself -- that stays an explicit "Read aloud" action.
+ */
+export function useAutoAnnounce(state, enabled) {
+  const lastBanner = useRef(null);
+  const lastWarning = useRef(null);
+  const banner = state?.content?.adapt?.banners?.[0];
+  const bannerKey = banner ? `${banner.kind}:${banner.text}` : null;
+  useEffect(() => {
+    if (!enabled || !bannerKey || bannerKey === lastBanner.current) return;
+    lastBanner.current = bannerKey;
+    speak(banner.text);
+  }, [bannerKey, enabled]);
+
+  const warning = state?.warning;
+  useEffect(() => {
+    if (!enabled) return;
+    if (warning?.violation && warning.message) {
+      if (warning.message !== lastWarning.current) {
+        lastWarning.current = warning.message;
+        speak(warning.message);
+      }
+    } else {
+      lastWarning.current = null;
+    }
+  }, [warning?.message, warning?.violation, enabled]);
+}
+
+const VOICE_COMMANDS = [
+  { match: /shortcut|gesture|help/, action: (send, go) => go("setup"), reply: "Opening the gesture guide." },
+  { match: /quiz/, action: (send, go) => send("navigate", { screen: "quiz" }), reply: "Opening the quiz." },
+  { match: /pause/, action: (send) => send("pause", { paused: true }), reply: "Pausing the session." },
+  { match: /resume|continue|unpause/, action: (send) => send("pause", { paused: false }), reply: "Resuming." },
+  { match: /journal/, action: (send) => send("navigate", { screen: "journal" }), reply: "Opening your session journal." },
+  { match: /atlas|dentition/, action: (send) => send("navigate", { screen: "atlas" }), reply: "Opening the anatomy atlas." },
+  { match: /mute|stop talking|quiet/, action: (send, go, voice) => voice.enabled && voice.toggle(), reply: "Voice muted." },
+];
+
+/**
+ * A mic button for simple spoken commands ("shortcuts", "open the quiz", "pause", "mute").
+ * Off by default -- only listens while held/toggled on, separate from the automatic speech
+ * output above. Uses the browser's own speech recognition (Chrome/Edge); the button is hidden
+ * where that API isn't available rather than failing silently.
+ */
+export function VoiceCommandButton({ send, go, voice }) {
+  const [listening, setListening] = useState(false);
+  const recognitionRef = useRef(null);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  useEffect(() => {
+    if (!Recognition) return undefined;
+    const recognition = new Recognition();
+    recognition.lang = "en-US";
+    recognition.continuous = false;
+    recognition.interimResults = false;
+    recognition.onresult = (event) => {
+      const heard = event.results[event.results.length - 1][0].transcript.toLowerCase();
+      const command = VOICE_COMMANDS.find((c) => c.match.test(heard));
+      if (command) {
+        command.action(send, go, voice);
+        speak(command.reply);
+      } else {
+        speak("Sorry, I didn't catch a command in that.");
+      }
+    };
+    recognition.onend = () => setListening(false);
+    recognition.onerror = () => setListening(false);
+    recognitionRef.current = recognition;
+    return () => recognition.abort();
+  }, [Recognition, send, go, voice]);
+  if (!Recognition) return null;
+  const toggle = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+    } else {
+      recognitionRef.current?.start();
+      setListening(true);
+    }
+  };
+  return (
+    <button
+      className={`mic-toggle ${listening ? "listening" : ""}`}
+      onClick={toggle}
+      aria-pressed={listening}
+      title={listening ? "Listening -- tap to stop" : "Tap and speak a command (shortcuts, quiz, pause, mute...)"}
+    >
+      {listening ? <Mic size={16} /> : <MicOff size={16} />}
+    </button>
+  );
 }
 
 export function VoiceToggle({ voice }) {

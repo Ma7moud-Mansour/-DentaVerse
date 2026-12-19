@@ -28,6 +28,32 @@ The Dentin view uses a scaled, recolored surface as an illustrative envelope. Th
 
 Independent anatomy/faculty review of the mirrored model and internal illustrations remains pending. The model is for this educational interaction exercise, not diagnosis, treatment planning or measurement.
 
+# Additional specimens (tooth-type picker)
+
+All six are real CC BY 4.0 University of Dundee, School of Dentistry models, from the same
+GitHub mirror (`github.com/sameralseedbth-Dental/dental-3d-models`) as the molar above. Each
+file's own embedded glTF `asset.extras` carries the same author/license/source metadata
+independently of this file. Orientation/mirroring for these has not been independently
+re-confirmed in the same way as the original molar -- see `backend/specimens.py`.
+
+| Local file | Sketchfab source | SHA-256 |
+|---|---|---|
+| `specimens/maxillary_canine.glb` | https://sketchfab.com/3d-models/maxillary-canine-bd930c9b9da14f2a9a8c9b130b0e08a2 | `ed392a07ff63737e8c4e29ce2aecd42fbba89f6e27d746ccd6c1b4c902ae5336` |
+| `specimens/maxillary_first_molar_with_two_root_canals.glb` | https://sketchfab.com/3d-models/maxillary-first-molar-with-two-root-canals-9481d0b5150b44f2bfbbb53b688cdf87 | `48338382a90a31027ae00448b25a18b3f3ba713fa1cd151d8ab0a4917deb4a09` |
+| `specimens/mandibular_left_canine.glb` | https://sketchfab.com/3d-models/mandibular-left-canine-1082011ab5aa46bb96b2af6a02a4ec0c | `5ea2839a41122b4fb32a12dc2fb05c0fe69c1b1ad3dfa33f8c0fa239e2742bcb` |
+| `specimens/maxillary_lateral_incisor.glb` | University of Dundee, School of Dentistry (Sketchfab) | `ba580fa83a1ed4cd3ce81eba564d24ffd2c6bcf6a10e7ee457c1ebd6c42f2962` |
+| `specimens/maxillary_first_premolar.glb` | University of Dundee, School of Dentistry (Sketchfab) | `9b1f6fb6808f4cd1c49568ccaa8077d28e719edcb752f9ebe256ff726ec9a583` |
+| `specimens/maxillary_second_molar.glb` | University of Dundee, School of Dentistry (Sketchfab) | `708ed5ee854af6a81526202e5c7f9703a88d67bcf4593ff379beecfbae12841e` |
+
+**License (all six):** Creative Commons Attribution 4.0 International (CC BY 4.0),
+https://creativecommons.org/licenses/by/4.0/
+
+A real, redistributable, whole-jaw (mandible/maxilla) model was searched for and not found: the
+same GitHub mirror's own README states large jaw/TMJ anatomy models are intentionally excluded,
+confirmed by direct download attempts for the two most likely filenames (both 404). A full-arch
+model exists on Sketchfab directly but is not mirrored here in a redistributable form, so "play
+with the whole jaw" is not yet implemented with a real licensed asset.
+
 # Hand landmark model
 
 **File:** `hand_landmarker.task`. Google's MediaPipe Hand Landmarker task bundle (Apache License

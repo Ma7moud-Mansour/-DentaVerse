@@ -632,6 +632,30 @@ svg {
 .specimen-card > .button {
   width: calc(100% - 46px);
 }
+.specimen-picker-card > p {
+  font-size: 12px;
+  color: #62766a;
+}
+.specimen-picker-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.specimen-chip {
+  border: 1px solid #c7d0bc;
+  background: #f4f6ef;
+  color: #35463a;
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.specimen-chip.selected {
+  background: #294334;
+  color: #e4eecd;
+  border-color: #294334;
+}
 .tag {
   font-size: 9px;
   padding: 5px 10px;

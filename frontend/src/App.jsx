@@ -45,8 +45,10 @@ import {
   ContextBanners,
   ContextBar,
   TeachShapes,
+  VoiceCommandButton,
   VoiceToggle,
   WelcomeSplash,
+  useAutoAnnounce,
   useNarration,
 } from "./ContextLayer";
 
@@ -103,9 +105,11 @@ export default function App() {
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
+  useAutoAnnounce(state, voice.enabled);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
   const s = state?.session;
+  const currentSpecimen = state?.specimens?.find((sp) => sp.id === s?.selected_tooth);
   // Hands-only start: with the phone gate on, bring up Bluetooth (sign-in) and the camera
   // (hand pointer) as soon as the workspace opens, without any click.
   useEffect(() => {
@@ -278,6 +282,7 @@ export default function App() {
           <ContextBar state={state} send={connected ? send : null} />
           <HandPointerToggle pointer={pointer} available={state.workers.vision} />
           <VoiceToggle voice={voice} />
+          <VoiceCommandButton send={send} go={go} voice={voice} />
           <div className="header-status">
             <span className={`status-dot ${connected ? "" : "offline"}`} />
             {connected
@@ -443,8 +448,8 @@ export default function App() {
                     <h2>Find your specimen.</h2>
                     <p>Choose the upper-right first molar to begin.</p>
                     <ToothMap
-                      selected={s.selected_tooth}
-                      select={() => send("select_tooth", { tooth: 16 })}
+                      selected={s.selected_tooth === "molar_16" ? 16 : null}
+                      select={() => send("select_tooth", { tooth: "molar_16" })}
                     />
                     <div className="map-key">
                       <span className="status-dot" />
@@ -463,13 +468,40 @@ export default function App() {
                     </div>
                     <Button
                       onClick={() => {
-                        if (s.selected_tooth !== 16)
-                          send("select_tooth", { tooth: 16 });
+                        if (s.selected_tooth !== "molar_16")
+                          send("select_tooth", { tooth: "molar_16" });
                         send("isolate");
                       }}
                     >
                       Inspect specimen <ArrowRight size={17} />
                     </Button>
+                  </article>
+                  <article className="card specimen-picker-card">
+                    <Eyebrow>More specimens</Eyebrow>
+                    <h2>Compare tooth types.</h2>
+                    <p>
+                      Real CC BY 4.0 University of Dundee models — same
+                      source as the molar above. Crown orientation for these
+                      hasn't all been independently re-confirmed yet; report
+                      anything that looks upside down or mirrored wrong.
+                    </p>
+                    <div className="specimen-picker-grid">
+                      {(state.specimens || [])
+                        .filter((sp) => sp.id !== "molar_16")
+                        .map((sp) => (
+                          <button
+                            key={sp.id}
+                            className={`specimen-chip ${s.selected_tooth === sp.id ? "selected" : ""}`}
+                            onClick={() => {
+                              send("select_tooth", { tooth: sp.id });
+                              send("isolate");
+                            }}
+                            title={sp.note}
+                          >
+                            {sp.short_label}
+                          </button>
+                        ))}
+                    </div>
                   </article>
                 </div>
               ) : (
@@ -528,7 +560,7 @@ export default function App() {
                   <Eyebrow>Specimen / {s.selected_tooth ?? "—"}</Eyebrow>
                   <h2>
                     {s.isolated
-                      ? "Upper right first molar"
+                      ? currentSpecimen?.label || "Specimen"
                       : "Choose a tooth to begin"}
                   </h2>
                   <button
@@ -544,6 +576,7 @@ export default function App() {
                 ) : (
                   <Specimen
                     session={s}
+                    specimen={currentSpecimen}
                     suspended={sceneBlocked || !s.isolated}
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
                     onAction={send}
@@ -589,14 +622,12 @@ export default function App() {
                 )}
                 <Eyebrow>Specimen</Eyebrow>
                 <div className="specimen-identity">
-                  <span>16</span>
+                  <span>{currentSpecimen?.short_label?.[0] || "?"}</span>
                   <div>
-                    Upper right
-                    <br />
-                    <strong>First molar</strong>
+                    {currentSpecimen?.label || "Unknown specimen"}
                   </div>
                 </div>
-                <p className="muted">Permanent · Maxillary</p>
+                <p className="muted">{currentSpecimen?.note || "Permanent dentition"}</p>
                 <div className="inspector-section">
                   <Eyebrow>Current task</Eyebrow>
                   <h3>{state.content.title}</h3>
@@ -977,9 +1008,9 @@ export default function App() {
                   </div>
                   <p>checkpoints explored</p>
                   <div className="review-specimen">
-                    <Specimen compact />
+                    <Specimen compact specimen={currentSpecimen} />
                   </div>
-                  <strong>16 / Upper right first molar</strong>
+                  <strong>{currentSpecimen?.label || "16 / Upper right first molar"}</strong>
                   <small>
                     Progress records interaction, not clinical proficiency.
                   </small>
@@ -1083,12 +1114,14 @@ export default function App() {
                         .toLowerCase()
                         .includes(journalQuery.trim().toLowerCase())
                     )
-                    .map((entry) => (
+                    .map((entry) => {
+                    const entrySpecimen = state.specimens?.find((sp) => sp.id === entry.data.selected_tooth);
+                    return (
                     <article className="card journal-entry" key={entry.id}>
                       <div className="section-heading">
                         <div>
-                          <Eyebrow>FDI 16 / First molar</Eyebrow>
-                          <h2>Explore the first molar</h2>
+                          <Eyebrow>{entrySpecimen?.label || "Specimen"}</Eyebrow>
+                          <h2>{entrySpecimen ? `Explore the ${entrySpecimen.short_label.toLowerCase()}` : "Explore the specimen"}</h2>
                         </div>
                         <span className="tag">
                           {entry.data.checkpoints.length}/3 checkpoints
@@ -1101,7 +1134,8 @@ export default function App() {
                         Saved {entry.saved_at} UTC · {state.profile.name}
                       </small>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="empty-state">
