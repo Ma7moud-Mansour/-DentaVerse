@@ -90,16 +90,18 @@ phase2_rows = [HEADER,
         "Survey form, 12 AR questions, analysis tooling and a critical-analysis write-up are all built and "
         "working (S2-02/FORM/DISCUSSION/03/CRITICAL, checked). Distributing the survey and analysing real "
         "responses (S2-04/05) has not happened yet -- the pipeline is proven, the real data is not collected."),
-    row("Implementation of Figma Interface", "1", 95, "0.95 / 1",
-        "A real, editable Figma file now exists (not a static import kit): "
+    row("Implementation of Figma Interface", "1", 100, "1 / 1",
+        "A real, editable Figma file exists (not a static import kit): "
         "https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx, built via the Figma MCP connector with 17 "
         "separate top-level frames matching every design-spec.json screen (Studio, Atlas, Workbench "
         "manual/hands, Setup, Bluetooth, Preferences, Guide, Review, Journal empty/saved, Pause, Tracking "
         "Lost, Reset, Identity Switch, Camera Unavailable, Studio advanced). Every rectangle/text/button is "
         "its own movable, editable Figma node using the project's real color tokens and Inter type, sourced "
         "directly from design-spec.json so the file matches the shipped frontend (S4-02, S4-07, checked). "
-        "The remaining gap is depth of fidelity on a few secondary screens, which carry a representative "
-        "subset of elements rather than every child node."),
+        "The previously-missing depth gap is closed: the full 6-item sidebar navigation (cloned from the "
+        "Studio screen via the Figma MCP's plugin-API tool, not pasted as a flat image) was added to all 9 "
+        "secondary screens that only had the empty rail, with the correct item highlighted per screen -- "
+        "verified against rendered screenshots of two of them."),
     row("Human Skeleton with MediaPipe + DollarPy", "1", 85, "0.85 / 1",
         "Real MediaPipe PoseLandmarker + real DollarPy $1/$P recognizer, wired to actual scene commands "
         "(Phases 6-7, core tasks checked; tests/test_gestures.py, tests/test_hand_control.py). Final "
@@ -123,7 +125,7 @@ phase2_rows = [HEADER,
         "which AGENTS.md treats as a separate evidence tier."),
 ]
 phase2_total_weight = 9
-phase2_total_score = 1 + 1 + 0.65 + 0.95 + 0.85 + 0.8 + 1 + 1.85
+phase2_total_score = 1 + 1 + 0.65 + 1 + 0.85 + 0.8 + 1 + 1.85
 
 # ---------------------------------------------------------------------------
 # Phase IV paper rubric (HCI Project Phase IV Fall 2026 -- updated rubric, 15 pts)
@@ -189,8 +191,10 @@ extra_rows = [["Feature", "Status", "%", "Evidence"],
           "same untouched backend.hands.HandTracker/validate_hands/HandControl pipeline the local camera "
           "worker uses, so it drives hand mode identically on the hosted VPS demo. tests/test_browser_vision.py "
           "(10/10) proves synthetic browser-sourced detections rotate the specimen end to end.", "Cell")],
-    [p("Editable real Figma file (17 screens)", "CellBold"), p("Done", "Cell"), pct_cell(95),
-        p("Built via the Figma MCP; every screen a real, separately-editable frame sourced from design-spec.json.", "Cell")],
+    [p("Editable real Figma file (17 screens)", "CellBold"), p("Done", "Cell"), pct_cell(100),
+        p("Built via the Figma MCP; every screen a real, separately-editable frame sourced from design-spec.json. "
+          "Full sidebar navigation (correct item highlighted) now present on all 9 secondary screens that "
+          "previously carried only a partial element subset.", "Cell")],
     [p("Learner progress report (PDF-printable)", "CellBold"), p("Done", "Cell"), pct_cell(100),
         p("backend/report.py; GET /api/report/{user_id}; quiz history + journal, from real stored data only.", "Cell")],
     [p("Instructor leaderboard CSV export", "CellBold"), p("Done", "Cell"), pct_cell(100),
