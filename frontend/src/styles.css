@@ -416,6 +416,10 @@ svg {
 .button.secondary {
   background: var(--paper);
   border-color: var(--line);
+  /* Unlike the lime-filled default button, this one's background follows the
+     theme (flips dark in night mode via html.night --paper), so its text must
+     follow --ink too instead of inheriting .button's fixed dark literal. */
+  color: var(--ink);
 }
 @media (prefers-reduced-motion: no-preference) {
   .button:hover:not(:disabled) {
@@ -430,8 +434,8 @@ svg {
   color: #1c2b22;
 }
 .button.secondary:hover:not(:disabled) {
-  background: #e9eddf;
-  color: #1c2b22;
+  background: color-mix(in srgb, var(--focus) 24%, var(--paper));
+  color: var(--ink);
 }
 .button-row {
   display: flex;
