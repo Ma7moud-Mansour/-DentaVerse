@@ -1558,7 +1558,20 @@ export default function App() {
 function Logo() {
   return (
     <div className="logo">
-      <span className="logo-mark">∪</span>DentaVerse
+      <svg
+        className="logo-mark"
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M12 3c-2.4 0-3.6 1.1-5 1.1-1.9 0-3.5 1.6-3.5 4.2 0 2.9 1 5.6 1.9 8.4.6 1.9 1.1 3.8 2.3 3.8 1.5 0 1.6-3.3 2.3-5.3.3-.9.7-1.6 2-1.6s1.7.7 2 1.6c.7 2 .8 5.3 2.3 5.3 1.2 0 1.7-1.9 2.3-3.8.9-2.8 1.9-5.5 1.9-8.4 0-2.6-1.6-4.2-3.5-4.2-1.4 0-2.6-1.1-5-1.1Z"
+          fill="currentColor"
+        />
+      </svg>
+      DentaVerse
     </div>
   );
 }

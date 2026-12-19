@@ -468,3 +468,99 @@
 - Not yet done: no code-split for the frontend bundle (still one ~1.15 MB chunk, a pre-existing
   warning, not something this change introduced or fixed); the flaky-looking e2e failure reported
   by CI before this entry turned out to be two genuine test bugs (fixed above), not actual flake.
+
+## 2026-12-19 Visual design pass: button affordance, fluid type, new palette, real dark theme
+
+- First pass: several interactive controls (icon-button, voice-toggle, mic-toggle,
+  pointer-toggle, context-chip, gate-option, quiz-option) had zero CSS beyond the global
+  button reset, so they rendered as plain unstyled text with no visible affordance. Gave
+  each a real pill/card treatment with hover and selected/correct/wrong states. Bumped the
+  smallest label sizes (7-9px, below any readable floor) by 2px and the root font-size
+  14px -> 15px. Added an auto-rotating 3D tooth on the Studio landing hero and a subtle
+  rise-in on card mount (prefers-reduced-motion respected).
+- Second pass, on the user's explicit request for a full new palette and fluid sizing:
+  expanded `:root` into a real token set (surfaces, a terracotta/coral secondary accent
+  distinct from the existing sage/lime identity, semantic success/warning/danger colors,
+  a clamp()-based fluid type and spacing scale) and converted the large display numbers
+  that had no existing responsive breakpoint coverage to clamp(). Replaced the stray
+  `var(--forest)d9` (invalid CSS -- a var can't carry a hex alpha suffix) with
+  `color-mix()`.
+- Found and fixed a real, user-flagged regression while doing this: night mode
+  (`frontend/src/phase3.css`, local time 21:00-05:00) was implemented as a blanket
+  `filter: invert(1) hue-rotate(180deg)` over every light surface -- which is why it
+  looked muddy/washed out rather than designed, since it inverts every hue
+  indiscriminately rather than choosing dark colors on purpose. Replaced it with a real
+  hand-authored dark theme that overrides the same custom properties the light theme
+  already uses (`--enamel`/`--paper`/`--line`/`--muted`/`--accent`/`--focus`/etc), so the
+  existing component CSS reflows into a genuine dark theme with no filter at all. This
+  surfaced a second latent bug: several cards/chips had a *fixed* light background
+  (`#e8e9df`, `#eaeee0`, `#e6eadc`, quiz correct/wrong states, etc.) with no explicit text
+  color, relying on inherited body text to always be dark -- under the new theming that
+  inherited color now flips to light at night, so those fixed-light surfaces went
+  unreadable. Audited the whole stylesheet programmatically for "light literal background,
+  no explicit color in the same rule" and gave each one its own fixed dark text color.
+  Split the overloaded `--forest` token in two: `--forest` stays a deliberately-dark panel
+  color in both themes (brand mark background, avatar, stage chrome -- same reasoning the
+  old filter already carved out for "the 3D stage is already dark and never filtered"),
+  `--ink` is the text/icon foreground that flips to light at night.
+- Replaced the rotated-Unicode-character logo mark with a real small SVG tooth icon
+  (the user disliked the glyph specifically), and swapped the font pairing from DM
+  Sans/Manrope to Fraunces (headings) + Inter (body) for a more distinctive, less
+  templated look (also an explicit user request).
+- Ran an independent second-opinion review via the actual Codex CLI (`codex exec`,
+  confirmed installed and logged in on this machine -- an earlier claim in this session
+  that no Codex CLI was available was wrong), attaching real screenshots rather than just
+  the diff. It flagged low-contrast muted/nav text (several labels used a hardcoded
+  literal grey instead of the themed `--muted` token, so they didn't flip readable at
+  night -- fixed, same root cause as above) and lime-green overuse across unrelated
+  controls (the mic/voice/pointer toggles' "on" state now uses the coral accent instead,
+  reserving lime strictly for the primary CTA and correct/selected states).
+- Verified in the browser at mobile (375px), tablet (768px) and desktop widths, in both
+  night and day theme, including actually answering a quiz question to see the
+  correct/wrong states render. 284/284 backend tests, 16/16 e2e, clean build throughout.
+- Not yet done: this was a broad pass, not an exhaustive one -- the programmatic
+  light-background/no-color scan only catches a plain literal hex background in the same
+  rule block, so a similar bug hiding behind a CSS variable or a conditional class could
+  still exist unaudited elsewhere in the ~2500-line stylesheet.
+
+## 2026-12-19 Follow-up: duplicate-selector cascade bug, live contrast audit, playful pass
+
+- Found the real reason several of the fixes above weren't fully taking effect in the
+  browser: `frontend/src/phase3.css` (which `main.jsx` imports *after* `styles.css`, so it
+  wins every tied-specificity conflict) had its own older, independent copies of
+  `.context-chip`, `.voice-toggle`, `.quiz-option` and `.icon-button` with stale hardcoded
+  colors and sizing -- these silently overrode the versions in `styles.css` that this
+  session had actually designed and tested. Removed the duplicated properties from
+  `phase3.css`, keeping only what it uniquely contributed (`.quiz-option:disabled`,
+  `.quiz-option span`, the `.quiz-options` grid, etc.).
+- Caught this, and a second real bug, by scanning the *live rendered* page with a
+  WCAG-contrast script (computed `color` vs. the nearest opaque ancestor background,
+  not a static grep) rather than only grepping the stylesheet source -- the earlier static
+  scan could only catch a literal hex background with no explicit `color` in the same
+  rule, so it missed anything mediated by a CSS variable. That caught the primary CTA
+  button (`.button`, used for every "Inspect specimen" / "Open anatomy atlas" / "Next
+  question" action): it had no explicit text color, so it inherited the theme-flipping
+  `--ink`, which goes light at night -- against the always-bright-lime `--focus`
+  background. Contrast ratio was 1.16:1 (user-reported: "في خطوط مش بتوضح بسبب لونها مع
+  خلفيتها"). Gave it a fixed dark literal color instead. Also fixed several `.nav-item` /
+  `.topbar-copy` / `.hero-copy p` / `.inspector p` / `.text-button` labels that had their
+  own hardcoded muted-grey literal instead of the themed `--muted` token.
+- Per the user's request for "a nice, somewhat playful/cartoonish educational style":
+  bumped card/button border-radius from a sharp 5-7px to a friendlier 14px across the
+  board, added a small hover/press bounce to the primary button, and made the quiz answer
+  badges circular "game token" markers instead of square tags.
+- Had the actual Codex CLI (`codex exec -s workspace-write`, not just a read-only review
+  this time) apply its own small playful touches directly to the CSS, scoped to avoid
+  redoing or undoing this session's work: a tactile inset/hover/press treatment plus a
+  spring-eased "pop" animation on tooth-map tile selection, a friendlier asymmetric rounded
+  badge for the Studio guided-exercise tooth emblem, and clearer lime/coral side markers
+  with a reduced-motion-safe reveal pop on quiz correct/wrong feedback.
+- Re-verified with the same live contrast script across Studio, Atlas and Quiz after all
+  of the above: no remaining failures. 284/284 backend tests, 16/16 e2e, clean build.
+- Deploy status unchanged and re-checked today: the "Deploy DentaVerse demo" workflow's
+  latest run on `Ma7moud-Mansour/-DentaVerse` is still `conclusion: failure` -- the live
+  site at dentaverse.tekers.tech is still the stale pre-existing manual deployment, not
+  this branch's work. Still blocked on the same two things as before: no admin access to
+  reset the origin repo's `TEKERS_DEPLOY_SSH_KEY` secret, and the equivalent action on the
+  user's own fork is held for the user's explicit approval by Claude Code's own safety
+  classifier rather than retried through a workaround.
