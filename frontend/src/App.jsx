@@ -1115,7 +1115,10 @@ export default function App() {
                         .includes(journalQuery.trim().toLowerCase())
                     )
                     .map((entry) => {
-                    const entrySpecimen = state.specimens?.find((sp) => sp.id === entry.data.selected_tooth);
+                    // Journal rows saved before the specimen catalog existed stored the bare
+                    // FDI number (16); mirror the same legacy alias backend/engine.py uses on restore.
+                    const entryTooth = entry.data.selected_tooth === 16 ? "molar_16" : entry.data.selected_tooth;
+                    const entrySpecimen = state.specimens?.find((sp) => sp.id === entryTooth);
                     return (
                     <article className="card journal-entry" key={entry.id}>
                       <div className="section-heading">

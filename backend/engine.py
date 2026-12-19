@@ -539,7 +539,7 @@ class Engine:
             tooth = payload.get("tooth")
             if tooth == 16:  # legacy callers (and the original FDI-16-only delivery) used the bare number
                 tooth = DEFAULT_SPECIMEN
-            if tooth not in SPECIMENS:
+            if not isinstance(tooth, (str, int)) or tooth not in SPECIMENS:
                 raise ValueError(f"Unknown specimen; choose one of {sorted(SPECIMENS)}")
             s["selected_tooth"] = tooth
         elif action == "isolate":

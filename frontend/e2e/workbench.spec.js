@@ -301,6 +301,9 @@ test("synthetic sensor coordinates drive calibration, capture feedback and track
     await page
       .getByRole("button", { name: "Session setup", exact: true })
       .click();
+    // The local Python camera worker's controls (incl. "Stop camera") sit inside a
+    // collapsed <details>, demoted below the browser-camera-bridge's own buttons.
+    await page.getByText("Use a local Python camera worker instead").click();
     await expect(
       page.getByRole("button", { name: "Stop camera", exact: true }),
     ).toBeEnabled();
@@ -494,6 +497,8 @@ test("synthetic sensor coordinates drive calibration, capture feedback and track
     await page
       .getByRole("button", { name: "Session setup", exact: true })
       .click();
+    // Re-navigating remounts the collapsed <details>; expand it again.
+    await page.getByText("Use a local Python camera worker instead").click();
     await page
       .getByRole("button", { name: "Stop camera", exact: true })
       .click();

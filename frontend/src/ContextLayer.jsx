@@ -261,15 +261,21 @@ export function useNarration(state, send) {
  * content aloud by itself -- that stays an explicit "Read aloud" action.
  */
 export function useAutoAnnounce(state, enabled) {
-  const lastBanner = useRef(null);
+  const spokenBanners = useRef(new Set());
   const lastWarning = useRef(null);
-  const banner = state?.content?.adapt?.banners?.[0];
-  const bannerKey = banner ? `${banner.kind}:${banner.text}` : null;
+  const banners = state?.content?.adapt?.banners ?? [];
+  const bannersKey = banners.map((b) => `${b.kind}:${b.text}`).join("|");
   useEffect(() => {
-    if (!enabled || !bannerKey || bannerKey === lastBanner.current) return;
-    lastBanner.current = bannerKey;
-    speak(banner.text);
-  }, [bannerKey, enabled]);
+    if (!enabled) return;
+    const live = new Set();
+    for (const banner of banners) {
+      const key = `${banner.kind}:${banner.text}`;
+      live.add(key);
+      if (!spokenBanners.current.has(key)) speak(banner.text);
+    }
+    spokenBanners.current = live;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bannersKey, enabled]);
 
   const warning = state?.warning;
   useEffect(() => {
@@ -286,13 +292,15 @@ export function useAutoAnnounce(state, enabled) {
 }
 
 const VOICE_COMMANDS = [
-  { match: /shortcut|gesture|help/, action: (send, go) => go("setup"), reply: "Opening the gesture guide." },
+  // Ordered most to least specific -- Array.find takes the first match, and "help" alone
+  // is common enough to otherwise shadow a more specific command in the same sentence.
   { match: /quiz/, action: (send, go) => send("navigate", { screen: "quiz" }), reply: "Opening the quiz." },
-  { match: /pause/, action: (send) => send("pause", { paused: true }), reply: "Pausing the session." },
   { match: /resume|continue|unpause/, action: (send) => send("pause", { paused: false }), reply: "Resuming." },
+  { match: /pause/, action: (send) => send("pause", { paused: true }), reply: "Pausing the session." },
   { match: /journal/, action: (send) => send("navigate", { screen: "journal" }), reply: "Opening your session journal." },
   { match: /atlas|dentition/, action: (send) => send("navigate", { screen: "atlas" }), reply: "Opening the anatomy atlas." },
   { match: /mute|stop talking|quiet/, action: (send, go, voice) => voice.enabled && voice.toggle(), reply: "Voice muted." },
+  { match: /shortcut|gesture|help/, action: (send, go) => go("setup"), reply: "Opening the gesture guide." },
 ];
 
 /**
@@ -304,6 +312,11 @@ const VOICE_COMMANDS = [
 export function VoiceCommandButton({ send, go, voice }) {
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
+  // send/go/voice are fresh references on every state broadcast (every ~0.2s even at idle);
+  // reading them through a ref keeps the recognition session itself alive across those
+  // renders instead of being aborted and restarted mid-utterance.
+  const latest = useRef({ send, go, voice });
+  latest.current = { send, go, voice };
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   useEffect(() => {
     if (!Recognition) return undefined;
@@ -314,8 +327,9 @@ export function VoiceCommandButton({ send, go, voice }) {
     recognition.onresult = (event) => {
       const heard = event.results[event.results.length - 1][0].transcript.toLowerCase();
       const command = VOICE_COMMANDS.find((c) => c.match.test(heard));
+      const { send: currentSend, go: currentGo, voice: currentVoice } = latest.current;
       if (command) {
-        command.action(send, go, voice);
+        command.action(currentSend, currentGo, currentVoice);
         speak(command.reply);
       } else {
         speak("Sorry, I didn't catch a command in that.");
@@ -325,7 +339,7 @@ export function VoiceCommandButton({ send, go, voice }) {
     recognition.onerror = () => setListening(false);
     recognitionRef.current = recognition;
     return () => recognition.abort();
-  }, [Recognition, send, go, voice]);
+  }, [Recognition]);
   if (!Recognition) return null;
   const toggle = () => {
     if (listening) {
