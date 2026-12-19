@@ -13,24 +13,8 @@
 .context-bar::-webkit-scrollbar {
   display: none;
 }
-/* .context-chip and .voice-toggle base/selected styling live in styles.css --
-   these used to be duplicated here with stale hardcoded colors that silently
-   won the cascade (this file loads after styles.css), which is why the chip
-   text and toggle "on" color never matched the intended palette. */
-.context-chip {
-  white-space: nowrap;
-  transition:
-    background 0.3s,
-    color 0.3s,
-    border-color 0.3s;
-}
-.voice-toggle {
-  width: 32px;
-  height: 32px;
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-}
+/* Shared context-chip and voice-toggle rules live in styles.css. Keeping their
+   base styles in one file avoids an import-order-dependent cascade. */
 .context-banners {
   display: grid;
   gap: 1px;
@@ -67,6 +51,10 @@
   font-size: 11px;
   font-weight: 600;
 }
+.banner-actions button:hover:not(:disabled),
+.banner-actions button:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
 @keyframes banner-in {
   from {
     transform: translateY(-6px);
@@ -94,6 +82,14 @@
   backdrop-filter: blur(8px);
   animation: splash-fade 2.8s ease forwards;
   cursor: pointer;
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: inherit;
+}
+.welcome-splash:hover,
+.welcome-splash:focus-visible {
+  background: rgb(24 37 33 / 0.78);
 }
 .welcome-card {
   text-align: center;
@@ -271,6 +267,16 @@
   font-weight: 600;
   padding: 6px 0;
 }
+.fine-controls > summary:hover,
+.fine-controls > summary:focus-visible,
+.inspector summary:hover,
+.inspector summary:focus-visible,
+.camera-advanced summary:hover,
+.camera-advanced summary:focus-visible {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 .fine-controls > summary::-webkit-details-marker {
   display: none;
 }
@@ -381,11 +387,11 @@
 }
 .quiz-feedback.good {
   background: #e6f2cf;
-  border-left: 4px solid var(--focus-strong);
+  border: 1px solid var(--focus-strong);
 }
 .quiz-feedback.bad {
   background: #fbe3d6;
-  border-left: 4px solid var(--accent-strong);
+  border: 1px solid var(--accent-strong);
 }
 @media (prefers-reduced-motion: no-preference) {
   .quiz-feedback {
@@ -707,7 +713,7 @@ html.night {
   color: var(--forest);
 }
 .gesture-promo.quiz-promo p {
-  color: #4d5b53;
+  color: #405348;
 }
 .gesture-promo.quiz-promo > svg,
 .gesture-promo.quiz-promo button {

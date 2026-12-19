@@ -376,7 +376,9 @@ export default function App() {
                 </div>
                 <div className="practice-row">
                   <article className="card practice-card">
-                    <div className="tooth-symbol">♧</div>
+                    <div className="tooth-symbol" aria-hidden="true">
+                      <StudySparkIcon />
+                    </div>
                     <div>
                       <Eyebrow>Guided exercise 01</Eyebrow>
                       <h3>Explore the first molar</h3>
@@ -1652,4 +1654,21 @@ function ToothMap({ selected, select }) {
 
 function EyeOffIcon() {
   return <EyeOff size={34} strokeWidth={1.4} />;
+}
+
+/** A small in-app illustration for guided study: a tooth, a focus point, and a spark.
+ * It deliberately uses the same rounded coral linework as the rest of the interface. */
+function StudySparkIcon() {
+  return (
+    <svg className="study-spark-icon" viewBox="0 0 64 64" fill="none">
+      <path
+        d="M25.5 12.5c-5.1 0-7.8 2.6-10.6 2.6-4.1 0-7.1 3.4-7.1 8.5 0 6.1 2.3 12.4 4.3 18.1 1.1 3.2 2.1 6.5 4.2 6.5 2.7 0 2.8-6.1 4.2-9.2.8-1.7 1.8-2.9 4.9-2.9s4.1 1.2 4.9 2.9c1.4 3.1 1.5 9.2 4.2 9.2 2.1 0 3.1-3.3 4.2-6.5 2-5.7 4.3-12 4.3-18.1 0-5.1-3-8.5-7.1-8.5-2.8 0-5.5-2.6-10.6-2.6Z"
+        stroke="currentColor"
+        strokeWidth="3.2"
+        strokeLinejoin="round"
+      />
+      <path d="M50 9v10M45 14h10" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" />
+      <circle cx="51" cy="29" r="3" fill="currentColor" opacity=".55" />
+    </svg>
+  );
 }
