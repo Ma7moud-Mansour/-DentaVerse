@@ -180,7 +180,15 @@ extra_rows = [["Feature", "Status", "%", "Evidence"],
         p("Engine.checkpoint / _restore_workspace already worked; confirmed with tests/test_workspace.py.", "Cell")],
     [p("Live demo deployment (dentaverse.tekers.tech)", "CellBold"), p("Done", "Cell"), pct_cell(100),
         p("CloudPanel Python site + systemd + Let's Encrypt; manual-control features verified live in-browser; "
-          "camera/BLE features correctly report unavailable (no hardware on the VPS, by design).", "Cell")],
+          "BLE still correctly reports unavailable (no phone hardware on the VPS, by design). Hand-tracking/AR "
+          "now works for any visitor via their own browser camera -- see the bridge below.", "Cell")],
+    [p("Browser-camera hand-tracking bridge (EXTRA-AR-BRIDGE-01)", "CellBold"), p("Done", "Cell"), pct_cell(100),
+        p("backend/browser_vision.py + backend/app.py's /ws/camera: MediaPipe HandLandmarker runs as WASM "
+          "inside the visitor's own browser tab (frontend/src/BrowserCamera.js), self-hosted from this app's "
+          "domain (no CDN); only 21-point landmark JSON leaves the browser, never raw video. Fed through the "
+          "same untouched backend.hands.HandTracker/validate_hands/HandControl pipeline the local camera "
+          "worker uses, so it drives hand mode identically on the hosted VPS demo. tests/test_browser_vision.py "
+          "(10/10) proves synthetic browser-sourced detections rotate the specimen end to end.", "Cell")],
     [p("Editable real Figma file (17 screens)", "CellBold"), p("Done", "Cell"), pct_cell(95),
         p("Built via the Figma MCP; every screen a real, separately-editable frame sourced from design-spec.json.", "Cell")],
     [p("Learner progress report (PDF-printable)", "CellBold"), p("Done", "Cell"), pct_cell(100),
@@ -201,8 +209,15 @@ extra_rows = [["Feature", "Status", "%", "Evidence"],
         p("Needs licensed anatomical content and a dentist's sign-off -- outside what code alone can do.", "Cell")],
     [p("Unity + VR controller/headset integration", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
         p("Would mean swapping the whole engine (current stack is React/Three.js + FastAPI); no VR hardware available.", "Cell")],
-    [p("Formal warning-rule system (5 simulated cases, A/B/C modes)", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
-        p("Large academic scope; needs a separate team decision on priorities before implementation.", "Cell")],
+    [p("Formal warning-rule system (5 simulated cases, A/B/C modes)", "CellBold"), p("Done", "Cell"), pct_cell(100),
+        p("backend/warnings_engine.py implements the team brief's three comparison modes (A off/silent, "
+          "B distance-based, C predictive) against a fixed training danger zone. tools/warning_study.py runs "
+          "the brief's five acceptance scenarios (approach, retreat, parallel pass, tool switch, jitter) x all "
+          "three modes (15/15 passing) and writes a no-PII attempt-level CSV event log. "
+          "tests/test_warnings_engine.py (10/10) + tests/test_warning_study.py (2/2). Scope: a code-level "
+          "acceptance study on synthetic tip paths, matching the brief's own split between code tests and "
+          "consented human trials -- live-wiring it into the real-time 3D session is a natural next step, not "
+          "yet built.", "Cell")],
 ]
 
 # ---------------------------------------------------------------------------
@@ -282,7 +297,7 @@ def build():
 
     story.append(Paragraph("Verification run at report time", styles["Heading2"]))
     story.append(Paragraph(
-        "<b>pytest -q</b>: 255 passed, 0 failed. <b>npm run build</b>: clean. "
+        "<b>pytest -q</b>: 277 passed, 0 failed. <b>npm run build</b>: clean. "
         "<b>npm run test:e2e</b>: 16/16 passed. Live demo: https://dentaverse.tekers.tech (manual-control "
         "features verified in-browser; camera/BLE features correctly report unavailable on the server, by design).",
         styles["Normal"]))

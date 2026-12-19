@@ -1323,6 +1323,21 @@ select {
   gap: 10px;
   margin-bottom: 14px;
 }
+.camera-advanced {
+  margin: 14px 0;
+  padding-top: 10px;
+  border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+.camera-advanced summary {
+  cursor: pointer;
+  font-size: 0.9em;
+  color: inherit;
+  opacity: 0.75;
+  margin-bottom: 10px;
+}
+.camera-advanced[open] summary {
+  margin-bottom: 14px;
+}
 .calibration-progress {
   display: grid;
   gap: 8px;

@@ -27,3 +27,11 @@ The bundled GLB bytes are unchanged. Runtime transforms re-center and normalize 
 The Dentin view uses a scaled, recolored surface as an illustrative envelope. The Pulp view is an original schematic chamber/canal illustration. Those views are not CT segmentations from the source model and are labelled illustrative in the interface.
 
 Independent anatomy/faculty review of the mirrored model and internal illustrations remains pending. The model is for this educational interaction exercise, not diagnosis, treatment planning or measurement.
+
+# Hand landmark model
+
+**File:** `hand_landmarker.task`. Google's MediaPipe Hand Landmarker task bundle (Apache License
+2.0), the same file already used server-side at `models/hand_landmarker.task` for the local
+camera worker (`backend/workers/vision.py`). Copied here unchanged so the browser-camera bridge
+(`frontend/src/BrowserCamera.jsx`, via `@mediapipe/tasks-vision`) can load it from this app's own
+domain instead of a third-party CDN.

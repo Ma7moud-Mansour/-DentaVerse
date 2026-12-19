@@ -13,7 +13,9 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from backend.browser_vision import validate_browser_detections
 from backend.engine import Engine
+from backend.hands import HandTracker
 from backend.protocol import MAX_FRAME, Message, read_frame, write_frame
 from backend.report import render_leaderboard_csv, render_progress_report
 from backend.speech import Speaker
@@ -356,6 +358,80 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
             pass
         finally:
             hub.browsers.discard(ws)
+
+    @app.websocket("/ws/camera")
+    async def browser_camera(ws: WebSocket):
+        """Browser-camera bridge (EXTRA-AR-BRIDGE-01): the visitor's own camera and MediaPipe
+        WASM hand detection stay in their browser; only the resulting 21-point landmark
+        coordinates reach here. They are validated, then run through the same untouched
+        backend.hands.HandTracker the local-machine camera worker uses, so the rest of the
+        pipeline (validate_hands, HandControl, the hand-tracking-expiry monitor) is unchanged and
+        unaware of where the detections came from. No raw image ever reaches this process."""
+        origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:8000", "http://localhost:8000"}
+        origins |= {o for o in os.environ.get("DENTAVERSE_EXTRA_ORIGINS", "").split(",") if o}
+        if ws.headers.get("origin") not in origins:
+            await ws.close(code=1008)
+            return
+        hub = app.state.hub
+        engine = hub.engine
+        service = engine.state["services"]["vision"]
+        if engine.state["workers"]["vision"] or service["managed"] or service["status"] in {"starting", "running", "stopping"}:
+            await ws.close(code=1013, reason="A camera service is already starting or running")
+            return
+        await ws.accept()
+        service.update(status="starting", error=None)
+        tracker = HandTracker()
+        started = False
+        last_frame = 0.0
+        try:
+            while True:
+                raw = await ws.receive_text()
+                if len(raw.encode("utf-8")) > MAX_FRAME:
+                    await ws.send_json({"type": "error", "error": "Message exceeds size limit"})
+                    continue
+                try:
+                    payload = json.loads(raw)
+                except json.JSONDecodeError:
+                    await ws.send_json({"type": "error", "error": "Invalid JSON"})
+                    continue
+                if payload.get("type") == "stop":
+                    break
+                if payload.get("type") != "hand_frame":
+                    await ws.send_json({"type": "error", "error": "Unknown message type"})
+                    continue
+                now = time.monotonic()
+                if now - last_frame < 1 / 20:
+                    continue  # A runaway client must not out-pace the session it drives.
+                last_frame = now
+                try:
+                    detections = validate_browser_detections(payload.get("detections"))
+                    aspect = payload.get("aspect", 4 / 3)
+                    if not isinstance(aspect, (int, float)) or not 0.3 <= aspect <= 3:
+                        raise ValueError("Invalid aspect ratio")
+                    hands = tracker.update(detections, now, aspect)
+                except ValueError as exc:
+                    await ws.send_json({"type": "error", "error": str(exc)[:200]})
+                    continue
+                if not started:
+                    started = True
+                    engine.worker_status("vision", True)
+                session = engine.state["session"]
+                message = Message(source="vision", type="POSE_FRAME",
+                    payload={"hands": hands, "hand_tracking": True, "control_epoch": session["gesture_epoch"], "landmarks": []},
+                    session_id=session["id"])
+                try:
+                    ack = await hub.dispatch(message)
+                except (ValueError, TypeError, KeyError, ValidationError) as exc:
+                    ack = {"type": "ack", "status": "rejected", "error": str(exc)[:400]}
+                await ws.send_json(ack)
+        except WebSocketDisconnect:
+            pass
+        finally:
+            if started:
+                engine.worker_status("vision", False)
+            else:
+                service.update(status="stopped", error=None)
+            await hub.broadcast()
 
     if (ROOT / "frontend" / "dist").is_dir():
         app.mount("/", StaticFiles(directory=ROOT / "frontend" / "dist", html=True), name="frontend")
