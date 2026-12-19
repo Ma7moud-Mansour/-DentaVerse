@@ -89,7 +89,7 @@ function makeRound() {
     });
 }
 
-export default function Quiz({ state, send, onExit }) {
+export default function Quiz({ state, send, onExit, pending }) {
   const settings = state.content.quiz;
   const level = state.profile.level;
   const [round, setRound] = useState(makeRound);
@@ -192,7 +192,9 @@ export default function Quiz({ state, send, onExit }) {
             leaderboard.
           </p>
         ) : (
-          <p className="muted">Saved to {state.profile.name}'s results.</p>
+          <p className="muted" role="status">
+            {pending ? "Saving your result…" : `Saved to ${state.profile.name}'s results.`}
+          </p>
         )}
         <div className="leaderboard">
           <h3>Leaderboard</h3>

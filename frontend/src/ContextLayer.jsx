@@ -55,18 +55,25 @@ const LEVEL_LABEL = {
 };
 
 /** Live chips showing what the system currently senses and why the interface looks as it does. */
-export function ContextBar({ state, send }) {
+export function ContextBar({ state, send, themeOverride, setThemeOverride }) {
   const c = state.context ?? {};
   const time = state.content.time;
   const TimeIcon = PERIOD_ICON[time?.period] ?? Sun;
+  const manualTheme = themeOverride === "dark" ? "Dark" : themeOverride === "light" ? "Light" : null;
+  const ThemeIcon = themeOverride === "dark" ? Moon : themeOverride === "light" ? Sun : TimeIcon;
+  const nextThemeMode = themeOverride === null ? "light" : themeOverride === "light" ? "dark" : null;
+  const nextThemeLabel = nextThemeMode ? `force ${nextThemeMode} mode` : "return to automatic mode";
   const linked = state.identity_source === "bluetooth";
   const byFace = state.identity_source === "face";
   const chips = [
     {
       key: "time",
-      icon: TimeIcon,
-      text: time ? `${time.period[0].toUpperCase()}${time.period.slice(1)}` : "",
-      title: time?.suggestion,
+      icon: ThemeIcon,
+      text: manualTheme ? `${manualTheme} (manual)` : time ? `${time.period[0].toUpperCase()}${time.period.slice(1)}` : "Auto",
+      title: manualTheme
+        ? `Manual ${manualTheme.toLowerCase()} theme. Click to ${nextThemeLabel}.`
+        : `Automatic theme follows the sensed time (${time?.period ?? "unknown"}). Click to ${nextThemeLabel}.`,
+      manual: Boolean(manualTheme),
     },
     {
       key: "who",
@@ -124,16 +131,19 @@ export function ContextBar({ state, send }) {
     chips.push({ key: "lock", icon: Lock, text: "Locked", on: true, warn: true });
   return (
     <div className="context-bar" aria-label="Sensed context">
-      {chips.map(({ key, icon: Icon, text, title, on, warn }) => (
-        <span
-          key={key}
-          className={`context-chip ${on ? "on" : ""} ${warn ? "warn" : ""}`}
-          title={title}
-        >
-          <Icon size={13} />
-          {text}
-        </span>
-      ))}
+      {chips.map(({ key, icon: Icon, text, title, on, warn, manual }) =>
+        key === "time" ? (
+          <button key={key} type="button" className={`context-chip theme-chip ${manual ? "manual" : ""}`} title={title} aria-label={title} aria-pressed={manual} onClick={() => setThemeOverride(nextThemeMode)}>
+            <Icon size={13} />
+            {text}
+          </button>
+        ) : (
+          <span key={key} className={`context-chip ${on ? "on" : ""} ${warn ? "warn" : ""}`} title={title}>
+            <Icon size={13} />
+            {text}
+          </span>
+        ),
+      )}
       {send && (linked || byFace) && (
         <button
           type="button"

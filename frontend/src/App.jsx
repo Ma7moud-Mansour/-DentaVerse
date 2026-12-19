@@ -91,7 +91,7 @@ function Eyebrow({ children }) {
 }
 
 export default function App() {
-  const { state, connected, send, error, clearError } = useWorkbench();
+  const { state, connected, send, error, pendingAction, clearError } = useWorkbench();
   const [note, setNote] = useState(""),
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
@@ -100,9 +100,16 @@ export default function App() {
   const [highContrast, setHighContrast] = useState(
     () => localStorage.getItem("dentaverse-high-contrast") === "1"
   );
+  const [themeOverride, setThemeOverride] = useState(
+    () => localStorage.getItem("dv-theme-override") || null,
+  );
   useEffect(() => {
     localStorage.setItem("dentaverse-high-contrast", highContrast ? "1" : "0");
   }, [highContrast]);
+  useEffect(() => {
+    if (themeOverride) localStorage.setItem("dv-theme-override", themeOverride);
+    else localStorage.removeItem("dv-theme-override");
+  }, [themeOverride]);
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
@@ -132,7 +139,7 @@ export default function App() {
     }
   }, [s?.mode, s?.screen]);
   const adapt = state?.content?.adapt;
-  const night = state?.content?.time?.theme === "dark";
+  const night = themeOverride ? themeOverride === "dark" : state?.content?.time?.theme === "dark";
   useEffect(() => {
     document.documentElement.classList.toggle("night", Boolean(night));
   }, [night]);
@@ -280,7 +287,7 @@ export default function App() {
           ) : (
             <span className="topbar-copy">{state.content.greeting}</span>
           )}
-          <ContextBar state={state} send={connected ? send : null} />
+          <ContextBar state={state} send={connected ? send : null} themeOverride={themeOverride} setThemeOverride={setThemeOverride} />
           <HandPointerToggle pointer={pointer} available={state.workers.vision} />
           <VoiceToggle voice={voice} />
           <VoiceCommandButton send={send} go={go} voice={voice} />
@@ -317,6 +324,12 @@ export default function App() {
             <WifiOff size={16} />
             Connection lost. Changes are disabled until the workspace
             reconnects.
+          </div>
+        )}
+        {pendingAction && (
+          <div className="operation-pending" role="status" aria-live="polite">
+            <span className="pending-spinner" aria-hidden="true" />
+            {pendingAction === "quiz_submit" ? "Saving your quiz result…" : "Updating your workspace…"}
           </div>
         )}
         {error && (
@@ -458,7 +471,9 @@ export default function App() {
                       <span className="status-dot" />
                       16 / Upper-right first molar
                     </div>
-                    <small>This delivery contains the tooth 16 activity.</small>
+                    <p className="tooth-map-availability" id="tooth-map-availability">
+                      Only tooth #16 (upper-right first molar) has a 3D activity loaded right now. The dashed teeth are planned for future activities.
+                    </p>
                   </article>
                   <article className="card specimen-card">
                     <Specimen compact />
@@ -1165,6 +1180,7 @@ export default function App() {
                 state={state}
                 send={send}
                 onExit={() => go(s.isolated ? "workbench" : "studio")}
+                pending={pendingAction === "quiz_submit"}
               />
             </main>
           )}
@@ -1624,10 +1640,12 @@ function ToothMap({ selected, select }) {
           (n) => (
             <button
               key={n}
-              aria-label={`Tooth ${n}`}
+              aria-label={n === 16 ? "Tooth 16, available in this activity" : `Tooth ${n}, unavailable in this activity`}
+              aria-describedby={n === 16 ? undefined : "tooth-map-availability"}
               aria-pressed={selected === n}
               disabled={n !== 16}
-              className={selected === n ? "selected" : ""}
+              className={`${selected === n ? "selected" : ""} ${n !== 16 ? "unavailable" : ""}`}
+              title={n === 16 ? "Tooth 16: open its available activity" : `Tooth ${n} is not available yet; more activities are planned.`}
               onClick={select}
             >
               {n}
@@ -1641,7 +1659,10 @@ function ToothMap({ selected, select }) {
             <button
               key={n}
               aria-label={`Tooth ${n}, unavailable in this activity`}
+              aria-describedby="tooth-map-availability"
               disabled
+              className="unavailable"
+              title={`Tooth ${n} is not available yet; more activities are planned.`}
             >
               {n}
             </button>
