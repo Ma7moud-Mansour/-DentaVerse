@@ -462,24 +462,26 @@ export default function App() {
                   <article className="card tooth-map-card">
                     <Eyebrow>Permanent dentition / FDI map</Eyebrow>
                     <h2>Find your specimen.</h2>
-                    <p>Choose the upper-right first molar to begin.</p>
+                    <p>Choose a highlighted tooth to begin.</p>
                     <ToothMap
-                      selected={s.selected_tooth === "molar_16" ? 16 : null}
-                      select={() => send("select_tooth", { tooth: "molar_16" })}
+                      selected={FDI_BY_SPECIMEN[s.selected_tooth] ?? null}
+                      select={(specimenId) => {
+                        send("select_tooth", { tooth: specimenId });
+                      }}
                     />
                     <div className="map-key">
                       <span className="status-dot" />
-                      16 / Upper-right first molar
+                      Highlighted teeth have a 3D activity loaded
                     </div>
                     <p className="tooth-map-availability" id="tooth-map-availability">
-                      Only tooth #16 (upper-right first molar) has a 3D activity loaded right now. The dashed teeth are planned for future activities.
+                      {Object.keys(FDI_SPECIMENS).length} teeth have a 3D activity loaded right now (12, 13, 14, 16, 17, 33). The dashed teeth are planned for future activities.
                     </p>
                   </article>
                   <article className="card specimen-card">
                     <Specimen compact />
                     <div className="section-heading">
                       <div>
-                        <h3>16 / First molar</h3>
+                        <h3>{currentSpecimen?.label || "16 / First molar"}</h3>
                         <small>Upper right · Permanent</small>
                       </div>
                       <span className="tag">Study specimen</span>
@@ -1629,6 +1631,18 @@ function StatusLine({ checked, title, text }) {
     </div>
   );
 }
+const FDI_SPECIMENS = {
+  12: "incisor_12",
+  13: "canine_13",
+  14: "premolar_14",
+  16: "molar_16",
+  17: "molar_17",
+  33: "canine_33",
+};
+const FDI_BY_SPECIMEN = Object.fromEntries(
+  Object.entries(FDI_SPECIMENS).map(([fdi, specimenId]) => [specimenId, Number(fdi)]),
+);
+
 function ToothMap({ selected, select }) {
   return (
     <div className="tooth-map" aria-label="FDI permanent tooth map">
@@ -1637,36 +1651,46 @@ function ToothMap({ selected, select }) {
       </div>
       <div className="teeth-row">
         {[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28].map(
-          (n) => (
-            <button
-              key={n}
-              aria-label={n === 16 ? "Tooth 16, available in this activity" : `Tooth ${n}, unavailable in this activity`}
-              aria-describedby={n === 16 ? undefined : "tooth-map-availability"}
-              aria-pressed={selected === n}
-              disabled={n !== 16}
-              className={`${selected === n ? "selected" : ""} ${n !== 16 ? "unavailable" : ""}`}
-              title={n === 16 ? "Tooth 16: open its available activity" : `Tooth ${n} is not available yet; more activities are planned.`}
-              onClick={select}
-            >
-              {n}
-            </button>
-          ),
+          (n) => {
+            const specimenId = FDI_SPECIMENS[n];
+            const available = Boolean(specimenId);
+            return (
+              <button
+                key={n}
+                aria-label={available ? `Tooth ${n}, available in this activity` : `Tooth ${n}, unavailable in this activity`}
+                aria-describedby={available ? undefined : "tooth-map-availability"}
+                aria-pressed={selected === n}
+                disabled={!available}
+                className={`${selected === n ? "selected" : ""} ${!available ? "unavailable" : ""}`}
+                title={available ? `Tooth ${n}: open its available activity` : `Tooth ${n} is not available yet; more activities are planned.`}
+                onClick={available ? () => select(specimenId, n) : undefined}
+              >
+                {n}
+              </button>
+            );
+          },
         )}
       </div>
       <div className="teeth-row lower">
         {[48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38].map(
-          (n) => (
-            <button
-              key={n}
-              aria-label={`Tooth ${n}, unavailable in this activity`}
-              aria-describedby="tooth-map-availability"
-              disabled
-              className="unavailable"
-              title={`Tooth ${n} is not available yet; more activities are planned.`}
-            >
-              {n}
-            </button>
-          ),
+          (n) => {
+            const specimenId = FDI_SPECIMENS[n];
+            const available = Boolean(specimenId);
+            return (
+              <button
+                key={n}
+                aria-label={available ? `Tooth ${n}, available in this activity` : `Tooth ${n}, unavailable in this activity`}
+                aria-describedby={available ? undefined : "tooth-map-availability"}
+                aria-pressed={selected === n}
+                disabled={!available}
+                className={`${selected === n ? "selected" : ""} ${!available ? "unavailable" : ""}`}
+                title={available ? `Tooth ${n}: open its available activity` : `Tooth ${n} is not available yet; more activities are planned.`}
+                onClick={available ? () => select(specimenId, n) : undefined}
+              >
+                {n}
+              </button>
+            );
+          },
         )}
       </div>
       <div className="quadrant">
