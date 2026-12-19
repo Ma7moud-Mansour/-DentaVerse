@@ -42,9 +42,16 @@ echo "==> Publishing the built frontend to the nginx docroot"
 # updates but its JS/CSS 404, since they were never copied where nginx looks.
 # --exclude ".well-known" preserves ACME/certbot challenge files already there.
 ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" bash -s <<EOF
-set -euo pipefail
+set -uo pipefail
 rsync -a --delete --exclude ".well-known" \
   "$REMOTE_APP_DIR/frontend/dist/" "$REMOTE_DOCROOT/"
+rc=\$?
+# rsync exit 24 ("some files vanished before they could be transferred") is
+# benign here -- it only means a transient file disappeared mid-copy, not
+# that the publish failed; anything else should still fail the deploy.
+if [ "\$rc" -ne 0 ] && [ "\$rc" -ne 24 ]; then
+  exit "\$rc"
+fi
 chmod -R a+rX "$REMOTE_DOCROOT"
 EOF
 
