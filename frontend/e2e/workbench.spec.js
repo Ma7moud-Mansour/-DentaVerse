@@ -51,7 +51,7 @@ test("manual learning flow saves a reflection and switches context without shari
   await page.getByRole("button", { name: "Clear search" }).click();
   await page.getByRole("button", { name: "Inspect specimen" }).click();
   await expect(
-    page.getByRole("heading", { name: "Upper right first molar", exact: true }),
+    page.getByRole("heading", { name: "Maxillary first molar (FDI 16)", exact: true }),
   ).toBeVisible();
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.locator(".specimen-stage .specimen")).toHaveAttribute(
