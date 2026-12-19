@@ -154,7 +154,12 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         else:
             recovery = "Your scene is retained. Resume when you are ready."
     tool = session["tool"]
-    tool_help = "Rotate the specimen using the view controls." if tool == "hand" else "Move and tilt the virtual mirror to inspect the live reflected model." if tool == "mirror" else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
+    tool_help = (
+        "Rotate the specimen using the view controls." if tool == "hand"
+        else "Move and tilt the virtual mirror to inspect the live reflected model." if tool == "mirror"
+        else "Walk the probe tip along the gumline to spot-check pocket depth at a point." if tool == "probe"
+        else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
+    )
     if session["mode"] == "hand":
         tool_help = "Show an open palm, then grip or pinch to rotate the specimen. Two pinches control zoom." if tool == "hand" else f"Left fist: rotate the tooth. Right hand: move the {tool} in XYZ and tilt. Both pinches: spread hands to zoom in, bring together to zoom out. Open both palms after zoom. Left-hand depth never zooms."
         tool_help += " Point your right index finger and draw: circle = next layer, V = confirm / read aloud, Z = pause."

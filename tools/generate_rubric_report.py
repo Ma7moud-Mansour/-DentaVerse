@@ -195,8 +195,8 @@ extra_rows = [["Feature", "Status", "%", "Evidence"],
         p("tools/bimanual_replay.py: 96 synthetic replays on our own unmodified HandTracker/validate_hands/"
           "HandControl -- 100% freeze-on-omission, 100% opposite-hand isolation, return-step ratio 0.76-0.88 "
           "under stale repetition. Covers the fault-injection study in the team's co-authored paper.", "Cell")],
-    [p("Dynamic add/remove instrument", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
-        p("Needs new 3D geometry + collision-boundary design and visual review before merging safely.", "Cell")],
+    [p("Dynamic add/remove instrument", "CellBold"), p("Done", "Cell"), pct_cell(100),
+        p("New TOOL_KINDS registry (backend/engine.py) replaces the old hardcoded tool tuple; a real periodontal probe (frontend/src/instruments.js) with its own geometry and collision bounds was added through it and verified in-browser: select/toggle/cycle, surface contact, boundary blocking, and mark-contact all work.", "Cell")],
     [p("Multi-tissue anatomical model (enamel/dentin/pulp/...)", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
         p("Needs licensed anatomical content and a dentist's sign-off -- outside what code alone can do.", "Cell")],
     [p("Unity + VR controller/headset integration", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
@@ -282,7 +282,7 @@ def build():
 
     story.append(Paragraph("Verification run at report time", styles["Heading2"]))
     story.append(Paragraph(
-        "<b>pytest -q</b>: 254 passed, 0 failed. <b>npm run build</b>: clean. "
+        "<b>pytest -q</b>: 255 passed, 0 failed. <b>npm run build</b>: clean. "
         "<b>npm run test:e2e</b>: 16/16 passed. Live demo: https://dentaverse.tekers.tech (manual-control "
         "features verified in-browser; camera/BLE features correctly report unavailable on the server, by design).",
         styles["Normal"]))

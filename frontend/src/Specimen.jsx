@@ -215,19 +215,17 @@ export default function Specimen({
         );
       }
       scene.updateMatrixWorld(true);
-      if (
-        view.ready &&
-        latest.current.session?.tool === "explorer" &&
-        performance.now() - view.lastProbe > 90
-      ) {
+      const probingTool = ["explorer", "probe"].includes(
+        latest.current.session?.tool,
+      );
+      if (view.ready && probingTool && performance.now() - view.lastProbe > 90) {
         view.lastProbe = performance.now();
         const result = probeSurface(tooth, tool);
         view.probe = result;
         contact.visible = result.kind === "contact";
         if (contact.visible) contact.position.copy(result.point);
         setProbe((old) => (old === result.kind ? old : result.kind));
-      } else if (latest.current.session?.tool !== "explorer")
-        contact.visible = false;
+      } else if (!probingTool) contact.visible = false;
       renderer.render(scene, camera);
       const handle = instrumentHandle.current;
       if (handle) {
@@ -293,7 +291,11 @@ export default function Specimen({
     };
     animation = requestAnimationFrame(animate);
     view.touchSurface = () => {
-      if (!enabled() || latest.current.session.tool !== "explorer") return;
+      if (
+        !enabled() ||
+        !["explorer", "probe"].includes(latest.current.session.tool)
+      )
+        return;
       scene.updateMatrixWorld(true);
       const point = visibleSurfacePlacement(tooth, tool, camera);
       if (!point) {
@@ -672,7 +674,9 @@ export default function Specimen({
         <div
           className="instrument-readout"
           aria-label="Instrument feedback"
-          data-probe={session?.tool === "explorer" ? probe : "reflection"}
+          data-probe={
+            ["explorer", "probe"].includes(session?.tool) ? probe : "reflection"
+          }
         >
           <strong>
             {session?.tool === "mirror"
@@ -683,7 +687,7 @@ export default function Specimen({
                   ? "Tip inside model · move outward"
                   : probe === "miss"
                     ? "Move the tip over the tooth first"
-                    : "Bring the explorer tip to the surface"}
+                    : `Bring the ${session?.tool === "probe" ? "probe" : "explorer"} tip to the surface`}
           </strong>
           <span>
             {session?.tool === "mirror"
@@ -695,7 +699,7 @@ export default function Specimen({
               Surface boundary reached · move around the tooth
             </small>
           )}
-          {session?.tool === "explorer" && (
+          {["explorer", "probe"].includes(session?.tool) && (
             <div className="instrument-actions">
               {session.mode !== "hand" && (
                 <button

@@ -54,6 +54,7 @@ const TOOLS = [
   ["hand", "Hand control"],
   ["mirror", "Dental mirror"],
   ["explorer", "Explorer"],
+  ["probe", "Periodontal probe"],
 ];
 const LAYERS = [
   ["surface", "Surface"],

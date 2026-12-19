@@ -21,6 +21,11 @@ from backend.expression import EMOTIONS, ExpressionTracker, validate as validate
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_OBJECT_TEMPLATES = ROOT / "data" / "templates" / "object-gestures.json"
 
+# The instrument registry: add or remove a kind here (plus its geometry/bounds in
+# frontend/src/instruments.js) rather than touching every call site that used to
+# hardcode the tuple. "hand" is always the no-instrument baseline.
+TOOL_KINDS = ("hand", "mirror", "explorer", "probe")
+
 POINTER_ZONES = {"off", "ui", "stage"}
 PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
 SCREENS = {"studio", "atlas", "setup", "workbench", "review", "journal", "guide", "preferences", "quiz"}
@@ -135,7 +140,7 @@ class Engine:
             s["hand_response"] = number(s["hand_response"], .25, 1.25)
             s["tool_position"] = {k: number(s["tool_position"].get(k, 0), -1, 1) for k in ("x", "y", "z")}
             s["tool_rotation"] = {k: number(s["tool_rotation"].get(k, 0), -180, 180) for k in ("yaw", "pitch", "roll")}
-            if s["layer"] not in LAYERS or s["tool"] not in {"hand", "mirror", "explorer"} or s["mode"] not in {"manual", "gesture", "hand"}:
+            if s["layer"] not in LAYERS or s["tool"] not in TOOL_KINDS or s["mode"] not in {"manual", "gesture", "hand"}:
                 raise ValueError("Invalid saved controls")
             if not isinstance(s["checkpoints"], list) or len(s["checkpoints"]) > 3 or any(p not in {"located", "inspected", "mirror_placed"} for p in s["checkpoints"]):
                 raise ValueError("Invalid saved checkpoints")
@@ -518,10 +523,10 @@ class Engine:
                     raise ValueError("Unknown tissue layer")
                 s["layer"] = payload["layer"]
             elif action == "cycle_tool":
-                tools=("hand","mirror","explorer")
+                tools=TOOL_KINDS
                 s["tool"]=tools[(tools.index(s["tool"])+1)%len(tools)]
             elif action in {"tool", "toggle_tool"}:
-                if payload.get("tool") not in {"hand", "mirror", "explorer"}:
+                if payload.get("tool") not in TOOL_KINDS:
                     raise ValueError("Unknown tool")
                 s["tool"] = "hand" if action == "toggle_tool" and s["tool"] == payload["tool"] else payload["tool"]
             elif action == "move_tool":

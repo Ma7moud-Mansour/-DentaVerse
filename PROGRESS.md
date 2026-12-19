@@ -336,3 +336,12 @@
 - Tests: `tests/test_bimanual_replay.py` (3 new: freeze-and-isolation, stale-landmark return step, full-grid determinism). Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 254 passed. No frontend files touched, so no rebuild was needed.
 - This is a controller-level, synthetic-input study, not a human-subjects or live-camera result -- per `AGENTS.md`, it is not claimed as either.
 
+
+## 2026-12-19 Dynamic add/remove instrument (EXTRA-INSTRUMENT-01)
+
+- Replaced the hardcoded `{"hand", "mirror", "explorer"}` tool tuple repeated across `backend/engine.py` with one `TOOL_KINDS` registry constant, so adding or removing an instrument is a one-line change plus its geometry/bounds in `frontend/src/instruments.js`, not a multi-file hunt.
+- Added one real new instrument through that registry: a periodontal probe (thinner, straighter tip than the explorer, its own `PROBE_BOUNDS` collision volume and `PROBE_CURVE` geometry). Extended `frontend/src/Specimen.jsx`'s contact-probing, boundary-collision readout, and "touch visible surface" / "mark contact" actions to cover it the same way they already covered the explorer (they had been gated to `tool === "explorer"` only).
+- Verified in-browser against the real dev build, not just unit tests: selecting the probe from the instrument tray, toggling it off, cycling through all four tools, dragging it onto the tooth, "Touch visible surface" snapping the tip to the mesh, the boundary-collision message firing correctly, and "Mark contact" recording a real contact point.
+- Tests: `tests/test_engine.py::test_probe_instrument_is_a_registered_tool` (registry membership, select/toggle/cycle through TOOL_KINDS, unknown-tool rejection, tool_help text). Updated `tests/test_wave.py`'s hardcoded 3-tool wave-cycle sequence to the new 4-tool order.
+- Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 255 passed. `npm --prefix frontend run build` -- clean. `npm --prefix frontend run test:e2e` -- 16 passed (no regressions from extending the explorer-only gates).
+- The other three previously-deferred rubric rows (multi-tissue anatomical model, Unity/VR integration, formal warning-rule system) remain genuinely blocked by non-code constraints -- licensed anatomical content, VR hardware, and a team scope decision respectively -- not by missing engineering effort; left honestly at 0%/Deferred rather than fabricated, per `AGENTS.md`.

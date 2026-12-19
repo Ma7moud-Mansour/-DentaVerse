@@ -154,3 +154,28 @@ def test_content_changes_from_a_real_ble_identity_and_a_real_gesture_together(en
     after_gesture = engine.snapshot()["content"]
     assert after_gesture["layer_title"] != before_gesture["layer_title"]
     assert engine.state["last_gesture"]["name"] == "circle"
+
+
+def test_probe_instrument_is_a_registered_tool(engine):
+    """EXTRA-INSTRUMENT-01: instruments come from a shared registry (TOOL_KINDS), not a
+    hardcoded tuple repeated at every call site, so a new instrument like the probe is
+    usable everywhere a tool can be selected: direct pick, toggle, and cycle."""
+    from backend.engine import TOOL_KINDS
+    assert "probe" in TOOL_KINDS
+
+    send(engine, "select_tooth", {"tooth": 16})
+    send(engine, "isolate")
+    send(engine, "tool", {"tool": "probe"})
+    assert engine.state["session"]["tool"] == "probe"
+    assert "probe" in engine.snapshot()["content"]["tool_help"]
+
+    send(engine, "toggle_tool", {"tool": "probe"})
+    assert engine.state["session"]["tool"] == "hand"
+
+    with pytest.raises(ValueError, match="Unknown tool"):
+        send(engine, "tool", {"tool": "scalpel"})
+
+    send(engine, "tool", {"tool": "explorer"})
+    for _ in range(len(TOOL_KINDS)):
+        send(engine, "cycle_tool")
+    assert engine.state["session"]["tool"] == "explorer"
