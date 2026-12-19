@@ -13,11 +13,11 @@ Status distinguishes implemented code, synthetic/local automated checks, and pen
 | Socket programming | app.py, protocol.py, test_integration.py | Independent server process, real TCP and WebSocket connections | Repeat within the final live journey |
 | Context content | context.py, engine tests | Different profile/layer/tool content and isolated journals | Identity sourced from an actual BLE read |
 
-Software verification: 277 local Python tests and 16 browser scenarios passed (2026-12-19, after the browser-camera hand-tracking bridge, the formal warning-rule system, and the Figma secondary-screen navigation fix). The browser fixture uses an isolated database/ports and clearly synthetic sensor inputs; image evidence does not establish a physical sensor or clinical accuracy result. [Reviewed interface images](submission/README.md). [Complete Phase II submission map](phase-ii-submission.md).
+Software verification: 284 local Python tests and 16 browser scenarios passed (2026-12-19, after the browser-camera hand-tracking bridge, the formal warning-rule system (now live-wired into the real-time hand session), and the Figma secondary-screen navigation fix). The browser fixture uses an isolated database/ports and clearly synthetic sensor inputs; image evidence does not establish a physical sensor or clinical accuracy result. [Reviewed interface images](submission/README.md). [Complete Phase II submission map](phase-ii-submission.md).
 
 ## Live hardware record to complete
 
-- Software commit: 9b8d19241dcdde5a2f4c0455696410ddbcd2cf2f (feature/face-id-expression-gaze)
+- Software commit: 7e575a3fcf334a1f4303204cc4c52696f2641609 (feature/face-id-expression-gaze)
 - Operating system and camera model/index:
 - Bluetooth adapter and peripheral:
 - Figma URL: https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx
