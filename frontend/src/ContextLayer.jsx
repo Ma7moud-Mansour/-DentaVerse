@@ -199,7 +199,12 @@ export function WelcomeSplash({ welcome }) {
   if (!visible) return null;
   const first = visible.name.split(" ")[0];
   return (
-    <div className="welcome-splash" role="status" onClick={() => setVisible(null)}>
+    <button
+      type="button"
+      className="welcome-splash"
+      aria-label="Dismiss welcome message"
+      onClick={() => setVisible(null)}
+    >
       <div className="welcome-card">
         <span className="welcome-avatar">{first.slice(0, 1).toUpperCase()}</span>
         <h1>{visible.kind === "back" ? `Welcome back, ${first}` : `Welcome, ${first}`}</h1>
@@ -213,7 +218,7 @@ export function WelcomeSplash({ welcome }) {
         </p>
         {visible.kind !== "back" && <code>UserID {visible.user_id}</code>}
       </div>
-    </div>
+    </button>
   );
 }
 

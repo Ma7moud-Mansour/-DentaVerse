@@ -35,6 +35,8 @@
   /* Selection / focus highlight (kept: already well-tuned, used everywhere). */
   --focus: #dbeeab;
   --focus-strong: #618c2c;
+  /* Semantic foreground for the lime selection surface. */
+  --on-focus: #223316;
 
   /* Semantic state colors -- named by meaning instead of being re-derived
      ad hoc per component. */
@@ -410,7 +412,7 @@ svg {
   text-decoration: none;
   /* --focus is a bright lime in both themes, so the label needs a fixed dark
      literal rather than the theme-flipping --ink. */
-  color: #223316;
+  color: var(--on-focus);
   transition: transform 0.15s ease;
 }
 .button.secondary {
@@ -859,7 +861,7 @@ svg {
 .context-chip.on {
   background: var(--focus);
   border-color: var(--focus-strong);
-  color: #2e4421;
+  color: var(--on-focus);
 }
 .context-chip.warn {
   background: #fbe0c7;
@@ -1171,7 +1173,7 @@ button.context-chip:hover:not(:disabled) {
   display: flex;
   align-items: center;
   gap: 35px;
-  color: #223316;
+  color: var(--on-focus);
 }
 .stage-toolbar button:hover:not(:disabled),
 .stage-toolbar button:focus-visible {
@@ -1248,7 +1250,7 @@ button.context-chip:hover:not(:disabled) {
 }
 .checkpoints li > span.done {
   background: var(--focus);
-  color: #223316;
+  color: var(--on-focus);
 }
 .segment {
   display: grid;
@@ -1756,7 +1758,7 @@ input[type="range"]:hover:not(:disabled) {
 }
 .check-icon.checked {
   background: var(--focus);
-  color: #526539;
+  color: var(--on-focus);
 }
 .status-line strong {
   font-size: 12px;

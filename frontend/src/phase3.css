@@ -661,6 +661,7 @@ html.night {
   --accent-strong: #ffab80;
   --focus: #c7e86a;
   --focus-strong: #9bd13f;
+  --on-focus: #1d301a;
   --success: #6fc951;
   --success-soft: #1d3420;
   --warning: #e3a44f;

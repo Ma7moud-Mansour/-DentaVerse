@@ -564,3 +564,33 @@
   reset the origin repo's `TEKERS_DEPLOY_SSH_KEY` secret, and the equivalent action on the
   user's own fork is held for the user's explicit approval by Claude Code's own safety
   classifier rather than retried through a workaround.
+
+## 2026-12-20 Visual QA follow-up: interaction states, contrast, and duplicated control CSS
+
+- Completed a source-driven pass over every component and stylesheet in `frontend/src`.
+  Verified every referenced local model/task asset resolves under `frontend/public`; no missing
+  icon or illustration file reference was found. The Dundee creator/license attribution and the
+  pending anatomy-review notice in `Specimen.jsx` were intentionally left unchanged.
+- Replaced the decorative Unicode placeholder on the Studio guided-exercise card with a small
+  in-app tooth-and-spark inline SVG, using the product's coral linework rather than an external
+  image or icon library.
+- Added explicit hover and keyboard-focus treatments for controls that were missing an authored
+  affordance: workbench rail controls, stage reset/toolbar controls, segmented layer/tool choices,
+  text actions, banner actions, summaries, the high-contrast toggle, phone-gate choices and the
+  on-screen keyboard. The welcome overlay is now a real dismiss button, so it is keyboard
+  reachable rather than a click-only decorative `div`.
+- Removed the remaining duplicated base rules for `.context-chip`, `.voice-toggle`, and
+  `.pointer-toggle` from late-loading Phase/hand stylesheets. Their shared definitions now have
+  one source of truth in `styles.css`, preventing the import order from silently changing their
+  dimensions, colors, or interaction states.
+- Corrected dark-theme contrast hazards where a fixed light surface could inherit the
+  night-mode light foreground, including selected segments, active checkpoints, stage controls,
+  pose overlay controls and hand indicators. Also converted secondary copy to themed foreground
+  tokens where it must adapt between day and night, and made the high-contrast mode explicitly
+  reset its surface and foreground tokens.
+- Verification: project-local Vite production build succeeded (`frontend/node_modules/.bin/vite.cmd build`).
+  `npm --prefix frontend run build` itself could not be invoked because this machine's global npm
+  launcher is missing `npm-cli.js`; the successful local Vite build exercises the same configured
+  frontend build. It retains the pre-existing single-chunk size warning (~1.15 MB), with no build
+  errors. The Impeccable detector reported only the intentional existing Inter/Fraunces pairing
+  and existing bounce motion; the detector's feedback-card side-border finding was fixed.
