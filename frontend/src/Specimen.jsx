@@ -115,6 +115,7 @@ export default function Specimen({
   compact = false,
   disabled = false,
   suspended = false,
+  autoRotate = false,
   onAction,
 }) {
   const modelUrl = specimen?.model || MODEL_URL;
@@ -125,8 +126,8 @@ export default function Specimen({
   const [boundary, setBoundary] = useState(false);
   const mount = useRef(null),
     sceneRef = useRef(null);
-  const latest = useRef({ session, disabled, suspended, onAction });
-  latest.current = { session, disabled, suspended, onAction };
+  const latest = useRef({ session, disabled, suspended, onAction, autoRotate });
+  latest.current = { session, disabled, suspended, onAction, autoRotate };
   const [loadState, setLoadState] = useState("loading");
 
   useEffect(() => {
@@ -285,11 +286,14 @@ export default function Specimen({
       previousTime = performance.now();
     const animate = (now) => {
       if (disposed) return;
+      const dt = Math.min(0.05, (now - previousTime) / 1000);
       const session = latest.current.session;
       if (session?.mode === "hand" && !session.paused && view.values.rotation) {
-        const dt = Math.min(0.05, (now - previousTime) / 1000);
         // Render between ~15 Hz sensor frames; no extra fixed-frame input delay.
         if (view.updateTransforms(1 - Math.exp(-dt / 0.035))) draw();
+      } else if (latest.current.autoRotate && !view.drag) {
+        tooth.rotation.y += dt * 0.5;
+        draw();
       }
       previousTime = now;
       animation = requestAnimationFrame(animate);

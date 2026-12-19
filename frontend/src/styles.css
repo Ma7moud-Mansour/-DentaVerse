@@ -6,7 +6,7 @@
   background: #f3f2ec;
   font-synthesis: none;
   font-weight: 400;
-  font-size: 14px;
+  font-size: 15px;
   --enamel: #f3f2ec;
   --paper: #fcfcf8;
   --forest: #1d302c;
@@ -70,6 +70,35 @@ textarea:focus-visible {
 .toggle.on {
   background: var(--focus);
   border-color: #618c2c;
+}
+.icon-button,
+.voice-toggle,
+.mic-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--forest);
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.icon-button:hover:not(:disabled),
+.voice-toggle:hover:not(:disabled),
+.mic-toggle:hover:not(:disabled) {
+  background: #e9ebdf;
+  border-color: #b7c2a9;
+}
+.voice-toggle[aria-pressed="true"],
+.mic-toggle.listening {
+  background: var(--focus);
+  border-color: #618c2c;
+  color: #2e4421;
 }
 .high-contrast {
   --line: #000000;
@@ -175,7 +204,7 @@ svg {
 }
 .eyebrow {
   text-transform: uppercase;
-  font-size: 9px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   font-weight: 650;
   line-height: 1.6;
@@ -224,7 +253,7 @@ svg {
   font-weight: 600;
 }
 .user small {
-  font-size: 9px;
+  font-size: 12px;
 }
 .avatar {
   display: grid;
@@ -234,7 +263,7 @@ svg {
   border-radius: 100%;
   width: 30px;
   height: 30px;
-  font-size: 9px;
+  font-size: 12px;
   flex-shrink: 0;
 }
 .main-shell {
@@ -262,7 +291,7 @@ svg {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 9px;
+  font-size: 12px;
   background: var(--paper);
   padding: 5px 10px;
   border: 1px solid #e5e6de;
@@ -435,6 +464,22 @@ svg {
   grid-template-columns: 1.8fr 1fr;
   gap: 18px;
 }
+@keyframes dv-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card,
+  .hero-specimen {
+    animation: dv-rise-in 0.35s ease both;
+  }
+}
 .card {
   background: var(--paper);
   border: 1px solid var(--line);
@@ -495,7 +540,7 @@ svg {
 .studio-footer {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: 12px;
   color: #8b927f;
   margin-top: 45px;
 }
@@ -506,7 +551,7 @@ svg {
   min-height: 35px;
   border-top: 1px solid var(--line);
   padding: 7px 22px;
-  font-size: 9px;
+  font-size: 12px;
   color: #7a8476;
   gap: 15px;
 }
@@ -607,7 +652,7 @@ svg {
 .quadrant {
   display: flex;
   justify-content: space-between;
-  font-size: 9px;
+  font-size: 12px;
   color: #89917e;
 }
 .map-key {
@@ -655,9 +700,134 @@ svg {
   background: #294334;
   color: #e4eecd;
   border-color: #294334;
+  transform: scale(1.03);
+}
+.specimen-chip:hover:not(.selected) {
+  border-color: #9fb08c;
+  background: #eef1e4;
+}
+
+/* Informational/interactive chips (context bar, gate choices) -- previously had no
+   visible chrome at all, so they read as plain text instead of something clickable. */
+.context-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  font-size: 11px;
+  color: var(--muted);
+}
+.context-chip.on {
+  background: var(--focus);
+  border-color: #618c2c;
+  color: #2e4421;
+}
+.context-chip.warn {
+  background: #fbe0c7;
+  border-color: #d98a4b;
+  color: #7a3a12;
+}
+button.context-chip {
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+button.context-chip:hover:not(:disabled) {
+  background: #e9ebdf;
+  border-color: #b7c2a9;
+}
+.gate-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 10px;
+  padding: 10px 14px;
+  width: 100%;
+  text-align: left;
+  font-size: 13px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.gate-option:hover:not(:disabled) {
+  background: #eef1e4;
+  border-color: #9fb08c;
+}
+.gate-option.selected {
+  background: var(--focus);
+  border-color: #618c2c;
+  font-weight: 600;
+}
+.pointer-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--forest);
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.pointer-toggle:hover:not(.unavailable) {
+  background: #e9ebdf;
+  border-color: #b7c2a9;
+}
+.pointer-toggle[aria-pressed="true"] {
+  background: var(--focus);
+  border-color: #618c2c;
+  color: #2e4421;
+}
+.pointer-toggle.unavailable {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.quiz-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.quiz-option kbd {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 1px 6px;
+  font-size: 11px;
+  color: var(--muted);
+}
+.quiz-option:hover:not(:disabled) {
+  background: #eef1e4;
+  border-color: #9fb08c;
+}
+.quiz-option.correct {
+  background: #e2f1d4;
+  border-color: #5f9e3a;
+}
+.quiz-option.wrong {
+  background: #f6dcd6;
+  border-color: #c2583f;
 }
 .tag {
-  font-size: 9px;
+  font-size: 12px;
   padding: 5px 10px;
   border-radius: 20px;
   background: #e9eddf;
@@ -695,7 +865,7 @@ svg {
   font-size: 11px;
 }
 .header-title .eyebrow {
-  font-size: 8px;
+  font-size: 11px;
 }
 .workbench-app .topbar .button {
   min-height: 33px;
@@ -753,7 +923,7 @@ svg {
 }
 .stage-heading .eyebrow {
   color: #83947d;
-  font-size: 8px;
+  font-size: 11px;
 }
 .stage-reset {
   background: #2c4236;
@@ -772,7 +942,7 @@ svg {
   position: absolute;
   top: 8px;
   right: 25px;
-  font-size: 8px;
+  font-size: 11px;
   letter-spacing: 1px;
   color: #83977e;
 }
@@ -780,14 +950,14 @@ svg {
   position: absolute;
   bottom: 16px;
   left: 26px;
-  font-size: 7px;
+  font-size: 10px;
   letter-spacing: 1px;
   color: #a0b493;
 }
 .anatomy-label {
   position: absolute;
   color: #bec9b1;
-  font-size: 9px;
+  font-size: 12px;
   right: 13%;
 }
 .anatomy-label:before {
@@ -817,7 +987,7 @@ svg {
   justify-content: center;
 }
 .stage-toolbar > span {
-  font-size: 9px;
+  font-size: 12px;
   color: #b4c4a7;
   border: 1px solid #3d5946;
   padding: 8px 12px;
@@ -900,7 +1070,7 @@ svg {
   display: grid;
   place-items: center;
   color: #7c8770;
-  font-size: 9px;
+  font-size: 12px;
 }
 .checkpoints li > span.done {
   background: var(--focus);
@@ -1124,7 +1294,7 @@ select {
   height: 18px;
   border-radius: 3px;
   border: 1px solid #687960;
-  font-size: 9px;
+  font-size: 12px;
   color: #a0b097;
 }
 .finger-indicators .extended {
@@ -1339,7 +1509,7 @@ select {
   margin: 8px 0;
 }
 .pose-small .pose-caption {
-  font-size: 9px;
+  font-size: 12px;
 }
 .camera-buttons {
   display: flex;
@@ -1490,7 +1660,7 @@ select {
   margin-top: 10px;
 }
 .review-score > small {
-  font-size: 9px;
+  font-size: 12px;
   color: #a2b091;
   margin-top: 10px;
 }
@@ -1752,7 +1922,7 @@ select {
   bottom: 35px;
   left: 22px;
   right: 22px;
-  font-size: 8px;
+  font-size: 11px;
   color: #9db08f;
   pointer-events: none;
 }
@@ -1763,7 +1933,7 @@ select {
 .model-credit span {
   display: block;
   margin-top: 5px;
-  font-size: 7px;
+  font-size: 10px;
   letter-spacing: 0.5px;
 }
 .instrument-readout {
@@ -1966,7 +2136,7 @@ select {
     gap: 2px;
   }
   .teeth-row button {
-    font-size: 8px;
+    font-size: 11px;
   }
   .atlas-grid {
     gap: 16px;
@@ -2035,15 +2205,15 @@ select {
     height: 235px;
   }
   .hero-specimen > .eyebrow {
-    font-size: 7px;
+    font-size: 10px;
     top: 14px;
     left: 16px;
   }
   .specimen-caption strong {
-    font-size: 9px;
+    font-size: 12px;
   }
   .specimen-caption small {
-    font-size: 8px;
+    font-size: 11px;
   }
   .specimen-caption > span {
     font-size: 28px;
@@ -2114,7 +2284,7 @@ select {
     font-size: 27px;
   }
   .workbench-app .topbar .button {
-    font-size: 9px;
+    font-size: 12px;
     padding: 7px 9px;
     gap: 7px;
   }
@@ -2122,7 +2292,7 @@ select {
     padding-left: 9px;
   }
   .statusbar {
-    font-size: 8px;
+    font-size: 11px;
     padding: 10px 15px;
   }
   .statusbar > span {
@@ -2202,7 +2372,7 @@ select {
     flex-wrap: nowrap;
   }
   .teeth-row button {
-    font-size: 8px;
+    font-size: 11px;
     padding: 10px 0;
   }
   .camera-card {
@@ -2239,7 +2409,7 @@ select {
     font-size: 48px;
   }
   .studio-footer {
-    font-size: 8px;
+    font-size: 11px;
     gap: 20px;
   }
   .workbench-app .topbar .header-status {
@@ -2261,7 +2431,7 @@ select {
     min-height: 430px;
   }
   .specimen-label {
-    font-size: 7px;
+    font-size: 10px;
   }
   .anatomy-label {
     right: 8%;
@@ -2297,11 +2467,11 @@ select {
     gap: 6px;
   }
   .chips span {
-    font-size: 9px;
+    font-size: 12px;
     padding: 5px 10px;
   }
   .statusbar {
-    font-size: 7px;
+    font-size: 10px;
   }
 }
 .workbench {

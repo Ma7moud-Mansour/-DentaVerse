@@ -359,7 +359,7 @@ export default function App() {
                 </div>
                 <div className="hero-specimen">
                   <Eyebrow>The specimen series</Eyebrow>
-                  <Specimen compact />
+                  <Specimen compact autoRotate />
                   <div className="specimen-caption">
                     <div>
                       <strong>Upper right first molar</strong>
