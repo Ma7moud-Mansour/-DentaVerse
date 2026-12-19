@@ -413,3 +413,58 @@
 - Fixed with the Figma MCP's `use_figma` plugin-API tool (not a pasted flat image): cloned the real 6-item navigation node group (frame + text pairs) from the Studio screen into each of the 9 secondary screens, then set the correct item's fill to the Active-variant color per screen (e.g. "Preferences" highlighted on the Preferences screen, "Session journal" highlighted on both Journal screens and Session review), leaving the rest at the Default fill.
 - Verified by rendering two of the nine screens (Session setup, Preferences) via `get_screenshot` and visually confirming the full nav list renders with the correct item highlighted, not just added nodes with no visible effect.
 - Rubric updated: "Implementation of Figma Interface" and the extra "Editable real Figma file" row both moved from 95% to 100%.
+
+## 2026-12-19 Selectable tooth-type specimens, automatic voice announcements, voice commands
+
+- Generalized the single hardcoded FDI-16 molar activity into a catalog (`backend/specimens.py`)
+  of 7 real CC BY 4.0 University of Dundee, School of Dentistry models from the same GitHub
+  mirror already used for the original molar (6 new: a two-root-canal molar variant, a second
+  molar, a premolar, an incisor, an upper canine, a lower canine), selectable from a new Atlas
+  picker (`frontend/src/App.jsx`'s `specimen-picker-card`). `selected_tooth` became a catalog
+  string key (`"molar_16"`, `"canine_13"`, ...) with a transparent legacy-int-16 alias in both
+  the `select_tooth` action and the saved-session restore path, so existing tests and real saved
+  sessions keep working unchanged.
+- Visually verified in a real browser (not just code review): the canine and lower-canine
+  specimens render with the correct single-cusp crown shape and crown-up orientation, distinct
+  from the molar's multi-cusp crown.
+- Honest limitation, stated in `backend/specimens.py`'s own docstring and the Atlas picker's
+  copy: the FDI-style key suffixes on the non-molar specimens (e.g. `canine_13`, `premolar_14`)
+  are illustrative labels I chose, not independently verified against each source model's real
+  FDI side -- only `mandibular_left_canine.glb` names its own side in its Sketchfab title.
+- A real, redistributable whole-jaw (mandible/maxilla) model was searched for and not found: the
+  same GitHub mirror's own README states large jaw/TMJ models are intentionally excluded,
+  confirmed by direct download attempts (both the two most likely filenames 404). A full-arch
+  model exists on Sketchfab directly but isn't mirrored here in redistributable form, so "play
+  with the whole jaw" from the user's request is not implemented -- no real licensed asset found,
+  documented rather than faked.
+- Added automatic spoken announcements (`useAutoAnnounce`, `frontend/src/ContextLayer.jsx`): any
+  context banner (confusion/fatigue/mood/audience/gaze-wandering) or a live danger-zone warning
+  now speaks itself as soon as it appears, without waiting for an explicit "Read aloud" click;
+  muted by the same voice toggle as narration. Added a mic button (`VoiceCommandButton`) for a
+  small fixed set of spoken commands (shortcuts, quiz, pause/resume, journal, atlas, mute) via the
+  browser's own SpeechRecognition API; hidden where that API isn't available rather than failing
+  silently.
+- Self code-review pass (`/code-review high` scoped to this session's diff) found and fixed 5 real
+  issues before shipping: the mic button's SpeechRecognition instance was being torn down and
+  recreated on every periodic state broadcast (~every 0.2s), aborting listening before a user
+  could finish a command; `useAutoAnnounce` only ever read the first of several simultaneous
+  banners, silently dropping a second one; journal entries saved before this change stored the raw
+  FDI int 16 and lost their label under the new string-keyed lookup; `select_tooth` could raise a
+  raw `TypeError` instead of a clean `ValueError` for a non-hashable payload; and the voice-command
+  matcher's broad "help" pattern could shadow a more specific command in the same sentence. All
+  fixed and re-verified.
+- Also fixed two pre-existing e2e issues surfaced while checking CI, not caused by this change but
+  found while investigating a user-reported CI failure: one heading assertion needed updating for
+  the new dynamic specimen label, and the synthetic-sensor test needed to expand the local-camera
+  `<details>` (it remounts collapsed every time Session setup is re-entered) before reaching its
+  "Stop camera" button.
+- Diagnosed, but could not fix myself (no secret-write access on the team's repo), a genuinely
+  pre-existing CI failure unrelated to any of the above: `Deploy DentaVerse demo` fails on every
+  push on both the team repo and this fork with `Error loading key "...": error in libcrypto` --
+  the `TEKERS_DEPLOY_SSH_KEY` secret is stored in a form OpenSSL can't parse (most likely pasted
+  with CRLF line endings). Needs the secret re-set from the team repo's own settings.
+- Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 284 passed. `npm --prefix frontend run
+  build` -- clean. `npm --prefix frontend run test:e2e` -- 16/16 passed.
+- Not yet done: no code-split for the frontend bundle (still one ~1.15 MB chunk, a pre-existing
+  warning, not something this change introduced or fixed); the flaky-looking e2e failure reported
+  by CI before this entry turned out to be two genuine test bugs (fixed above), not actual flake.
