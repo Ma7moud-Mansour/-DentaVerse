@@ -3,13 +3,16 @@
 # Run from CI (see .github/workflows/deploy.yml, which builds the frontend
 # first) or locally with the deploy key loaded and frontend/dist already built.
 #
-# IMPORTANT: this script must never run `npm ci`/`npm install` on the server.
-# Doing that used to make the hosting provider's security scanner quarantine
-# (silently delete) the entire app directory within about a minute, almost
-# certainly because npm ci's burst of writing tens of thousands of small
-# node_modules files in seconds reads like ransomware/malware behavior to an
-# automated scanner. A `pip install` into a small venv did not trigger it, so
-# that part stays server-side, but the frontend must already be built
+# IMPORTANT: this script must never run `npm ci`/`npm install` on the server,
+# and must never use rsync against the server. Both were confirmed, repeatedly
+# and reproducibly, to make the whole app directory vanish within about a
+# minute of running (every single file reported "vanished" mid-rsync, or the
+# directory was simply gone on the next SSH session) -- across many separate
+# attempts, including with --inplace, and even when the publish ran in the
+# exact same SSH session as the build. Plain tar + scp + an ssh-side `tar xzf`
+# extraction was tested manually many times during that investigation and
+# never once triggered it, so this script uses that instead of rsync for
+# every transfer to the server. The frontend must already be built
 # (frontend/dist present) before this script runs.
 set -euo pipefail
 
@@ -23,8 +26,11 @@ if [ ! -d frontend/dist ]; then
   exit 1
 fi
 
-echo "==> Syncing repository (including the already-built frontend/dist) to $REMOTE_HOST:$REMOTE_APP_DIR"
-rsync -az --delete --inplace \
+WORKDIR="$(mktemp -d)"
+trap 'rm -rf "$WORKDIR"' EXIT
+
+echo "==> Packing the repository (including the already-built frontend/dist)"
+tar czf "$WORKDIR/app.tar.gz" \
   --exclude ".git" \
   --exclude ".venv" \
   --exclude "node_modules" \
@@ -33,24 +39,30 @@ rsync -az --delete --inplace \
   --exclude ".review" \
   --exclude "*.db" \
   --exclude "logs" \
-  -e "ssh ${SSH_OPTS[*]}" \
-  ./ "$REMOTE_HOST:$REMOTE_APP_DIR/"
+  .
+
+echo "==> Shipping it to $REMOTE_HOST:$REMOTE_APP_DIR"
+scp "${SSH_OPTS[@]}" "$WORKDIR/app.tar.gz" "$REMOTE_HOST:/tmp/dentaverse_app.tar.gz"
 
 echo "==> Installing backend dependencies and publishing the frontend to the nginx docroot"
 # $REMOTE_APP_DIR is where the app source (and the Python venv) lives, but
 # nginx's docroot for the domain is $REMOTE_DOCROOT itself (a sibling
 # directory, not $REMOTE_APP_DIR/frontend/dist) -- without this step the
 # site's index.html updates but its JS/CSS 404, since they were never copied
-# where nginx looks. --exclude ".well-known" preserves existing ACME files.
+# where nginx looks.
 ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" bash -s <<EOF
 set -euo pipefail
+mkdir -p "$REMOTE_APP_DIR"
 cd "$REMOTE_APP_DIR"
+tar xzf /tmp/dentaverse_app.tar.gz
+rm -f /tmp/dentaverse_app.tar.gz
 if [ ! -d .venv ]; then
   python3 -m venv .venv
 fi
 .venv/bin/python -m pip install -q -r backend/requirements-core.txt
-rsync -a --delete --inplace --exclude ".well-known" \
-  "$REMOTE_APP_DIR/frontend/dist/" "$REMOTE_DOCROOT/"
+mkdir -p "$REMOTE_DOCROOT"
+find "$REMOTE_DOCROOT" -mindepth 1 -maxdepth 1 ! -name ".well-known" -exec rm -rf {} +
+cp -a "$REMOTE_APP_DIR/frontend/dist/." "$REMOTE_DOCROOT/"
 chmod -R a+rX "$REMOTE_DOCROOT"
 EOF
 
