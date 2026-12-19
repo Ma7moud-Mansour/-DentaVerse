@@ -22,7 +22,19 @@ rsync -az --delete \
   -e "ssh ${SSH_OPTS[*]}" \
   ./ "$REMOTE_HOST:$REMOTE_APP_DIR/"
 
-echo "==> Installing backend dependencies and rebuilding frontend on the server"
+echo "==> Installing backend dependencies, rebuilding frontend, and publishing on the server"
+# The frontend build and the docroot publish run in the SAME ssh session/shell
+# (not two separate "ssh ... <<EOF" connections) on purpose: a previous version
+# of this script opened a fresh connection for the publish step right after the
+# build step's connection closed, and rsync reported every single file in
+# frontend/dist as "vanished" (exit 24) -- the build's writes hadn't finished
+# settling on the server's filesystem from a new connection's point of view
+# yet. Keeping both in one session/process avoids that race entirely.
+# $REMOTE_APP_DIR is where the app source lives and gets built, but nginx's
+# docroot for the domain is $REMOTE_DOCROOT itself (a sibling directory, not
+# $REMOTE_APP_DIR/frontend/dist) -- without the publish step the site's
+# index.html updates but its JS/CSS 404, since they were never copied where
+# nginx looks. --exclude ".well-known" preserves existing ACME/certbot files.
 ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" bash -s <<EOF
 set -euo pipefail
 cd "$REMOTE_APP_DIR"
@@ -33,25 +45,9 @@ fi
 cd frontend
 npm ci --no-audit --no-fund
 npm run build
-EOF
-
-echo "==> Publishing the built frontend to the nginx docroot"
-# $REMOTE_APP_DIR is where the app source lives and gets built, but nginx's
-# docroot for the domain is $REMOTE_DOCROOT itself (a sibling directory, not
-# $REMOTE_APP_DIR/frontend/dist) -- without this step the site's index.html
-# updates but its JS/CSS 404, since they were never copied where nginx looks.
-# --exclude ".well-known" preserves ACME/certbot challenge files already there.
-ssh "${SSH_OPTS[@]}" "$REMOTE_HOST" bash -s <<EOF
-set -uo pipefail
+cd ..
 rsync -a --delete --exclude ".well-known" \
   "$REMOTE_APP_DIR/frontend/dist/" "$REMOTE_DOCROOT/"
-rc=\$?
-# rsync exit 24 ("some files vanished before they could be transferred") is
-# benign here -- it only means a transient file disappeared mid-copy, not
-# that the publish failed; anything else should still fail the deploy.
-if [ "\$rc" -ne 0 ] && [ "\$rc" -ne 24 ]; then
-  exit "\$rc"
-fi
 chmod -R a+rX "$REMOTE_DOCROOT"
 EOF
 
