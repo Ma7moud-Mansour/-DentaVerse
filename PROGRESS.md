@@ -365,6 +365,28 @@
 - Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 277 passed (12 more than before this feature). No frontend changes, so no rebuild was needed for this part.
 - Scope, stated honestly: this is a code-level acceptance study on synthetic tip paths -- exactly the kind of evidence `AGENTS.md` and the brief itself distinguish from a live human trial. Live-wiring the warning tracker into the real-time 3D session (streaming the actual Three.js tool-tip position per frame) is a natural next step and is not yet built.
 
+## 2026-12-19 In-app Gesture guide fixes + checked for an open multi-tissue tooth dataset
+
+- `frontend/src/App.jsx`'s Gesture guide screen was stale: the wave-cycle description still said
+  "No instrument → Mirror → Explorer → No instrument", missing the Probe tool added earlier
+  (EXTRA-TOOL-01). Fixed the text, and added a card for the two-hand pinch-zoom gesture, which
+  was documented nowhere on that screen. Added a notice naming all four instruments and pointing
+  at the live Boundary warnings picker. `docs/how-to-use.md` updated to match (explicit wave-cycle
+  order, a pinch-zoom line in the gesture section).
+- Searched for a real, redistributable, openly-licensed dataset that segments a tooth into
+  separate enamel/dentin/pulp meshes, to see whether the "illustrative" Dentin/Pulp views
+  (frontend/public/models/ATTRIBUTION.md) could be replaced with real segmented anatomy. Result:
+  nothing qualifies. Candidates checked: a GitHub nnU-Net segmentation model operating on raw
+  micro-CT volumes rather than a released mesh dataset with an unconfirmed license
+  (MicroCT-Tooth-Tissue-Segmentation); a CC-BY-licensed analysis *protocol*, not a mesh dataset
+  (Zenodo 23932193); Open-Full-Jaw, whose own GitHub license metadata is a non-standard "other"
+  license and which does not actually split tooth tissue into enamel/dentin/pulp; CTooth, which is
+  access-gated CBCT data with no enamel/dentin/pulp split; Teeth3DS, which is explicitly
+  CC BY-NC-ND (non-commercial, no-derivatives) and therefore disqualified outright. Every
+  candidate with a clear permissive license doesn't separate the tissues, and every one that does
+  separate them has no confirmed redistributable license. The Dentin/Pulp views stay labelled
+  illustrative, honestly, rather than swapped for a dataset that doesn't actually clear licensing.
+
 ## 2026-12-19 Live-wiring the warning-rule system into the real-time session
 
 - Closed the gap flagged in the previous entry ("live-wiring it into the real-time 3D session is a

@@ -1156,7 +1156,12 @@ export default function App() {
                   [
                     "↔",
                     "Switch instruments with a wave",
-                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → No instrument. Hold still briefly before another wave.",
+                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → Probe → No instrument. Hold still briefly before another wave.",
+                  ],
+                  [
+                    "🤏",
+                    "Pinch both hands: zoom",
+                    "With any instrument selected, pinch thumb and index on both hands at once, then spread them apart to zoom in or bring them together to zoom out. This pauses both the tooth and instrument grabs while it is active.",
                   ],
                 ].map(([shape, title, copy]) => (
                   <article className="card gesture-card" key={shape}>
@@ -1173,6 +1178,17 @@ export default function App() {
                   recogniser from your fingertip path. Lines and scribbles are
                   rejected rather than guessed. Teach your own versions of each
                   shape in Preferences to make recognition fit your style.
+                </p>
+              </div>
+              <div className="notice">
+                <CircleHelp size={22} />
+                <p>
+                  Four instruments in total: No instrument, Mirror (an actual
+                  scene reflection), Explorer (surface contact and marks) and
+                  Probe (periodontal depth near the gumline). While any of the
+                  three real instruments is active, a Boundary warnings picker
+                  next to the hand controls watches how close its tip gets to
+                  a marked training zone and can warn you before you touch it.
                 </p>
               </div>
               <Button onClick={() => go(s.isolated ? "workbench" : "setup")}>
