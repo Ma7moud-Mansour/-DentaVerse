@@ -460,8 +460,13 @@ export default function Specimen({
       canvas.style.cursor = enabled() ? "grab" : "default";
     }
     function onWheel(event) {
-      if (!enabled()) return;
+      // Full-size views always own the wheel, even while zoom itself is
+      // gated (not isolated yet, no onAction, etc.) -- otherwise the scroll
+      // falls through to the page behind the 3D view and scrolls it instead.
+      // Compact previews have no zoom, so let the page scroll normally.
+      if (compact) return;
       event.preventDefault();
+      if (!enabled()) return;
       const unit =
         event.deltaMode === 1
           ? 16
