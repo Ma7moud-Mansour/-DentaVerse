@@ -514,3 +514,46 @@ test("synthetic sensor coordinates drive calibration, capture feedback and track
     socket.destroy();
   }
 });
+
+test("atlas tooth map updates the preview specimen, and the logo returns to Studio", async ({
+  page,
+}) => {
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await expect(page.locator(".hero-specimen .specimen")).toHaveAttribute(
+    "data-model-state",
+    "ready",
+    { timeout: 15000 },
+  );
+  await page
+    .getByRole("button", { name: "Anatomy atlas", exact: true })
+    .click();
+  const preview = page.locator(".specimen-card .specimen");
+  await expect(preview).toHaveAttribute("data-model-state", "ready", {
+    timeout: 15000,
+  });
+  const heading = page.locator(".specimen-card h3");
+  // Pin a known starting tooth rather than trusting whatever the shared
+  // backend session was last left on by another test -- the global session
+  // (one process-wide state for every connection) means the atlas's default
+  // selection isn't guaranteed to be tooth 16 when this test runs.
+  await page
+    .getByRole("button", { name: "Tooth 17, available in this activity" })
+    .click();
+  await expect(preview).toHaveAttribute("data-model-state", "ready", {
+    timeout: 15000,
+  });
+  await expect(heading).toHaveText("Maxillary second molar");
+  await page
+    .getByRole("button", { name: "Tooth 12, available in this activity" })
+    .click();
+  // Switching models drops back to "loading" before the new one is ready --
+  // this is exactly what the preview silently failed to do when the atlas
+  // preview card wasn't given the selected specimen at all.
+  await expect(preview).toHaveAttribute("data-model-state", "ready", {
+    timeout: 15000,
+  });
+  await expect(heading).toHaveText("Maxillary lateral incisor");
+
+  await page.locator(".sidebar .logo").click();
+  await expect(page.getByRole("heading", { name: /Knowledge,/ })).toBeVisible();
+});
