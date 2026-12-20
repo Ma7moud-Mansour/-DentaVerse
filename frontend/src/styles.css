@@ -2178,7 +2178,12 @@ input[type="range"]:hover:not(:disabled) {
 .specimen-stage .canvas-fallback {
   color: #becaaf;
 }
-.specimen:not(.compact) .three-mount canvas {
+.specimen .three-mount canvas {
+  /* Compact previews (atlas, studio hero, review cards) don't run the
+     pointer-drag/wheel-zoom logic in Specimen.jsx (gated by enabled()),
+     but without this they still sat under the browser's default touch
+     gesture handling -- swiping to rotate the little preview instead
+     scrolled the whole page on a phone. */
   touch-action: none;
 }
 .specimen-label,

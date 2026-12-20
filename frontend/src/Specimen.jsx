@@ -135,13 +135,17 @@ export default function Specimen({
     const host = mount.current;
     let renderer;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      // Compact previews (atlas tiles, hero, review cards) render small and
+      // are often spinning continuously (autoRotate) on a phone GPU -- full
+      // antialiasing and a high pixel ratio there bought visual quality
+      // nobody could see at that size, at a real frame-rate cost.
+      renderer = new THREE.WebGLRenderer({ antialias: !compact, alpha: true });
     } catch {
       setLoadState("failed");
       return;
     }
     let disposed = false;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.5 : 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;

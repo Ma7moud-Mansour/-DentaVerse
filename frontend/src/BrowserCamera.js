@@ -59,6 +59,15 @@ export function useBrowserCamera() {
     if (status === "starting" || status === "running") return;
     setStatus("starting");
     setError("");
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setError(
+        window.isSecureContext
+          ? "This browser doesn't support camera access."
+          : "Camera access needs a secure (https) connection.",
+      );
+      setStatus("error");
+      return;
+    }
     try {
       stream.current = await navigator.mediaDevices.getUserMedia({
         video: { width: 640, height: 480 },
@@ -79,6 +88,12 @@ export function useBrowserCamera() {
       await video.current.play();
 
       if (!landmarker.current) {
+        // These are ~20MB combined (WASM runtime + hand-landmark model) and
+        // only fetched on first use -- on a phone's mobile data this can
+        // take a long while with no sign anything is happening, which looks
+        // exactly like "the camera won't open". Give it its own status so
+        // the UI can say what it's actually waiting on.
+        setStatus("loading-model");
         const files = await FilesetResolver.forVisionTasks("/wasm");
         landmarker.current = await HandLandmarker.createFromOptions(files, {
           baseOptions: { modelAssetPath: "/models/hand_landmarker.task" },
@@ -88,6 +103,7 @@ export function useBrowserCamera() {
           minHandPresenceConfidence: 0.65,
           minTrackingConfidence: 0.65,
         });
+        setStatus("starting");
       }
 
       const ws = new WebSocket(

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowLeft,
@@ -31,9 +31,7 @@ import {
 } from "lucide-react";
 import { useWorkbench } from "./useWorkbench";
 import Specimen from "./Specimen";
-import CameraSetup from "./CameraSetup";
 import PosePreview from "./PosePreview";
-import ARView from "./ARView";
 import HandControls from "./HandControls";
 import Quiz from "./Quiz";
 import IdentityPanel from "./IdentityPanel";
@@ -52,6 +50,13 @@ import {
   useAutoAnnounce,
   useNarration,
 } from "./ContextLayer";
+
+// Both pull in a heavy dependency (@mediapipe/tasks-vision, three.js) that most
+// visits never touch (CameraSetup only on the setup screen, ARView only behind
+// the in-workbench AR toggle) -- lazy-loading them keeps that weight out of the
+// bundle everyone downloads just to see the Studio landing page.
+const CameraSetup = lazy(() => import("./CameraSetup"));
+const ARView = lazy(() => import("./ARView"));
 
 const TOOLS = [
   ["hand", "Hand control"],
@@ -597,7 +602,9 @@ export default function App() {
                   </button>
                 </div>
                 {arView ? (
-                  <ARView pose={state.vision.pose} />
+                  <Suspense fallback={<div className="canvas-fallback">Loading AR view…</div>}>
+                    <ARView pose={state.vision.pose} />
+                  </Suspense>
                 ) : (
                   <Specimen
                     session={s}
@@ -1008,11 +1015,13 @@ export default function App() {
                 Connect your identity, then prepare a comfortable space for
                 movement.
               </p>
-              <CameraSetup
-                state={state}
-                send={send}
-                onContinue={() => go("atlas")}
-              />
+              <Suspense fallback={<p className="face-status">Loading camera controls…</p>}>
+                <CameraSetup
+                  state={state}
+                  send={send}
+                  onContinue={() => go("atlas")}
+                />
+              </Suspense>
               <IdentityPanel state={state} send={send} />
               <FacePanel state={state} send={send} connected={connected} />
             </main>

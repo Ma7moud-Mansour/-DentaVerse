@@ -13,7 +13,7 @@ export default function CameraSetup({ state, send, onContinue }) {
     state.workers.vision ||
     service.managed ||
     ["starting", "running", "stopping"].includes(service.status);
-  const browserActive = browserCamera.status === "starting" || browserCamera.status === "running";
+  const browserActive = ["starting", "loading-model", "running"].includes(browserCamera.status);
   const collecting = vision.calibration_status === "collecting";
   const ready = state.tracking === "ready" && vision.calibrated;
   return (
@@ -54,7 +54,11 @@ export default function CameraSetup({ state, send, onContinue }) {
             onClick={browserCamera.start}
           >
             <Camera size={15} />
-            {browserCamera.status === "starting" ? "Starting…" : "Use this device's camera"}
+            {browserCamera.status === "loading-model"
+              ? "Downloading hand-tracking model (~20MB, first time only)…"
+              : browserCamera.status === "starting"
+                ? "Starting…"
+                : "Use this device's camera"}
           </button>
           <button
             className="button secondary"
