@@ -454,10 +454,10 @@ export default function App() {
               </label>
               <div className="chips">
                 <span>Permanent dentition</span>
-                <span>Upper arch</span>
-                <span>First molar</span>
+                <span>6 specimens loaded</span>
+                <span>Upper &amp; lower arches</span>
               </div>
-              {!query || /16|molar|upper|right/i.test(query) ? (
+              {!query || /16|17|14|13|12|33|molar|premolar|incisor|canine|upper|right|lower|left/i.test(query) ? (
                 <div className="atlas-grid">
                   <article className="card tooth-map-card">
                     <Eyebrow>Permanent dentition / FDI map</Eyebrow>
@@ -488,7 +488,7 @@ export default function App() {
                     </div>
                     <Button
                       onClick={() => {
-                        if (s.selected_tooth !== "molar_16")
+                        if (!s.selected_tooth)
                           send("select_tooth", { tooth: "molar_16" });
                         send("isolate");
                       }}
@@ -528,7 +528,7 @@ export default function App() {
                 <div className="empty-state">
                   <Search size={30} />
                   <h2>No specimen matches that search.</h2>
-                  <p>Try “16” or “first molar”.</p>
+                  <p>Try “molar”, “premolar”, “incisor”, or “canine”.</p>
                   <Button secondary onClick={() => setQuery("")}>
                     Clear search
                   </Button>
