@@ -454,7 +454,7 @@ export default function App() {
               </label>
               <div className="chips">
                 <span>Permanent dentition</span>
-                <span>6 specimens loaded</span>
+                <span>All 32 teeth available</span>
                 <span>Upper &amp; lower arches</span>
               </div>
               {!query || /16|17|14|13|12|33|molar|premolar|incisor|canine|upper|right|lower|left/i.test(query) ? (
@@ -464,17 +464,22 @@ export default function App() {
                     <h2>Find your specimen.</h2>
                     <p>Choose a highlighted tooth to begin.</p>
                     <ToothMap
-                      selected={FDI_BY_SPECIMEN[s.selected_tooth] ?? null}
+                      selected={
+                        FDI_BY_SPECIMEN[s.selected_tooth] ??
+                        (s.selected_tooth?.startsWith("fdi_")
+                          ? Number(s.selected_tooth.slice(4))
+                          : null)
+                      }
                       select={(specimenId) => {
                         send("select_tooth", { tooth: specimenId });
                       }}
                     />
                     <div className="map-key">
                       <span className="status-dot" />
-                      Highlighted teeth have a 3D activity loaded
+                      Every tooth has an activity now
                     </div>
                     <p className="tooth-map-availability" id="tooth-map-availability">
-                      {Object.keys(FDI_SPECIMENS).length} teeth have a 3D activity loaded right now (12, 13, 14, 16, 17, 33). The dashed teeth are planned for future activities.
+                      6 teeth (12, 13, 14, 16, 17, 33) have their own individually reviewed specimen. The rest reuse the closest matching tooth-class model, mirrored for their side of the arch, so every tooth on the map now opens something.
                     </p>
                   </article>
                   <article className="card specimen-card">
@@ -507,7 +512,7 @@ export default function App() {
                     </p>
                     <div className="specimen-picker-grid">
                       {(state.specimens || [])
-                        .filter((sp) => sp.id !== "molar_16")
+                        .filter((sp) => sp.id !== "molar_16" && !sp.id.startsWith("fdi_"))
                         .map((sp) => (
                           <button
                             key={sp.id}
@@ -1631,7 +1636,10 @@ function StatusLine({ checked, title, text }) {
     </div>
   );
 }
-const FDI_SPECIMENS = {
+// The curated, individually reviewed teeth. Every other FDI position is also
+// clickable (backend/specimens.py fills in a same-tooth-class reference model
+// for it), but these six get their real catalog id instead of an "fdi_NN" one.
+const CURATED_FDI_SPECIMENS = {
   12: "incisor_12",
   13: "canine_13",
   14: "premolar_14",
@@ -1639,59 +1647,40 @@ const FDI_SPECIMENS = {
   17: "molar_17",
   33: "canine_33",
 };
+function specimenIdForTooth(fdi) {
+  return CURATED_FDI_SPECIMENS[fdi] || `fdi_${fdi}`;
+}
 const FDI_BY_SPECIMEN = Object.fromEntries(
-  Object.entries(FDI_SPECIMENS).map(([fdi, specimenId]) => [specimenId, Number(fdi)]),
+  Object.entries(CURATED_FDI_SPECIMENS).map(([fdi, specimenId]) => [specimenId, Number(fdi)]),
 );
 
 function ToothMap({ selected, select }) {
+  const renderTooth = (n) => {
+    const specimenId = specimenIdForTooth(n);
+    const curated = Boolean(CURATED_FDI_SPECIMENS[n]);
+    return (
+      <button
+        key={n}
+        aria-label={curated ? `Tooth ${n}, available in this activity` : `Tooth ${n}, available via a reference model`}
+        aria-pressed={selected === n}
+        className={`${selected === n ? "selected" : ""} ${curated ? "" : "reference-model"}`}
+        title={curated ? `Tooth ${n}: open its available activity` : `Tooth ${n}: open a same-tooth-class reference model (not an individual scan of this tooth)`}
+        onClick={() => select(specimenId, n)}
+      >
+        {n}
+      </button>
+    );
+  };
   return (
     <div className="tooth-map" aria-label="FDI permanent tooth map">
       <div className="quadrant">
         Upper right<span>Upper left</span>
       </div>
       <div className="teeth-row">
-        {[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28].map(
-          (n) => {
-            const specimenId = FDI_SPECIMENS[n];
-            const available = Boolean(specimenId);
-            return (
-              <button
-                key={n}
-                aria-label={available ? `Tooth ${n}, available in this activity` : `Tooth ${n}, unavailable in this activity`}
-                aria-describedby={available ? undefined : "tooth-map-availability"}
-                aria-pressed={selected === n}
-                disabled={!available}
-                className={`${selected === n ? "selected" : ""} ${!available ? "unavailable" : ""}`}
-                title={available ? `Tooth ${n}: open its available activity` : `Tooth ${n} is not available yet; more activities are planned.`}
-                onClick={available ? () => select(specimenId, n) : undefined}
-              >
-                {n}
-              </button>
-            );
-          },
-        )}
+        {[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28].map(renderTooth)}
       </div>
       <div className="teeth-row lower">
-        {[48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38].map(
-          (n) => {
-            const specimenId = FDI_SPECIMENS[n];
-            const available = Boolean(specimenId);
-            return (
-              <button
-                key={n}
-                aria-label={available ? `Tooth ${n}, available in this activity` : `Tooth ${n}, unavailable in this activity`}
-                aria-describedby={available ? undefined : "tooth-map-availability"}
-                aria-pressed={selected === n}
-                disabled={!available}
-                className={`${selected === n ? "selected" : ""} ${!available ? "unavailable" : ""}`}
-                title={available ? `Tooth ${n}: open its available activity` : `Tooth ${n} is not available yet; more activities are planned.`}
-                onClick={available ? () => select(specimenId, n) : undefined}
-              >
-                {n}
-              </button>
-            );
-          },
-        )}
+        {[48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38].map(renderTooth)}
       </div>
       <div className="quadrant">
         Lower right<span>Lower left</span>

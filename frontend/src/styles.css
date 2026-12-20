@@ -766,14 +766,13 @@ svg {
   opacity: 1;
   cursor: not-allowed;
 }
-.teeth-row button.unavailable {
-  background: color-mix(in srgb, var(--paper) 76%, var(--line));
+.teeth-row button.reference-model {
+  background: color-mix(in srgb, var(--paper) 86%, var(--line));
   color: var(--muted);
-  border: 1px dashed color-mix(in srgb, var(--muted) 60%, transparent);
-  box-shadow: none;
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in srgb, var(--muted) 72%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--muted) 55%, transparent);
+}
+.teeth-row button.reference-model.selected {
+  color: var(--on-focus);
 }
 @media (prefers-reduced-motion: no-preference) {
   .teeth-row button:not(:disabled):hover {
