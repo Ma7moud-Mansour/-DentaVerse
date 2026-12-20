@@ -78,6 +78,16 @@ select,
 textarea {
   font: inherit;
 }
+@media (max-width: 800px) {
+  /* iOS Safari auto-zooms the whole page on focus for any form field under
+     16px -- the root is 15px, so every input/select/textarea on the site
+     triggered it on a phone unless it had its own larger font-size. */
+  input,
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
+}
 button {
   cursor: pointer;
   color: inherit;
