@@ -3,17 +3,19 @@
 # Run from CI (see .github/workflows/deploy.yml, which builds the frontend
 # first) or locally with the deploy key loaded and frontend/dist already built.
 #
-# IMPORTANT: this script must never run `npm ci`/`npm install` on the server,
-# and must never use rsync against the server. Both were confirmed, repeatedly
-# and reproducibly, to make the whole app directory vanish within about a
-# minute of running (every single file reported "vanished" mid-rsync, or the
-# directory was simply gone on the next SSH session) -- across many separate
-# attempts, including with --inplace, and even when the publish ran in the
-# exact same SSH session as the build. Plain tar + scp + an ssh-side `tar xzf`
-# extraction was tested manually many times during that investigation and
-# never once triggered it, so this script uses that instead of rsync for
-# every transfer to the server. The frontend must already be built
-# (frontend/dist present) before this script runs.
+# The frontend must already be built (frontend/dist present) before this
+# script runs.
+#
+# NOTE on a since-fixed self-inflicted bug: REMOTE_APP_DIR lives INSIDE
+# REMOTE_DOCROOT (at "$REMOTE_DOCROOT/app"), not alongside it. The docroot
+# cleanup step below used to delete every top-level entry under
+# REMOTE_DOCROOT except ".well-known" -- which included "app" itself, so
+# every deploy destroyed the very app/backend/venv directory it had just
+# unpacked a few lines earlier. That looked exactly like an external,
+# periodic hosting-level wipe (triggered by any deploy, regardless of
+# rsync vs tar, npm vs no npm) and cost a long investigation before the
+# actual cause -- our own `find ... -exec rm -rf` -- was found. The fix is
+# to also exclude "app" from that cleanup.
 set -euo pipefail
 
 REMOTE_HOST="tekers-dentaverse@187.124.165.183"
@@ -61,7 +63,7 @@ if [ ! -d .venv ]; then
 fi
 .venv/bin/python -m pip install -q -r backend/requirements-core.txt
 mkdir -p "$REMOTE_DOCROOT"
-find "$REMOTE_DOCROOT" -mindepth 1 -maxdepth 1 ! -name ".well-known" -exec rm -rf {} +
+find "$REMOTE_DOCROOT" -mindepth 1 -maxdepth 1 ! -name ".well-known" ! -name "app" -exec rm -rf {} +
 cp -a "$REMOTE_APP_DIR/frontend/dist/." "$REMOTE_DOCROOT/"
 chmod -R a+rX "$REMOTE_DOCROOT"
 EOF
