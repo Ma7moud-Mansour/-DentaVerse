@@ -2858,3 +2858,24 @@ input[type="range"]:hover:not(:disabled) {
     font-size: max(16px, 1em);
   }
 }
+.self-view {
+  position: relative;
+  width: 160px;
+  margin: 10px 0 0 auto;
+  border-radius: 10px;
+  overflow: hidden;
+  background: #000;
+  aspect-ratio: 4 / 3;
+}
+.self-view-video,
+.self-view-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  /* Mirror like a selfie camera; the overlay's landmark coordinates are drawn
+     in the camera's own (unmirrored) space, so it must get the identical
+     transform to stay aligned with the video under it. */
+  transform: scaleX(-1);
+}

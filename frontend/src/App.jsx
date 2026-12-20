@@ -783,7 +783,7 @@ export default function App() {
                     unit="°"
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
                     onChange={(yaw) =>
-                      send("rotate", { yaw, pitch: s.rotation.pitch })
+                      send("rotate", { yaw, pitch: s.rotation.pitch }, true)
                     }
                   />
                   <Range
@@ -794,7 +794,7 @@ export default function App() {
                     unit="°"
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
                     onChange={(pitch) =>
-                      send("rotate", { yaw: s.rotation.yaw, pitch })
+                      send("rotate", { yaw: s.rotation.yaw, pitch }, true)
                     }
                   />
                   <Range
@@ -805,7 +805,7 @@ export default function App() {
                     value={s.zoom}
                     unit="×"
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
-                    onChange={(value) => send("zoom", { value })}
+                    onChange={(value) => send("zoom", { value }, true)}
                   />
                   <Range
                     label="Roll specimen"
@@ -814,7 +814,7 @@ export default function App() {
                     value={s.rotation.roll ?? 0}
                     unit="°"
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
-                    onChange={(roll) => send("rotate", { ...s.rotation, roll })}
+                    onChange={(roll) => send("rotate", { ...s.rotation, roll }, true)}
                   />
                 </details>
                 <div className="inspector-section">
@@ -877,7 +877,7 @@ export default function App() {
                         value={s.tool_position.x}
                         disabled={sceneBlocked || s.mode === "hand"}
                         onChange={(x) =>
-                          send("move_tool", { x, y: s.tool_position.y })
+                          send("move_tool", { x, y: s.tool_position.y }, true)
                         }
                       />
                       <Range
@@ -888,7 +888,7 @@ export default function App() {
                         value={s.tool_position.y}
                         disabled={sceneBlocked || s.mode === "hand"}
                         onChange={(y) =>
-                          send("move_tool", { x: s.tool_position.x, y })
+                          send("move_tool", { x: s.tool_position.x, y }, true)
                         }
                       />
                       <Button
@@ -905,7 +905,7 @@ export default function App() {
                         step="any"
                         value={s.tool_position.z ?? 0}
                         disabled={sceneBlocked || s.mode === "hand"}
-                        onChange={(z) => send("move_tool", { z })}
+                        onChange={(z) => send("move_tool", { z }, true)}
                       />
                       <Range
                         label="Tool tilt horizontal"
@@ -914,7 +914,7 @@ export default function App() {
                         value={s.tool_rotation?.yaw ?? 0}
                         unit="°"
                         disabled={sceneBlocked || s.mode === "hand"}
-                        onChange={(yaw) => send("move_tool", { yaw })}
+                        onChange={(yaw) => send("move_tool", { yaw }, true)}
                       />
                       <Range
                         label="Tool tilt vertical"
@@ -923,7 +923,7 @@ export default function App() {
                         value={s.tool_rotation?.pitch ?? 0}
                         unit="°"
                         disabled={sceneBlocked || s.mode === "hand"}
-                        onChange={(pitch) => send("move_tool", { pitch })}
+                        onChange={(pitch) => send("move_tool", { pitch }, true)}
                       />
                       <Range
                         label="Tool roll"
@@ -932,7 +932,7 @@ export default function App() {
                         value={s.tool_rotation?.roll ?? 0}
                         unit="°"
                         disabled={sceneBlocked || s.mode === "hand"}
-                        onChange={(roll) => send("move_tool", { roll })}
+                        onChange={(roll) => send("move_tool", { roll }, true)}
                       />
                     </details>
                   )}

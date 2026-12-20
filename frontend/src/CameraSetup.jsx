@@ -36,6 +36,18 @@ export default function CameraSetup({ state, send, onContinue }) {
           tracking={state.tracking}
           online={state.workers.vision}
         />
+        {browserActive && (
+          <div className="self-view" aria-label="Your camera, mirrored, with detected hand points">
+            <video
+              ref={browserCamera.videoRef}
+              className="self-view-video"
+              autoPlay
+              muted
+              playsInline
+            />
+            <canvas ref={browserCamera.overlayRef} className="self-view-overlay" />
+          </div>
+        )}
         <p className="camera-caption">
           Live camera video with fingers and hand tracking, shown only in this
           local workspace.

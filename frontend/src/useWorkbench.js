@@ -59,12 +59,17 @@ export function useWorkbench() {
       socket.current?.close();
     };
   }, []);
-  const send = useCallback((type, payload = {}) => {
+  const send = useCallback((type, payload = {}, silent = false) => {
     if (socket.current?.readyState !== WebSocket.OPEN || !current.current) {
       setError("Reconnect the coordinator before changing the workspace.");
       return false;
     }
-    setPendingAction(type);
+    // Continuous per-frame sends (drag-rotate, drag-move, wheel zoom) pass
+    // silent=true -- without it, every pointer-move during a drag flashed the
+    // "Updating your workspace..." banner on and off, forcing a re-render of
+    // the whole app shell dozens of times a second and making the drag itself
+    // feel laggy.
+    if (!silent) setPendingAction(type);
     socket.current.send(
       JSON.stringify({
         version: 1,

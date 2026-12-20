@@ -426,7 +426,7 @@ export default function Specimen({
           degrees(yaw) - 0.4,
           degrees(view.values.rotation.roll || 0),
         );
-        send("rotate", { yaw, pitch });
+        send("rotate", { yaw, pitch }, true);
       } else {
         const point = planePoint(event);
         if (!point || !drag.startPoint) return;
@@ -443,7 +443,7 @@ export default function Specimen({
         view.values.tool_position = { ...view.values.tool_position, x, y };
         view.displayedTool = null;
         view.updateTransforms();
-        send("move_tool", { x, y });
+        send("move_tool", { x, y }, true);
       }
       draw();
     }
