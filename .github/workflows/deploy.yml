@@ -9,6 +9,10 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # Only the fork that owns the tekers.tech VPS and its deploy secret should ever run this --
+    # a push to the same branch names on a teammate's fork (no secret configured there) must not
+    # try to SSH out and fail loudly in their Actions tab.
+    if: github.repository == 'omarhesham1010/-DentaVerse'
     steps:
       - uses: actions/checkout@v7.0.1
 
