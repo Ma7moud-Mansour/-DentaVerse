@@ -2847,3 +2847,14 @@ input[type="range"]:hover:not(:disabled) {
     scroll-behavior: auto !important;
   }
 }
+@media (max-width: 800px) {
+  /* These three selectors are more specific than (".search input", "select",
+     ".review-grid textarea") or come later in the cascade than the general
+     input/select/textarea floor above, so they were still winning out at
+     their own smaller font-size and re-triggering iOS Safari's zoom-on-focus. */
+  .search input,
+  select,
+  .review-grid textarea {
+    font-size: max(16px, 1em);
+  }
+}
