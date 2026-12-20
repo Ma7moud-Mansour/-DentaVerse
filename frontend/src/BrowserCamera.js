@@ -50,6 +50,8 @@ export function useBrowserCamera() {
     socket.current = null;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
+    video.current?.remove();
+    video.current = null;
     setStatus("stopped");
   }, []);
 
@@ -65,6 +67,15 @@ export function useBrowserCamera() {
       video.current = document.createElement("video");
       video.current.srcObject = stream.current;
       video.current.muted = true;
+      // iOS Safari refuses to decode a detached <video>, and without
+      // playsInline it tries to present the camera stream fullscreen (and
+      // can reject play() outright) instead of just feeding frames to
+      // MediaPipe -- both show up as "the camera won't open" on a phone.
+      video.current.playsInline = true;
+      video.current.setAttribute("playsinline", "");
+      video.current.style.cssText =
+        "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;";
+      document.body.appendChild(video.current);
       await video.current.play();
 
       if (!landmarker.current) {

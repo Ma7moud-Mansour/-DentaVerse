@@ -200,7 +200,7 @@ export default function App() {
       {pointerLayer}
       {!workbench && (
         <aside className="sidebar">
-          <Logo />
+          <Logo onClick={connected ? () => go("studio") : undefined} />
           <Eyebrow>Workspace</Eyebrow>
           <nav aria-label="Workspace navigation">
             {nav.map(([id, Icon, label]) => (
@@ -271,7 +271,7 @@ export default function App() {
         <header className="topbar">
           {workbench ? (
             <>
-              <Logo />
+              <Logo onClick={connected ? () => go("studio") : undefined} />
               <button
                 className="back-link"
                 onClick={() => go("studio")}
@@ -483,7 +483,7 @@ export default function App() {
                     </p>
                   </article>
                   <article className="card specimen-card">
-                    <Specimen compact />
+                    <Specimen compact specimen={currentSpecimen} />
                     <div className="section-heading">
                       <div>
                         <h3>{currentSpecimen?.label || "16 / First molar"}</h3>
@@ -1581,9 +1581,9 @@ export default function App() {
   );
 }
 
-function Logo() {
-  return (
-    <div className="logo">
+function Logo({ onClick }) {
+  const mark = (
+    <>
       <svg
         className="logo-mark"
         width="22"
@@ -1600,7 +1600,13 @@ function Logo() {
         />
       </svg>
       DentaVerse
-    </div>
+    </>
+  );
+  if (!onClick) return <div className="logo">{mark}</div>;
+  return (
+    <button type="button" className="logo logo-link" onClick={onClick}>
+      {mark}
+    </button>
   );
 }
 function Range({ label, value, unit = "", onChange, ...props }) {
