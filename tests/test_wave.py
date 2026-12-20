@@ -91,7 +91,7 @@ def test_server_wave_cycles_tools_once_and_keeps_transforms(engine,monkeypatch):
     assert engine.state["session"]["tool"]=="mirror"
     assert engine.apply(event)["status"]=="duplicate"
     with pytest.raises(ValueError):send(engine,"GESTURE_RECOGNIZED",match(engine),"vision")
-    for index,tool in enumerate(("explorer","hand"),1):
+    for index,tool in enumerate(("explorer","probe","hand"),1):
         monkeypatch.setattr("backend.engine.time.monotonic",lambda index=index:now+index*2)
         preview(engine);send(engine,"GESTURE_RECOGNIZED",match(engine),"vision")
         assert engine.state["session"]["tool"]==tool

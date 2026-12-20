@@ -4,6 +4,7 @@ export function useWorkbench() {
   const [state, setState] = useState(null);
   const [connected, setConnected] = useState(false);
   const [error, setError] = useState("");
+  const [pendingAction, setPendingAction] = useState("");
   const socket = useRef(null);
   const current = useRef(null);
   useEffect(() => {
@@ -22,6 +23,7 @@ export function useWorkbench() {
             current.current = message.state;
             setState(message.state);
             setConnected(true); // Authoritative snapshot, not just an open transport.
+            setPendingAction("");
           } else if (message.type === "pose") {
             setState((previous) => {
               if (!previous || message.session_id !== previous.session.id)
@@ -33,7 +35,10 @@ export function useWorkbench() {
                 vision: { ...previous.vision, pose: message.pose },
               };
             });
-          } else if (message.type === "error") setError(message.error);
+          } else if (message.type === "error") {
+            setPendingAction("");
+            setError(message.error);
+          }
         } catch {
           setError(
             "Received an unreadable server message. Reconnect the workspace.",
@@ -57,8 +62,9 @@ export function useWorkbench() {
   const send = useCallback((type, payload = {}) => {
     if (socket.current?.readyState !== WebSocket.OPEN || !current.current) {
       setError("Reconnect the coordinator before changing the workspace.");
-      return;
+      return false;
     }
+    setPendingAction(type);
     socket.current.send(
       JSON.stringify({
         version: 1,
@@ -70,6 +76,7 @@ export function useWorkbench() {
         timestamp: Date.now() / 1000,
       }),
     );
+    return true;
   }, []);
-  return { state, connected, send, error, clearError: () => setError("") };
+  return { state, connected, send, error, pendingAction, clearError: () => setError("") };
 }

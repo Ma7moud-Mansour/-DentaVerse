@@ -4,12 +4,14 @@ import asyncio
 import logging
 import math
 import time
+from collections import deque
 from pathlib import Path
 
 from backend.airdraw import AirDraw
 from backend.faceid import FaceEmbedder
 from backend.expression import summarise as summarise_expression
 from backend.gestures import GestureLibrary
+from backend.yolo import ObjectDetector
 from backend.hands import HandTracker, CONNECTIONS as HAND_CONNECTIONS
 from backend.pose import PoseTracker
 from backend.preview import encode_camera_image
@@ -18,6 +20,33 @@ from backend.wave import RightWave
 
 ROOT = Path(__file__).resolve().parents[2]
 CONNECTIONS = [(11,12),(11,13),(13,15),(12,14),(14,16),(11,23),(12,24),(23,24),(23,25),(25,27),(24,26),(26,28)]
+# Gaze: reuses the FaceLandmarker instance backend/expression.py already runs for blendshapes,
+# so this adds no second model load. Only two small numbers leave this process, never landmarks.
+GAZE_LEFT_EYE, GAZE_RIGHT_EYE = (33, 133), (362, 263)
+GAZE_LEFT_LID, GAZE_RIGHT_LID = (159, 145), (386, 374)
+GAZE_LEFT_IRIS, GAZE_RIGHT_IRIS = (468, 469, 470, 471), (473, 474, 475, 476)
+
+
+def _eye_gaze(landmarks, corners, lids, iris):
+    left_corner, right_corner = landmarks[corners[0]], landmarks[corners[1]]
+    top_lid, bottom_lid = landmarks[lids[0]], landmarks[lids[1]]
+    width, height = right_corner.x - left_corner.x, bottom_lid.y - top_lid.y
+    if abs(width) < 1e-6 or abs(height) < 1e-6:
+        return None
+    iris_x = sum(landmarks[i].x for i in iris) / len(iris)
+    iris_y = sum(landmarks[i].y for i in iris) / len(iris)
+    return ((iris_x - left_corner.x) / width * 2 - 1, (iris_y - top_lid.y) / height * 2 - 1)
+
+
+def gaze_from_mesh(landmarks) -> tuple[float, float] | None:
+    """Normalized gaze direction in [-1, 1] per axis, averaged over both eyes; None if unresolved."""
+    if len(landmarks) < 478:
+        return None
+    pairs = [p for p in (_eye_gaze(landmarks, GAZE_LEFT_EYE, GAZE_LEFT_LID, GAZE_LEFT_IRIS),
+                          _eye_gaze(landmarks, GAZE_RIGHT_EYE, GAZE_RIGHT_LID, GAZE_RIGHT_IRIS)) if p is not None]
+    if not pairs:
+        return None
+    return (sum(p[0] for p in pairs) / len(pairs), sum(p[1] for p in pairs) / len(pairs))
 
 
 class Capture:
@@ -70,7 +99,16 @@ async def run(args):
     face_id = None
     face_landmarker = None
     expression = None
+    gaze = None
+    gaze_smooth: deque = deque(maxlen=4)
     last_face_id = 0.0
+    object_detector = None
+    detected_object = None
+    if Path(args.yolo_model).is_file():
+        try:
+            object_detector = ObjectDetector(args.yolo_model)
+        except Exception as exc:  # A missing/broken torch install must not stop the camera.
+            logging.warning("Object detection unavailable: %s", exc)
 
     async def publish_status(now, force=False):
         nonlocal last_status
@@ -105,7 +143,8 @@ async def run(args):
             except Exception as exc:  # An OpenCV build without the face module must not stop the camera.
                 logging.warning("Face identification unavailable: %s", exc)
         if Path(args.expression_model).is_file():
-            # Expression monitoring: nine blendshape scores leave this process, never the image.
+            # Expression monitoring and gaze: blendshape scores and a small x/y leave this process,
+            # never the image or the underlying landmarks.
             face_landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(mp.tasks.vision.FaceLandmarkerOptions(
                 base_options=mp.tasks.BaseOptions(model_asset_path=str(args.expression_model)),
                 running_mode=mp.tasks.vision.RunningMode.VIDEO, num_faces=1, output_face_blendshapes=True,
@@ -132,9 +171,16 @@ async def run(args):
                     last_face_id = now
                     seen = await asyncio.to_thread(face_id.embed, frame)
                     await transport.emit("FACE_SEEN", seen)
+                if object_detector is not None and frame_count % 5 == 2:
+                    detected_object = await asyncio.to_thread(object_detector.detect, frame)
                 if face_landmarker is not None and frame_count % 3 == 1:
                     marks = face_landmarker.detect_for_video(camera_image, int(now * 1000) + 1)
                     expression = summarise_expression(marks.face_blendshapes[0]) if marks.face_blendshapes else None
+                    raw_gaze = gaze_from_mesh(marks.face_landmarks[0]) if marks.face_landmarks else None
+                    gaze_smooth.append(raw_gaze) if raw_gaze is not None else gaze_smooth.clear()
+                    gaze = ({"x": round(sum(g[0] for g in gaze_smooth) / len(gaze_smooth), 4),
+                             "y": round(sum(g[1] for g in gaze_smooth) / len(gaze_smooth), 4)}
+                            if gaze_smooth else None)
                 detections = []
                 for index, landmarks in enumerate(hand_result.hand_landmarks):
                     category = hand_result.handedness[index][0]
@@ -248,6 +294,9 @@ async def run(args):
                         preview["faces"] = faces
                     if face_landmarker is not None:
                         preview["expression"] = expression
+                        preview["gaze"] = gaze
+                    if object_detector is not None:
+                        preview["object"] = detected_object
                     preview["hands"] = hands
                     preview["hand_tracking"] = True
                     preview["control_epoch"] = transport.epoch
@@ -320,10 +369,12 @@ def main():
     parser.add_argument("--templates", default=str(ROOT / "data" / "templates" / "gestures.json"))
     parser.add_argument("--drawn-templates", default=str(ROOT / "data" / "templates" / "air-drawing.json"))
     parser.add_argument("--face-model", default=str(ROOT / "models" / "blaze_face_short_range.tflite"))
-    parser.add_argument("--expression-model", default=str(ROOT / "models" / "face_landmarker.task"))
+    parser.add_argument("--expression-model", default=str(ROOT / "models" / "face_landmarker.task"),
+        help="Also enables gaze: both reuse this one Face Landmarker instance")
     parser.add_argument("--face-id-detector", default=str(ROOT / "models" / "face_detection_yunet_2023mar.onnx"))
     parser.add_argument("--face-id-model", default=str(ROOT / "models" / "face_recognition_sface_2021dec.onnx"))
     parser.add_argument("--face-id-interval", type=float, default=0.4, help="Seconds between face identification samples")
+    parser.add_argument("--yolo-model", default=str(ROOT / "models" / "yolov8n.pt"), help="Run tools/download_yolo_model.py first")
     parser.add_argument("--threshold", type=float, default=0.72, help="Initial hypothesis; evaluate using held-out captures")
     parser.add_argument("--no-preview", action="store_true", help="Send live video and coordinates to the browser without a native preview window")
     parser.add_argument("--max-frames", type=int, default=0, help="Optional bounded hardware diagnostic; zero runs until stopped")

@@ -303,3 +303,294 @@
 - Model: `tools/download_expression_model.py`; setup and one-click start include it.
 - Tests: 215 Python tests (12 new, synthetic scores) and 16 browser tests pass; build passes. Live: blendshape features streamed and a calm face classified as neutral. Per-emotion accuracy with participants remains to be measured.
 
+## 2026-12-18 Merge with Borhm's Face ID/expression; gaze tracking added on top
+
+- Team asked (chat + a formal `DentaVerse_Team_Brief.pdf`) for more features than the rubric requires, given an 8-person team. By the time this branch was ready to land, Borhm had already pushed `backend/faceid.py` (OpenCV YuNet + SFace) and `backend/expression.py` (MediaPipe Face Landmarker blendshapes) straight to main — a stronger, already-tested implementation of the same two features this branch had built independently. Kept Borhm's Face ID and expression as the only implementation; dropped this branch's parallel path (`backend/face.py`'s `FaceIdentity`/`EmotionTracker`, the `face_enroll`/`face_login` actions, `IdentityPanel.jsx`'s `FaceIdPanel`, `tests/test_face_identity_engine.py`, `tools/download_face_landmarker_model.py`) rather than keep two Face ID systems or two conflicting `faces` tables.
+- Brought forward the one thing only this branch had: gaze tracking. The vision worker now computes a small `{x, y}` gaze estimate from iris-vs-eye-corner landmarks using the same `FaceLandmarker` instance `backend/expression.py` already runs for blendshapes (no second model load, no 478-point payload) and sends it in `POSE_FRAME`. `Engine._pose` validates it and `apply()` stores it in its own `state["gaze"]` key (separate from `state["face"]`, which stays Borhm's Face ID state) and appends it to the same CSV gaze log (`Store.log_gaze`, no source image). `PosePreview.jsx` keeps its gaze dot, now reading `state.gaze`. `tools/replay_gaze.py` (text replay) and `tools/experiment_timing.py` (synthetic 5-user timing script, explicitly labelled as not measured human performance) carry over unchanged.
+- Also brought forward the unrelated `matplotlib` core-dependency fix (commit 0885591) that predates both Face ID commits.
+- Still deferred, for the reasons already on record: dynamic tool add/delete, the licensed multi-tissue anatomical remodel, Unity+VR+joystick, and the team brief's full task-warning/heatmap/replay evaluation pipeline.
+- Verification after the merge, with vision extras installed (`pip install -r backend/requirements.txt`): `.venv/Scripts/python.exe -m pytest -q` -- 219 passed, 0 skipped (added `tests/test_gaze.py`, 4 tests, covering the new `state["gaze"]` key, its validation and its CSV log, since the branch's own gaze tests were deleted with `backend/face.py`); `npm --prefix frontend run build` -- succeeds; `npm --prefix frontend run test:e2e` -- 16/16 passed.
+- No physical webcam is available in this environment (`cv2.VideoCapture(0)` does not open), so a live Face ID sign-in / expression / gaze-dot trial by hand could not be run here -- per AGENTS.md, that is not claimed as done. What was verified instead: `tools/check_vision_runtime.py` (pose + hand model init and blank-frame inference); the shared `FaceLandmarker` (`models/face_landmarker.task`, the same instance `backend/expression.py` and the new gaze code both read) loads and runs cleanly on a blank frame; and `gaze_from_mesh` (`backend/workers/vision.py`) against hand-built landmark coordinates -- centered irises give ~(0, 0), an iris shifted toward the outer eye corner gives a clearly positive x. A real camera run of Face ID sign-in, an expression change and the gaze dot is still owed before this is called fully verified.
+
+## 2026-12-18 New feature: learner progress report (EXTRA-REPORT-01)
+
+- Added a real editable-Figma-file follow-up item that is purely software and needed no human/hardware evidence: a printable learner progress report built only from data the Store already persists (quiz attempts, saved session journal entries) -- no simulated activity.
+- `backend/report.py` (`render_progress_report`) renders a self-contained HTML page: best quiz score, full quiz history table, journal entries with reflections, all HTML-escaped. `Store.quiz_history(user_id)` and `Store.user(user_id)` are new read helpers backing it.
+- Route: `GET /api/report/{user_id}` (404 for an unknown or guest learner, since guests have no stored account). Frontend: "Open progress report" link on the Session journal page (hidden for the guest profile), opening the report in a new tab -- a user can print it to PDF from the browser.
+- Tests: `tests/test_report.py` (3 new) -- quiz history ordering and user lookup, best-score/escaping/checkpoint rendering, and the empty-history case. Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 249 passed. `npm --prefix frontend run build` -- succeeds.
+
+## 2026-12-19 More real features: CSV export, content audit trail, accessibility, journal search
+
+- `GET /api/leaderboard.csv`: every learner's best quiz result as a downloadable CSV, for an instructor grading a class. Exposed as "Export leaderboard as CSV" on the quiz results screen, visible only to the demonstrator profile.
+- Content accountability: `content_items` create/update/delete now append to a new `content_revisions` table (who changed what, and when) via `Store._log_revision`; `Store.content_history(context, layer)`. `GET /api/content-history/{context}/{layer}` exposes it; an "Edit history" link sits next to each editable teaching text, demonstrator-only.
+- Accessibility: a standard "Skip to main content" link (hidden until focused) targeting the existing `main-shell` wrapper, for keyboard and screen-reader users who would otherwise tab through the whole sidebar on every page.
+- Session journal: a client-side search box filters saved reflections by note text, so a learner with many saved sessions can find one again.
+- Tests: `tests/test_report.py` (+1, CSV formatting) and `tests/test_content_crud.py` (+1, revision ordering and captured titles). Full suite: 251 passed. `npm --prefix frontend run build` and `npm --prefix frontend run test:e2e` both succeed.
+- High-contrast mode: a persisted (localStorage) toggle in Preferences that applies a `.high-contrast` class with stronger borders/colour to the whole app, for low-vision or bright-room viewing. Build and `test:e2e` re-run clean afterwards (251 Python tests also still pass).
+
+## 2026-12-19 Deterministic bimanual tracking-loss replay grid (EXTRA-REPLAY-01)
+
+- Mahmoud's co-authored paper ("DentaVerse: A Context-Aware Bimanual Gesture Interface...", to be submitted alongside this project) reports a 288-run deterministic fault-injection study on a comparable Coordinator-Worker hand pipeline, isolating how bimanual control behaves when one hand's tracking is omitted or goes stale. Our own repository had no equivalent study, so `tools/bimanual_replay.py` adds one for OUR unmodified code: `backend.hands.HandTracker`, `backend.hands.validate_hands`, `backend.hand_control.HandControl`, run end to end on synthetic 21-landmark two-hand sequences (no camera, no transport, no browser), exactly as the paper's own methodology bypasses those layers.
+- Factorial grid: affected hand (left/right) x movement direction x step size (0.01/0.02 image widths per sample) x altered samples (1/3/6/12) = 32 configurations, each replayed under 3 conditions (continuous baseline, omitted, repeated-stale landmarks) = 96 deterministic replays. Running the grid twice gives a bit-identical report (`tests/test_bimanual_replay.py::test_full_replay_grid_is_deterministic_and_matches_recorded_baseline`).
+- Real measured results on our code (`deliverables/bimanual-replay-result.json`): omitting the affected hand freezes its coordinate in 32/32 (100%) of runs while the opposite hand matches its continuous reference exactly in 64/64 (100%) checks -- the same per-hand isolation property the paper reports. Repeating stale landmarks, our architecture's anchor-relative control produces a first-return step *smaller* than continuous (median ratio 0.88 to 0.76 as altered samples grow from 1 to 12), the opposite of the paper's up-to-13x overshoot -- a genuine, honestly-reported difference traceable to our anchor-delta design rather than their frame-to-frame position filter, not a copy of their number.
+- Tests: `tests/test_bimanual_replay.py` (3 new: freeze-and-isolation, stale-landmark return step, full-grid determinism). Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 254 passed. No frontend files touched, so no rebuild was needed.
+- This is a controller-level, synthetic-input study, not a human-subjects or live-camera result -- per `AGENTS.md`, it is not claimed as either.
+
+
+## 2026-12-19 Dynamic add/remove instrument (EXTRA-INSTRUMENT-01)
+
+- Replaced the hardcoded `{"hand", "mirror", "explorer"}` tool tuple repeated across `backend/engine.py` with one `TOOL_KINDS` registry constant, so adding or removing an instrument is a one-line change plus its geometry/bounds in `frontend/src/instruments.js`, not a multi-file hunt.
+- Added one real new instrument through that registry: a periodontal probe (thinner, straighter tip than the explorer, its own `PROBE_BOUNDS` collision volume and `PROBE_CURVE` geometry). Extended `frontend/src/Specimen.jsx`'s contact-probing, boundary-collision readout, and "touch visible surface" / "mark contact" actions to cover it the same way they already covered the explorer (they had been gated to `tool === "explorer"` only).
+- Verified in-browser against the real dev build, not just unit tests: selecting the probe from the instrument tray, toggling it off, cycling through all four tools, dragging it onto the tooth, "Touch visible surface" snapping the tip to the mesh, the boundary-collision message firing correctly, and "Mark contact" recording a real contact point.
+- Tests: `tests/test_engine.py::test_probe_instrument_is_a_registered_tool` (registry membership, select/toggle/cycle through TOOL_KINDS, unknown-tool rejection, tool_help text). Updated `tests/test_wave.py`'s hardcoded 3-tool wave-cycle sequence to the new 4-tool order.
+- Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 255 passed. `npm --prefix frontend run build` -- clean. `npm --prefix frontend run test:e2e` -- 16 passed (no regressions from extending the explorer-only gates).
+- The other three previously-deferred rubric rows (multi-tissue anatomical model, Unity/VR integration, formal warning-rule system) remain genuinely blocked by non-code constraints -- licensed anatomical content, VR hardware, and a team scope decision respectively -- not by missing engineering effort; left honestly at 0%/Deferred rather than fabricated, per `AGENTS.md`.
+
+## 2026-12-19 Browser-camera hand-tracking bridge (EXTRA-AR-BRIDGE-01)
+
+- The hosted demo's AR/hand-tracking features never worked for a remote visitor: `backend/supervisor.py`'s vision worker is a local subprocess that opens `cv2.VideoCapture` on whichever machine runs the FastAPI process, and the shared VPS has no physical camera. Confirmed by reading `backend/workers/vision.py` end to end, not guessed.
+- Added a second, independent ingestion path that needs no local Python camera worker: a new `/ws/camera` websocket in `backend/app.py` accepts only raw 21-point hand-landmark JSON (never an image) from the browser's own MediaPipe Tasks-Vision `HandLandmarker`, running as WASM inside the visitor's browser tab (`frontend/src/BrowserCamera.js`), self-hosted from this app's own domain (`frontend/public/models/hand_landmarker.task`, `frontend/public/wasm/`) rather than a third-party CDN. `backend/browser_vision.py` validates the untrusted shape (at most 2 hands, exactly 21 points, bounded finite coordinates) before it ever reaches the pipeline.
+- The validated detections are run through the exact same, unmodified `backend.hands.HandTracker` the local camera worker already uses, producing identical processed hand state, which is then wrapped in a `POSE_FRAME` `Message` and dispatched through the existing `Hub.dispatch()`/`Engine._apply_hand_frame()` path -- no new state machine, and the local-camera-subprocess path is untouched.
+- Wired into the UI: `CameraSetup.jsx` now offers "Use this device's camera" as the primary option (works on the hosted demo, any visitor's own browser), with the old local Python-worker flow moved into a collapsed "advanced" section for development/grading use (still needed for body-pose gesture/air-draw mode, which this bridge does not cover -- hand-mode bimanual control is the scope here).
+- Tests: `tests/test_browser_vision.py` (10 new) -- validator rejection cases (bad handedness, wrong landmark count, non-finite coordinates, too many hands), and an end-to-end test proving synthetic browser-sourced detections, run through `validate_browser_detections` -> `HandTracker.update` -> `Hub.dispatch`, actually rotate the specimen through the real, unmodified pipeline.
+- Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 277 passed. `npm --prefix frontend run build` -- clean (adds `@mediapipe/tasks-vision`; the bundle crosses Vite's 500 KB chunk-size warning, not yet code-split -- functional but worth a follow-up). `npm --prefix frontend run test:e2e` -- all passing, no regressions.
+- Not yet done: no real end-to-end verification on an actual device camera happened in this environment (no webcam available here) -- the backend path is proven with synthetic data; the browser-side capture/model-loading code should be smoke-tested on a real device before relying on it for grading.
+
+## 2026-12-19 Formal warning-rule system (EXTRA-WARNING-01)
+
+- Previously deferred as "needs a separate team decision on priorities" -- the team has since agreed any project-improving work is welcome, unblocking it. Found the actual spec in the team's own brief (`DentaVerse_Team_Brief.pdf`, shared on the user's Desktop): three comparison display modes (A silent/off, B distance-based, C predictive) evaluated against five synthetic acceptance scenarios (approach, retreat, parallel pass, tool switch, jitter near the boundary), with a no-participant-identity attempt-level event log.
+- Implemented the scoped, code-only version the brief itself calls for before any human trial: `backend/warnings_engine.py` (`WarningTracker`) computes distance to a fixed training danger zone near the tooth's cervical margin (not a licensed nerve/pulp segmentation -- an illustrative zone, consistent with the project's existing dentin/pulp illustrative-view disclosure), classifies it `safe`/`caution`/`violation` per mode, and for predictive mode extrapolates the short-term trajectory to warn before actual proximity does.
+- `tools/warning_study.py` runs the brief's five scenarios x all three modes (15 deterministic attempts) against the unmodified `WarningTracker`, writes `data/warning_study.csv` (attempt code, scenario, mode, task, tool, timestamp, tracking state, position, distance, predicted distance, level, warned, violation -- no name/ID columns, gitignored), and reports pass/fail per scenario against its expected outcome. All 15/15 pass.
+- Tests: `tests/test_warnings_engine.py` (10 new -- mode validation, silent counting in mode A, distance-mode early warning, retreat never violating, a far parallel pass staying safe, predictive mode warning no later than distance mode on the same approach, tool-switch history reset, jitter near the boundary never relaxing back to "safe"). `tests/test_warning_study.py` (2 new -- every scenario x mode check passes, and the CSV header has no participant-identifying column).
+- Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 277 passed (12 more than before this feature). No frontend changes, so no rebuild was needed for this part.
+- Scope, stated honestly: this is a code-level acceptance study on synthetic tip paths -- exactly the kind of evidence `AGENTS.md` and the brief itself distinguish from a live human trial. Live-wiring the warning tracker into the real-time 3D session (streaming the actual Three.js tool-tip position per frame) is a natural next step and is not yet built.
+
+## 2026-12-19 In-app Gesture guide fixes + checked for an open multi-tissue tooth dataset
+
+- `frontend/src/App.jsx`'s Gesture guide screen was stale: the wave-cycle description still said
+  "No instrument → Mirror → Explorer → No instrument", missing the Probe tool added earlier
+  (EXTRA-TOOL-01). Fixed the text, and added a card for the two-hand pinch-zoom gesture, which
+  was documented nowhere on that screen. Added a notice naming all four instruments and pointing
+  at the live Boundary warnings picker. `docs/how-to-use.md` updated to match (explicit wave-cycle
+  order, a pinch-zoom line in the gesture section).
+- Searched for a real, redistributable, openly-licensed dataset that segments a tooth into
+  separate enamel/dentin/pulp meshes, to see whether the "illustrative" Dentin/Pulp views
+  (frontend/public/models/ATTRIBUTION.md) could be replaced with real segmented anatomy. Result:
+  nothing qualifies. Candidates checked: a GitHub nnU-Net segmentation model operating on raw
+  micro-CT volumes rather than a released mesh dataset with an unconfirmed license
+  (MicroCT-Tooth-Tissue-Segmentation); a CC-BY-licensed analysis *protocol*, not a mesh dataset
+  (Zenodo 23932193); Open-Full-Jaw, whose own GitHub license metadata is a non-standard "other"
+  license and which does not actually split tooth tissue into enamel/dentin/pulp; CTooth, which is
+  access-gated CBCT data with no enamel/dentin/pulp split; Teeth3DS, which is explicitly
+  CC BY-NC-ND (non-commercial, no-derivatives) and therefore disqualified outright. Every
+  candidate with a clear permissive license doesn't separate the tissues, and every one that does
+  separate them has no confirmed redistributable license. The Dentin/Pulp views stay labelled
+  illustrative, honestly, rather than swapped for a dataset that doesn't actually clear licensing.
+
+## 2026-12-19 Live-wiring the warning-rule system into the real-time session
+
+- Closed the gap flagged in the previous entry ("live-wiring it into the real-time 3D session is a
+  natural next step, not yet built"): `Engine._update_warning` (backend/engine.py) now streams the
+  actual `session["tool_position"]` into a `WarningTracker` instance every hand-tracking frame
+  during real play, not just inside `tools/warning_study.py`'s offline synthetic runner.
+- Active only while a real instrument (not the bare "hand" tool) is selected on the live workbench,
+  unpaused; the tracker resets whenever the tool or the selected tooth changes, so stale velocity
+  history never carries over into a new approach.
+- A new `warning_mode` UI action (backend/engine.py) lets the browser switch between the brief's
+  three modes (off/distance/predictive) live; `frontend/src/HandControls.jsx` adds a "Boundary
+  warnings" picker and a caution/violation banner, styled in `frontend/src/styles.css`.
+- `tests/test_live_warning.py` (7 new tests): unavailable without an instrument selected, safe far
+  from the zone, violation at the zone center, tool-switch resets tracker history, pausing hides the
+  warning, mode can be set from the browser and rejects unknown modes, off mode never surfaces a
+  message even on violation.
+- Full suite: 284 passed (was 277). `npm run build` stays clean.
+- `docs/how-to-use.md` updated to describe the live warning banner and mode picker instead of
+  calling it "not yet in the UI".
+
+## 2026-12-19 Figma secondary-screen navigation fidelity
+
+- The remaining gap on the "Implementation of Figma Interface" rubric row was that 9 of the 17 screens (Session setup, Bluetooth, Preferences, Gesture guide, Session review, Journal empty/saved, Camera unavailable, Studio advanced) had the sidebar rail but no navigation items inside it -- a flat/representative subset, not the full depth the Studio and Anatomy atlas screens already had.
+- Fixed with the Figma MCP's `use_figma` plugin-API tool (not a pasted flat image): cloned the real 6-item navigation node group (frame + text pairs) from the Studio screen into each of the 9 secondary screens, then set the correct item's fill to the Active-variant color per screen (e.g. "Preferences" highlighted on the Preferences screen, "Session journal" highlighted on both Journal screens and Session review), leaving the rest at the Default fill.
+- Verified by rendering two of the nine screens (Session setup, Preferences) via `get_screenshot` and visually confirming the full nav list renders with the correct item highlighted, not just added nodes with no visible effect.
+- Rubric updated: "Implementation of Figma Interface" and the extra "Editable real Figma file" row both moved from 95% to 100%.
+
+## 2026-12-19 Selectable tooth-type specimens, automatic voice announcements, voice commands
+
+- Generalized the single hardcoded FDI-16 molar activity into a catalog (`backend/specimens.py`)
+  of 7 real CC BY 4.0 University of Dundee, School of Dentistry models from the same GitHub
+  mirror already used for the original molar (6 new: a two-root-canal molar variant, a second
+  molar, a premolar, an incisor, an upper canine, a lower canine), selectable from a new Atlas
+  picker (`frontend/src/App.jsx`'s `specimen-picker-card`). `selected_tooth` became a catalog
+  string key (`"molar_16"`, `"canine_13"`, ...) with a transparent legacy-int-16 alias in both
+  the `select_tooth` action and the saved-session restore path, so existing tests and real saved
+  sessions keep working unchanged.
+- Visually verified in a real browser (not just code review): the canine and lower-canine
+  specimens render with the correct single-cusp crown shape and crown-up orientation, distinct
+  from the molar's multi-cusp crown.
+- Honest limitation, stated in `backend/specimens.py`'s own docstring and the Atlas picker's
+  copy: the FDI-style key suffixes on the non-molar specimens (e.g. `canine_13`, `premolar_14`)
+  are illustrative labels I chose, not independently verified against each source model's real
+  FDI side -- only `mandibular_left_canine.glb` names its own side in its Sketchfab title.
+- A real, redistributable whole-jaw (mandible/maxilla) model was searched for and not found: the
+  same GitHub mirror's own README states large jaw/TMJ models are intentionally excluded,
+  confirmed by direct download attempts (both the two most likely filenames 404). A full-arch
+  model exists on Sketchfab directly but isn't mirrored here in redistributable form, so "play
+  with the whole jaw" from the user's request is not implemented -- no real licensed asset found,
+  documented rather than faked.
+- Added automatic spoken announcements (`useAutoAnnounce`, `frontend/src/ContextLayer.jsx`): any
+  context banner (confusion/fatigue/mood/audience/gaze-wandering) or a live danger-zone warning
+  now speaks itself as soon as it appears, without waiting for an explicit "Read aloud" click;
+  muted by the same voice toggle as narration. Added a mic button (`VoiceCommandButton`) for a
+  small fixed set of spoken commands (shortcuts, quiz, pause/resume, journal, atlas, mute) via the
+  browser's own SpeechRecognition API; hidden where that API isn't available rather than failing
+  silently.
+- Self code-review pass (`/code-review high` scoped to this session's diff) found and fixed 5 real
+  issues before shipping: the mic button's SpeechRecognition instance was being torn down and
+  recreated on every periodic state broadcast (~every 0.2s), aborting listening before a user
+  could finish a command; `useAutoAnnounce` only ever read the first of several simultaneous
+  banners, silently dropping a second one; journal entries saved before this change stored the raw
+  FDI int 16 and lost their label under the new string-keyed lookup; `select_tooth` could raise a
+  raw `TypeError` instead of a clean `ValueError` for a non-hashable payload; and the voice-command
+  matcher's broad "help" pattern could shadow a more specific command in the same sentence. All
+  fixed and re-verified.
+- Also fixed two pre-existing e2e issues surfaced while checking CI, not caused by this change but
+  found while investigating a user-reported CI failure: one heading assertion needed updating for
+  the new dynamic specimen label, and the synthetic-sensor test needed to expand the local-camera
+  `<details>` (it remounts collapsed every time Session setup is re-entered) before reaching its
+  "Stop camera" button.
+- Diagnosed, but could not fix myself (no secret-write access on the team's repo), a genuinely
+  pre-existing CI failure unrelated to any of the above: `Deploy DentaVerse demo` fails on every
+  push on both the team repo and this fork with `Error loading key "...": error in libcrypto` --
+  the `TEKERS_DEPLOY_SSH_KEY` secret is stored in a form OpenSSL can't parse (most likely pasted
+  with CRLF line endings). Needs the secret re-set from the team repo's own settings.
+- Full suite: `.venv/Scripts/python.exe -m pytest -q` -- 284 passed. `npm --prefix frontend run
+  build` -- clean. `npm --prefix frontend run test:e2e` -- 16/16 passed.
+- Not yet done: no code-split for the frontend bundle (still one ~1.15 MB chunk, a pre-existing
+  warning, not something this change introduced or fixed); the flaky-looking e2e failure reported
+  by CI before this entry turned out to be two genuine test bugs (fixed above), not actual flake.
+
+## 2026-12-19 Visual design pass: button affordance, fluid type, new palette, real dark theme
+
+- First pass: several interactive controls (icon-button, voice-toggle, mic-toggle,
+  pointer-toggle, context-chip, gate-option, quiz-option) had zero CSS beyond the global
+  button reset, so they rendered as plain unstyled text with no visible affordance. Gave
+  each a real pill/card treatment with hover and selected/correct/wrong states. Bumped the
+  smallest label sizes (7-9px, below any readable floor) by 2px and the root font-size
+  14px -> 15px. Added an auto-rotating 3D tooth on the Studio landing hero and a subtle
+  rise-in on card mount (prefers-reduced-motion respected).
+- Second pass, on the user's explicit request for a full new palette and fluid sizing:
+  expanded `:root` into a real token set (surfaces, a terracotta/coral secondary accent
+  distinct from the existing sage/lime identity, semantic success/warning/danger colors,
+  a clamp()-based fluid type and spacing scale) and converted the large display numbers
+  that had no existing responsive breakpoint coverage to clamp(). Replaced the stray
+  `var(--forest)d9` (invalid CSS -- a var can't carry a hex alpha suffix) with
+  `color-mix()`.
+- Found and fixed a real, user-flagged regression while doing this: night mode
+  (`frontend/src/phase3.css`, local time 21:00-05:00) was implemented as a blanket
+  `filter: invert(1) hue-rotate(180deg)` over every light surface -- which is why it
+  looked muddy/washed out rather than designed, since it inverts every hue
+  indiscriminately rather than choosing dark colors on purpose. Replaced it with a real
+  hand-authored dark theme that overrides the same custom properties the light theme
+  already uses (`--enamel`/`--paper`/`--line`/`--muted`/`--accent`/`--focus`/etc), so the
+  existing component CSS reflows into a genuine dark theme with no filter at all. This
+  surfaced a second latent bug: several cards/chips had a *fixed* light background
+  (`#e8e9df`, `#eaeee0`, `#e6eadc`, quiz correct/wrong states, etc.) with no explicit text
+  color, relying on inherited body text to always be dark -- under the new theming that
+  inherited color now flips to light at night, so those fixed-light surfaces went
+  unreadable. Audited the whole stylesheet programmatically for "light literal background,
+  no explicit color in the same rule" and gave each one its own fixed dark text color.
+  Split the overloaded `--forest` token in two: `--forest` stays a deliberately-dark panel
+  color in both themes (brand mark background, avatar, stage chrome -- same reasoning the
+  old filter already carved out for "the 3D stage is already dark and never filtered"),
+  `--ink` is the text/icon foreground that flips to light at night.
+- Replaced the rotated-Unicode-character logo mark with a real small SVG tooth icon
+  (the user disliked the glyph specifically), and swapped the font pairing from DM
+  Sans/Manrope to Fraunces (headings) + Inter (body) for a more distinctive, less
+  templated look (also an explicit user request).
+- Ran an independent second-opinion review via the actual Codex CLI (`codex exec`,
+  confirmed installed and logged in on this machine -- an earlier claim in this session
+  that no Codex CLI was available was wrong), attaching real screenshots rather than just
+  the diff. It flagged low-contrast muted/nav text (several labels used a hardcoded
+  literal grey instead of the themed `--muted` token, so they didn't flip readable at
+  night -- fixed, same root cause as above) and lime-green overuse across unrelated
+  controls (the mic/voice/pointer toggles' "on" state now uses the coral accent instead,
+  reserving lime strictly for the primary CTA and correct/selected states).
+- Verified in the browser at mobile (375px), tablet (768px) and desktop widths, in both
+  night and day theme, including actually answering a quiz question to see the
+  correct/wrong states render. 284/284 backend tests, 16/16 e2e, clean build throughout.
+- Not yet done: this was a broad pass, not an exhaustive one -- the programmatic
+  light-background/no-color scan only catches a plain literal hex background in the same
+  rule block, so a similar bug hiding behind a CSS variable or a conditional class could
+  still exist unaudited elsewhere in the ~2500-line stylesheet.
+
+## 2026-12-19 Follow-up: duplicate-selector cascade bug, live contrast audit, playful pass
+
+- Found the real reason several of the fixes above weren't fully taking effect in the
+  browser: `frontend/src/phase3.css` (which `main.jsx` imports *after* `styles.css`, so it
+  wins every tied-specificity conflict) had its own older, independent copies of
+  `.context-chip`, `.voice-toggle`, `.quiz-option` and `.icon-button` with stale hardcoded
+  colors and sizing -- these silently overrode the versions in `styles.css` that this
+  session had actually designed and tested. Removed the duplicated properties from
+  `phase3.css`, keeping only what it uniquely contributed (`.quiz-option:disabled`,
+  `.quiz-option span`, the `.quiz-options` grid, etc.).
+- Caught this, and a second real bug, by scanning the *live rendered* page with a
+  WCAG-contrast script (computed `color` vs. the nearest opaque ancestor background,
+  not a static grep) rather than only grepping the stylesheet source -- the earlier static
+  scan could only catch a literal hex background with no explicit `color` in the same
+  rule, so it missed anything mediated by a CSS variable. That caught the primary CTA
+  button (`.button`, used for every "Inspect specimen" / "Open anatomy atlas" / "Next
+  question" action): it had no explicit text color, so it inherited the theme-flipping
+  `--ink`, which goes light at night -- against the always-bright-lime `--focus`
+  background. Contrast ratio was 1.16:1 (user-reported: "في خطوط مش بتوضح بسبب لونها مع
+  خلفيتها"). Gave it a fixed dark literal color instead. Also fixed several `.nav-item` /
+  `.topbar-copy` / `.hero-copy p` / `.inspector p` / `.text-button` labels that had their
+  own hardcoded muted-grey literal instead of the themed `--muted` token.
+- Per the user's request for "a nice, somewhat playful/cartoonish educational style":
+  bumped card/button border-radius from a sharp 5-7px to a friendlier 14px across the
+  board, added a small hover/press bounce to the primary button, and made the quiz answer
+  badges circular "game token" markers instead of square tags.
+- Had the actual Codex CLI (`codex exec -s workspace-write`, not just a read-only review
+  this time) apply its own small playful touches directly to the CSS, scoped to avoid
+  redoing or undoing this session's work: a tactile inset/hover/press treatment plus a
+  spring-eased "pop" animation on tooth-map tile selection, a friendlier asymmetric rounded
+  badge for the Studio guided-exercise tooth emblem, and clearer lime/coral side markers
+  with a reduced-motion-safe reveal pop on quiz correct/wrong feedback.
+- Re-verified with the same live contrast script across Studio, Atlas and Quiz after all
+  of the above: no remaining failures. 284/284 backend tests, 16/16 e2e, clean build.
+- Deploy status unchanged and re-checked today: the "Deploy DentaVerse demo" workflow's
+  latest run on `Ma7moud-Mansour/-DentaVerse` is still `conclusion: failure` -- the live
+  site at dentaverse.tekers.tech is still the stale pre-existing manual deployment, not
+  this branch's work. Still blocked on the same two things as before: no admin access to
+  reset the origin repo's `TEKERS_DEPLOY_SSH_KEY` secret, and the equivalent action on the
+  user's own fork is held for the user's explicit approval by Claude Code's own safety
+  classifier rather than retried through a workaround.
+
+## 2026-12-20 Visual QA follow-up: interaction states, contrast, and duplicated control CSS
+
+- Completed a source-driven pass over every component and stylesheet in `frontend/src`.
+  Verified every referenced local model/task asset resolves under `frontend/public`; no missing
+  icon or illustration file reference was found. The Dundee creator/license attribution and the
+  pending anatomy-review notice in `Specimen.jsx` were intentionally left unchanged.
+- Replaced the decorative Unicode placeholder on the Studio guided-exercise card with a small
+  in-app tooth-and-spark inline SVG, using the product's coral linework rather than an external
+  image or icon library.
+- Added explicit hover and keyboard-focus treatments for controls that were missing an authored
+  affordance: workbench rail controls, stage reset/toolbar controls, segmented layer/tool choices,
+  text actions, banner actions, summaries, the high-contrast toggle, phone-gate choices and the
+  on-screen keyboard. The welcome overlay is now a real dismiss button, so it is keyboard
+  reachable rather than a click-only decorative `div`.
+- Removed the remaining duplicated base rules for `.context-chip`, `.voice-toggle`, and
+  `.pointer-toggle` from late-loading Phase/hand stylesheets. Their shared definitions now have
+  one source of truth in `styles.css`, preventing the import order from silently changing their
+  dimensions, colors, or interaction states.
+- Corrected dark-theme contrast hazards where a fixed light surface could inherit the
+  night-mode light foreground, including selected segments, active checkpoints, stage controls,
+  pose overlay controls and hand indicators. Also converted secondary copy to themed foreground
+  tokens where it must adapt between day and night, and made the high-contrast mode explicitly
+  reset its surface and foreground tokens.
+- Verification: project-local Vite production build succeeded (`frontend/node_modules/.bin/vite.cmd build`).
+  `npm --prefix frontend run build` itself could not be invoked because this machine's global npm
+  launcher is missing `npm-cli.js`; the successful local Vite build exercises the same configured
+  frontend build. It retains the pre-existing single-chunk size warning (~1.15 MB), with no build
+  errors. The Impeccable detector reported only the intentional existing Inter/Fraunces pairing
+  and existing bounce motion; the detector's feedback-card side-border finding was fixed.

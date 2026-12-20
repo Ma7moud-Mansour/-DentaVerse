@@ -51,7 +51,7 @@ test("manual learning flow saves a reflection and switches context without shari
   await page.getByRole("button", { name: "Clear search" }).click();
   await page.getByRole("button", { name: "Inspect specimen" }).click();
   await expect(
-    page.getByRole("heading", { name: "Upper right first molar", exact: true }),
+    page.getByRole("heading", { name: "Maxillary first molar (FDI 16)", exact: true }),
   ).toBeVisible();
   await expect(page.locator("canvas")).toBeVisible();
   await expect(page.locator(".specimen-stage .specimen")).toHaveAttribute(
@@ -301,6 +301,9 @@ test("synthetic sensor coordinates drive calibration, capture feedback and track
     await page
       .getByRole("button", { name: "Session setup", exact: true })
       .click();
+    // The local Python camera worker's controls (incl. "Stop camera") sit inside a
+    // collapsed <details>, demoted below the browser-camera-bridge's own buttons.
+    await page.getByText("Use a local Python camera worker instead").click();
     await expect(
       page.getByRole("button", { name: "Stop camera", exact: true }),
     ).toBeEnabled();
@@ -494,6 +497,8 @@ test("synthetic sensor coordinates drive calibration, capture feedback and track
     await page
       .getByRole("button", { name: "Session setup", exact: true })
       .click();
+    // Re-navigating remounts the collapsed <details>; expand it again.
+    await page.getByText("Use a local Python camera worker instead").click();
     await page
       .getByRole("button", { name: "Stop camera", exact: true })
       .click();

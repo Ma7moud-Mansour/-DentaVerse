@@ -13,46 +13,8 @@
 .context-bar::-webkit-scrollbar {
   display: none;
 }
-.context-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10px;
-  font-weight: 550;
-  white-space: nowrap;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  color: #4d5b53;
-  transition:
-    background 0.3s,
-    color 0.3s,
-    border-color 0.3s;
-}
-.context-chip.on {
-  background: #e6f2cf;
-  border-color: #c3dc8f;
-  color: #2b4a1e;
-}
-.context-chip.warn {
-  background: #fbe3d6;
-  border-color: #eab79b;
-  color: #7a3414;
-}
-.voice-toggle {
-  border: 1px solid var(--line);
-  background: var(--paper);
-  border-radius: 50%;
-  width: 32px;
-  height: 32px;
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-}
-.voice-toggle[aria-pressed="true"] {
-  background: var(--focus);
-}
+/* Shared context-chip and voice-toggle rules live in styles.css. Keeping their
+   base styles in one file avoids an import-order-dependent cascade. */
 .context-banners {
   display: grid;
   gap: 1px;
@@ -89,6 +51,10 @@
   font-size: 11px;
   font-weight: 600;
 }
+.banner-actions button:hover:not(:disabled),
+.banner-actions button:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
 @keyframes banner-in {
   from {
     transform: translateY(-6px);
@@ -116,6 +82,14 @@
   backdrop-filter: blur(8px);
   animation: splash-fade 2.8s ease forwards;
   cursor: pointer;
+  width: 100%;
+  border: 0;
+  font: inherit;
+  text-align: inherit;
+}
+.welcome-splash:hover,
+.welcome-splash:focus-visible {
+  background: rgb(24 37 33 / 0.78);
 }
 .welcome-card {
   text-align: center;
@@ -293,6 +267,16 @@
   font-weight: 600;
   padding: 6px 0;
 }
+.fine-controls > summary:hover,
+.fine-controls > summary:focus-visible,
+.inspector summary:hover,
+.inspector summary:focus-visible,
+.camera-advanced summary:hover,
+.camera-advanced summary:focus-visible {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 .fine-controls > summary::-webkit-details-marker {
   display: none;
 }
@@ -377,45 +361,14 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
-.quiz-option {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  padding: 18px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--paper);
-  font-size: 15px;
-  min-height: 76px;
-}
-.quiz-option:hover:not(:disabled) {
-  border-color: #8fb34a;
-  transform: translateY(-1px);
-}
+/* base/hover/correct/wrong styling for .quiz-option lives in styles.css --
+   this used to redeclare them here with a stale oversized min-height/padding
+   that won the cascade, which is why answer rows looked huge and empty. */
 .quiz-option:disabled {
   cursor: default;
 }
-.quiz-option kbd {
-  font:
-    600 11px "DM Sans",
-    sans-serif;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  padding: 2px 7px;
-}
 .quiz-option span {
   flex: 1;
-}
-.quiz-option.correct {
-  background: #e6f2cf;
-  border-color: #8fb34a;
-  opacity: 1;
-}
-.quiz-option.wrong {
-  background: #fbe3d6;
-  border-color: #e09a77;
-  opacity: 1;
 }
 .quiz-foot {
   display: flex;
@@ -430,12 +383,31 @@
   padding: 12px 14px;
   border-radius: 8px;
   background: #f4f1e4;
+  color: #1c2b22;
 }
 .quiz-feedback.good {
   background: #e6f2cf;
+  border: 1px solid var(--focus-strong);
 }
 .quiz-feedback.bad {
   background: #fbe3d6;
+  border: 1px solid var(--accent-strong);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .quiz-feedback {
+    animation: dv-feedback-pop 0.36s cubic-bezier(0.22, 1.35, 0.36, 1) both;
+  }
+}
+@keyframes dv-feedback-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(7px) scale(0.97);
+  }
+  70% { transform: translateY(-1px) scale(1.01); }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 .quiz-foot .quit {
   margin-left: auto;
@@ -482,6 +454,7 @@
 }
 .quiz-promo {
   background: #e8f3cc;
+  color: #1c2b22;
 }
 
 /* Bluetooth identity. */
@@ -601,6 +574,7 @@
 }
 .linked-users li.active {
   background: #eef5df;
+  color: #1c2b22;
 }
 .linked-users div {
   display: grid;
@@ -630,15 +604,7 @@
   background: var(--focus);
   color: var(--forest);
 }
-.icon-button {
-  border: 0;
-  background: transparent;
-  padding: 6px;
-  border-radius: 5px;
-}
-.icon-button:hover:not(:disabled) {
-  background: var(--line);
-}
+/* .icon-button base/hover styling lives in styles.css. */
 .radar {
   position: relative;
   height: 60px;
@@ -668,24 +634,41 @@
   }
 }
 
-/* Night theme (local time 21:00–05:00): invert the light surfaces, keep media in true colour. */
+/* Night theme (local time 21:00-05:00): a real hand-authored dark palette, not a filter trick.
+   invert(1) hue-rotate(180deg) used to run on every light surface -- it inverts every carefully
+   chosen hue indiscriminately, which is why night mode looked muddy/washed out rather than
+   designed. Overriding the same custom properties the light theme already uses lets the existing
+   component CSS (var(--enamel)/var(--paper)/var(--line)/var(--muted)/var(--forest)/var(--accent)/
+   var(--focus)) reflow into a real dark theme with no filter at all. */
+html.night {
+  color-scheme: dark;
+}
 html.night body {
-  background: #101614;
+  background: var(--enamel);
+  color: var(--ink);
 }
-/* Only the light surfaces are inverted. The 3D stage is already dark and is never filtered. */
-html.night .sidebar,
-html.night .topbar,
-html.night .page,
-html.night .inspector,
-html.night .app:not(.workbench-app) .statusbar,
-html.night .context-banners,
-html.night .connection-banner,
-html.night .error-banner {
-  filter: invert(1) hue-rotate(180deg);
-}
-/* Media and the already-dark air-drawing card inside inverted surfaces flip back to true colour. */
-html.night :is(.sidebar, .topbar, .page, .inspector) :is(canvas, img, video, .air-card) {
-  filter: invert(1) hue-rotate(180deg);
+html.night {
+  --enamel: #0e1b17;
+  --paper: #17271f;
+  --ink: #e7ede6;
+  --forest-soft: #b9c7bd;
+  --specimen: #0a130f;
+  --line: #2d3f35;
+  --line-strong: #44594c;
+  --muted: #aebcac;
+  --accent: #ff8a5c;
+  --accent-soft: #3a261c;
+  --accent-strong: #ffab80;
+  --focus: #c7e86a;
+  --focus-strong: #9bd13f;
+  --on-focus: #1d301a;
+  --success: #6fc951;
+  --success-soft: #1d3420;
+  --warning: #e3a44f;
+  --warning-soft: #3a2c16;
+  --danger: #e2735c;
+  --danger-soft: #3a211c;
+  --caution: #e3a44f;
 }
 
 @media (max-width: 900px) {
@@ -731,7 +714,7 @@ html.night :is(.sidebar, .topbar, .page, .inspector) :is(canvas, img, video, .ai
   color: var(--forest);
 }
 .gesture-promo.quiz-promo p {
-  color: #4d5b53;
+  color: #405348;
 }
 .gesture-promo.quiz-promo > svg,
 .gesture-promo.quiz-promo button {

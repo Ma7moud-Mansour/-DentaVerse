@@ -5,6 +5,7 @@ import {
   BookOpen,
   Camera,
   Check,
+  Circle,
   ChevronRight,
   CircleHelp,
   Home,
@@ -32,6 +33,7 @@ import { useWorkbench } from "./useWorkbench";
 import Specimen from "./Specimen";
 import CameraSetup from "./CameraSetup";
 import PosePreview from "./PosePreview";
+import ARView from "./ARView";
 import HandControls from "./HandControls";
 import Quiz from "./Quiz";
 import IdentityPanel from "./IdentityPanel";
@@ -44,8 +46,10 @@ import {
   ContextBanners,
   ContextBar,
   TeachShapes,
+  VoiceCommandButton,
   VoiceToggle,
   WelcomeSplash,
+  useAutoAnnounce,
   useNarration,
 } from "./ContextLayer";
 
@@ -53,6 +57,7 @@ const TOOLS = [
   ["hand", "Hand control"],
   ["mirror", "Dental mirror"],
   ["explorer", "Explorer"],
+  ["probe", "Periodontal probe"],
 ];
 const LAYERS = [
   ["surface", "Surface"],
@@ -86,15 +91,33 @@ function Eyebrow({ children }) {
 }
 
 export default function App() {
-  const { state, connected, send, error, clearError } = useWorkbench();
+  const { state, connected, send, error, pendingAction, clearError } = useWorkbench();
   const [note, setNote] = useState(""),
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
   const [savedNotice, setSavedNotice] = useState(false);
+  const [journalQuery, setJournalQuery] = useState("");
+  const [highContrast, setHighContrast] = useState(
+    () => localStorage.getItem("dentaverse-high-contrast") === "1"
+  );
+  const [themeOverride, setThemeOverride] = useState(
+    () => localStorage.getItem("dv-theme-override") || null,
+  );
+  useEffect(() => {
+    localStorage.setItem("dentaverse-high-contrast", highContrast ? "1" : "0");
+  }, [highContrast]);
+  useEffect(() => {
+    if (themeOverride) localStorage.setItem("dv-theme-override", themeOverride);
+    else localStorage.removeItem("dv-theme-override");
+  }, [themeOverride]);
+  const [contentDraft, setContentDraft] = useState(null);
+  const [arView, setArView] = useState(false);
   const voice = useNarration(state, send);
+  useAutoAnnounce(state, voice.enabled);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
   const s = state?.session;
+  const currentSpecimen = state?.specimens?.find((sp) => sp.id === s?.selected_tooth);
   // Hands-only start: with the phone gate on, bring up Bluetooth (sign-in) and the camera
   // (hand pointer) as soon as the workspace opens, without any click.
   useEffect(() => {
@@ -116,7 +139,7 @@ export default function App() {
     }
   }, [s?.mode, s?.screen]);
   const adapt = state?.content?.adapt;
-  const night = state?.content?.time?.theme === "dark";
+  const night = themeOverride ? themeOverride === "dark" : state?.content?.time?.theme === "dark";
   useEffect(() => {
     document.documentElement.classList.toggle("night", Boolean(night));
   }, [night]);
@@ -167,9 +190,12 @@ export default function App() {
 
   return (
     <div
-      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""}`}
+      className={`app ${workbench ? "workbench-app" : ""} ${adapt?.presentation ? "presentation" : ""} ${adapt?.compact ? "compact" : ""} ${adapt?.mood ? `mood-${adapt.mood}` : ""} ${highContrast ? "high-contrast" : ""}`}
       style={{ "--ui-scale": adapt?.scale ?? 1 }}
     >
+      <a href="#main-content" className="skip-link">
+        Skip to main content
+      </a>
       <WelcomeSplash welcome={state.welcome} />
       {pointerLayer}
       {!workbench && (
@@ -241,7 +267,7 @@ export default function App() {
           </div>
         </aside>
       )}
-      <div className="main-shell">
+      <div className="main-shell" id="main-content" tabIndex={-1}>
         <header className="topbar">
           {workbench ? (
             <>
@@ -261,9 +287,10 @@ export default function App() {
           ) : (
             <span className="topbar-copy">{state.content.greeting}</span>
           )}
-          <ContextBar state={state} send={connected ? send : null} />
+          <ContextBar state={state} send={connected ? send : null} themeOverride={themeOverride} setThemeOverride={setThemeOverride} />
           <HandPointerToggle pointer={pointer} available={state.workers.vision} />
           <VoiceToggle voice={voice} />
+          <VoiceCommandButton send={send} go={go} voice={voice} />
           <div className="header-status">
             <span className={`status-dot ${connected ? "" : "offline"}`} />
             {connected
@@ -297,6 +324,12 @@ export default function App() {
             <WifiOff size={16} />
             Connection lost. Changes are disabled until the workspace
             reconnects.
+          </div>
+        )}
+        {pendingAction && (
+          <div className="operation-pending" role="status" aria-live="polite">
+            <span className="pending-spinner" aria-hidden="true" />
+            {pendingAction === "quiz_submit" ? "Saving your quiz result…" : "Updating your workspace…"}
           </div>
         )}
         {error && (
@@ -340,7 +373,7 @@ export default function App() {
                 </div>
                 <div className="hero-specimen">
                   <Eyebrow>The specimen series</Eyebrow>
-                  <Specimen compact />
+                  <Specimen compact autoRotate />
                   <div className="specimen-caption">
                     <div>
                       <strong>Upper right first molar</strong>
@@ -357,7 +390,9 @@ export default function App() {
                 </div>
                 <div className="practice-row">
                   <article className="card practice-card">
-                    <div className="tooth-symbol">♧</div>
+                    <div className="tooth-symbol" aria-hidden="true">
+                      <StudySparkIcon />
+                    </div>
                     <div>
                       <Eyebrow>Guided exercise 01</Eyebrow>
                       <h3>Explore the first molar</h3>
@@ -419,50 +454,86 @@ export default function App() {
               </label>
               <div className="chips">
                 <span>Permanent dentition</span>
-                <span>Upper arch</span>
-                <span>First molar</span>
+                <span>All 32 teeth available</span>
+                <span>Upper &amp; lower arches</span>
               </div>
-              {!query || /16|molar|upper|right/i.test(query) ? (
+              {!query || /16|17|14|13|12|33|molar|premolar|incisor|canine|upper|right|lower|left/i.test(query) ? (
                 <div className="atlas-grid">
                   <article className="card tooth-map-card">
                     <Eyebrow>Permanent dentition / FDI map</Eyebrow>
                     <h2>Find your specimen.</h2>
-                    <p>Choose the upper-right first molar to begin.</p>
+                    <p>Choose a highlighted tooth to begin.</p>
                     <ToothMap
-                      selected={s.selected_tooth}
-                      select={() => send("select_tooth", { tooth: 16 })}
+                      selected={
+                        FDI_BY_SPECIMEN[s.selected_tooth] ??
+                        (s.selected_tooth?.startsWith("fdi_")
+                          ? Number(s.selected_tooth.slice(4))
+                          : null)
+                      }
+                      select={(specimenId) => {
+                        send("select_tooth", { tooth: specimenId });
+                      }}
                     />
                     <div className="map-key">
                       <span className="status-dot" />
-                      16 / Upper-right first molar
+                      Every tooth has an activity now
                     </div>
-                    <small>This delivery contains the tooth 16 activity.</small>
+                    <p className="tooth-map-availability" id="tooth-map-availability">
+                      6 teeth (12, 13, 14, 16, 17, 33) have their own individually reviewed specimen. The rest reuse the closest matching tooth-class model, mirrored for their side of the arch, so every tooth on the map now opens something.
+                    </p>
                   </article>
                   <article className="card specimen-card">
                     <Specimen compact />
                     <div className="section-heading">
                       <div>
-                        <h3>16 / First molar</h3>
+                        <h3>{currentSpecimen?.label || "16 / First molar"}</h3>
                         <small>Upper right · Permanent</small>
                       </div>
                       <span className="tag">Study specimen</span>
                     </div>
                     <Button
                       onClick={() => {
-                        if (s.selected_tooth !== 16)
-                          send("select_tooth", { tooth: 16 });
+                        if (!s.selected_tooth)
+                          send("select_tooth", { tooth: "molar_16" });
                         send("isolate");
                       }}
                     >
                       Inspect specimen <ArrowRight size={17} />
                     </Button>
                   </article>
+                  <article className="card specimen-picker-card">
+                    <Eyebrow>More specimens</Eyebrow>
+                    <h2>Compare tooth types.</h2>
+                    <p>
+                      Real CC BY 4.0 University of Dundee models — same
+                      source as the molar above. Crown orientation for these
+                      hasn't all been independently re-confirmed yet; report
+                      anything that looks upside down or mirrored wrong.
+                    </p>
+                    <div className="specimen-picker-grid">
+                      {(state.specimens || [])
+                        .filter((sp) => sp.id !== "molar_16" && !sp.id.startsWith("fdi_"))
+                        .map((sp) => (
+                          <button
+                            key={sp.id}
+                            className={`specimen-chip ${s.selected_tooth === sp.id ? "selected" : ""}`}
+                            onClick={() => {
+                              send("select_tooth", { tooth: sp.id });
+                              send("isolate");
+                            }}
+                            title={sp.note}
+                          >
+                            {sp.short_label}
+                          </button>
+                        ))}
+                    </div>
+                  </article>
                 </div>
               ) : (
                 <div className="empty-state">
                   <Search size={30} />
                   <h2>No specimen matches that search.</h2>
-                  <p>Try “16” or “first molar”.</p>
+                  <p>Try “molar”, “premolar”, “incisor”, or “canine”.</p>
                   <Button secondary onClick={() => setQuery("")}>
                     Clear search
                   </Button>
@@ -514,7 +585,7 @@ export default function App() {
                   <Eyebrow>Specimen / {s.selected_tooth ?? "—"}</Eyebrow>
                   <h2>
                     {s.isolated
-                      ? "Upper right first molar"
+                      ? currentSpecimen?.label || "Specimen"
                       : "Choose a tooth to begin"}
                   </h2>
                   <button
@@ -525,17 +596,25 @@ export default function App() {
                     Reset view <RotateCcw size={13} />
                   </button>
                 </div>
-                <Specimen
-                  session={s}
-                  suspended={sceneBlocked || !s.isolated}
-                  disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
-                  onAction={send}
-                />
-                {s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
+                {arView ? (
+                  <ARView pose={state.vision.pose} />
+                ) : (
+                  <Specimen
+                    session={s}
+                    specimen={currentSpecimen}
+                    suspended={sceneBlocked || !s.isolated}
+                    disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
+                    onAction={send}
+                  />
+                )}
+                {!arView && s.mode === "hand" && <AirTrail draw={state.vision.pose?.draw} />}
                 <div className="stage-toolbar">
                   <span>
                     {s.tool === "hand" ? "Hand control" : `${s.tool} / active`}
                   </span>
+                  <button onClick={() => setArView((v) => !v)} disabled={!state.workers.vision}>
+                    {arView ? "Exit AR view" : "AR view"}
+                  </button>
                   <button onClick={() => go("atlas")}>
                     Return to dentition <ArrowRight size={15} />
                   </button>
@@ -556,6 +635,8 @@ export default function App() {
                       vision={state.vision}
                       tracking={state.tracking}
                       online={state.workers.vision}
+                      gaze={state.gaze}
+                      gazeHeatmap={state.gaze_heatmap}
                       small
                     />
                     <AirDrawCard
@@ -566,14 +647,12 @@ export default function App() {
                 )}
                 <Eyebrow>Specimen</Eyebrow>
                 <div className="specimen-identity">
-                  <span>16</span>
+                  <span>{currentSpecimen?.short_label?.[0] || "?"}</span>
                   <div>
-                    Upper right
-                    <br />
-                    <strong>First molar</strong>
+                    {currentSpecimen?.label || "Unknown specimen"}
                   </div>
                 </div>
-                <p className="muted">Permanent · Maxillary</p>
+                <p className="muted">{currentSpecimen?.note || "Permanent dentition"}</p>
                 <div className="inspector-section">
                   <Eyebrow>Current task</Eyebrow>
                   <h3>{state.content.title}</h3>
@@ -610,14 +689,63 @@ export default function App() {
                       </button>
                     ))}
                   </div>
-                  <p>
-                    <strong>{state.content.layer_title}.</strong>{" "}
-                    {state.content.layer_text}
-                  </p>
+                  {contentDraft ? (
+                    <form
+                      className="content-edit"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        send("content_create", { level: state.profile.level, layer: s.layer, title: contentDraft.title, body: contentDraft.body });
+                        setContentDraft(null);
+                      }}
+                    >
+                      <input value={contentDraft.title} onChange={(e) => setContentDraft({ ...contentDraft, title: e.target.value })} placeholder="Title" required />
+                      <textarea value={contentDraft.body} onChange={(e) => setContentDraft({ ...contentDraft, body: e.target.value })} placeholder="Body" rows={3} required />
+                      <div className="button-row">
+                        <button type="submit" className="button">Save</button>
+                        <button type="button" className="text-button" onClick={() => setContentDraft(null)}>Cancel</button>
+                      </div>
+                    </form>
+                  ) : (
+                    <p>
+                      <strong>{state.content.layer_title}.</strong>{" "}
+                      {state.content.layer_text}
+                    </p>
+                  )}
                   {state.content.hint && (
                     <p className="mood-hint" role="status">
                       {state.content.hint}
                     </p>
+                  )}
+                  {!contentDraft && (
+                    <div className="button-row">
+                      <button
+                        className="text-button"
+                        onClick={() => setContentDraft({ title: state.content.layer_title, body: state.content.layer_text })}
+                      >
+                        Edit this content
+                      </button>
+                      {state.content.custom_content && (
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            const item = (state.content_items || []).find((i) => i.context === state.profile.level && i.layer === s.layer);
+                            if (item) send("content_delete", { id: item.id });
+                          }}
+                        >
+                          Reset to default
+                        </button>
+                      )}
+                      {state.profile.level === "demonstrator" && (
+                        <a
+                          className="text-button"
+                          href={`/api/content-history/${state.profile.level}/${s.layer}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          Edit history
+                        </a>
+                      )}
+                    </div>
                   )}
                   <button
                     className="text-button"
@@ -816,6 +944,8 @@ export default function App() {
                           vision={state.vision}
                           tracking={state.tracking}
                           online={state.workers.vision}
+                          gaze={state.gaze}
+                          gazeHeatmap={state.gaze_heatmap}
                           small
                         />
                       )}
@@ -903,9 +1033,9 @@ export default function App() {
                   </div>
                   <p>checkpoints explored</p>
                   <div className="review-specimen">
-                    <Specimen compact />
+                    <Specimen compact specimen={currentSpecimen} />
                   </div>
-                  <strong>16 / Upper right first molar</strong>
+                  <strong>{currentSpecimen?.label || "16 / Upper right first molar"}</strong>
                   <small>
                     Progress records interaction, not clinical proficiency.
                   </small>
@@ -974,6 +1104,16 @@ export default function App() {
                 A record of the specimens you explored and the questions worth
                 revisiting.
               </p>
+              {state.profile.id !== "guest" && (
+                <a
+                  className="button secondary"
+                  href={`/api/report/${state.profile.id}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Open progress report <ArrowRight size={16} />
+                </a>
+              )}
               {adapt?.hide_private ? (
                 <div className="empty-state">
                   <EyeOffIcon />
@@ -985,12 +1125,31 @@ export default function App() {
                 </div>
               ) : state.journal.length ? (
                 <div className="journal-list">
-                  {state.journal.map((entry) => (
+                  <input
+                    type="search"
+                    className="journal-search"
+                    placeholder="Search your reflections"
+                    aria-label="Search your reflections"
+                    value={journalQuery}
+                    onChange={(e) => setJournalQuery(e.target.value)}
+                  />
+                  {state.journal
+                    .filter((entry) =>
+                      (entry.note || "")
+                        .toLowerCase()
+                        .includes(journalQuery.trim().toLowerCase())
+                    )
+                    .map((entry) => {
+                    // Journal rows saved before the specimen catalog existed stored the bare
+                    // FDI number (16); mirror the same legacy alias backend/engine.py uses on restore.
+                    const entryTooth = entry.data.selected_tooth === 16 ? "molar_16" : entry.data.selected_tooth;
+                    const entrySpecimen = state.specimens?.find((sp) => sp.id === entryTooth);
+                    return (
                     <article className="card journal-entry" key={entry.id}>
                       <div className="section-heading">
                         <div>
-                          <Eyebrow>FDI 16 / First molar</Eyebrow>
-                          <h2>Explore the first molar</h2>
+                          <Eyebrow>{entrySpecimen?.label || "Specimen"}</Eyebrow>
+                          <h2>{entrySpecimen ? `Explore the ${entrySpecimen.short_label.toLowerCase()}` : "Explore the specimen"}</h2>
                         </div>
                         <span className="tag">
                           {entry.data.checkpoints.length}/3 checkpoints
@@ -1003,7 +1162,8 @@ export default function App() {
                         Saved {entry.saved_at} UTC · {state.profile.name}
                       </small>
                     </article>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="empty-state">
@@ -1027,6 +1187,7 @@ export default function App() {
                 state={state}
                 send={send}
                 onExit={() => go(s.isolated ? "workbench" : "studio")}
+                pending={pendingAction === "quiz_submit"}
               />
             </main>
           )}
@@ -1058,7 +1219,12 @@ export default function App() {
                   [
                     "↔",
                     "Switch instruments with a wave",
-                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → No instrument. Hold still briefly before another wave.",
+                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → Probe → No instrument. Hold still briefly before another wave.",
+                  ],
+                  [
+                    "🤏",
+                    "Pinch both hands: zoom",
+                    "With any instrument selected, pinch thumb and index on both hands at once, then spread them apart to zoom in or bring them together to zoom out. This pauses both the tooth and instrument grabs while it is active.",
                   ],
                 ].map(([shape, title, copy]) => (
                   <article className="card gesture-card" key={shape}>
@@ -1075,6 +1241,17 @@ export default function App() {
                   recogniser from your fingertip path. Lines and scribbles are
                   rejected rather than guessed. Teach your own versions of each
                   shape in Preferences to make recognition fit your style.
+                </p>
+              </div>
+              <div className="notice">
+                <CircleHelp size={22} />
+                <p>
+                  Four instruments in total: No instrument, Mirror (an actual
+                  scene reflection), Explorer (surface contact and marks) and
+                  Probe (periodontal depth near the gumline). While any of the
+                  three real instruments is active, a Boundary warnings picker
+                  next to the hand controls watches how close its tip gets to
+                  a marked training zone and can warn you before you touch it.
                 </p>
               </div>
               <Button onClick={() => go(s.isolated ? "workbench" : "setup")}>
@@ -1156,6 +1333,25 @@ export default function App() {
                   </div>
                 </div>
               </section>
+              <section className="card preferences-card">
+                <div className="section-heading">
+                  <div>
+                    <h2>High contrast</h2>
+                    <p>
+                      Stronger borders and text colour for low-vision or
+                      bright-room viewing. Saved on this device.
+                    </p>
+                  </div>
+                  <button
+                    role="switch"
+                    aria-checked={highContrast}
+                    className={`toggle ${highContrast ? "on" : ""}`}
+                    onClick={() => setHighContrast((v) => !v)}
+                  >
+                    {highContrast ? "On" : "Off"}
+                  </button>
+                </div>
+              </section>
               <TeachShapes state={state} send={send} />
               <details className="card template-card legacy-templates">
                 <summary>Wrist gesture templates (Camera gestures mode)</summary>
@@ -1165,6 +1361,8 @@ export default function App() {
                   vision={state.vision}
                   tracking={state.tracking}
                   online={state.workers.vision}
+                  gaze={state.gaze}
+                  gazeHeatmap={state.gaze_heatmap}
                   small
                 />
                 <button className="text-button" onClick={() => go("setup")}>
@@ -1386,7 +1584,22 @@ export default function App() {
 function Logo() {
   return (
     <div className="logo">
-      <span className="logo-mark">∪</span>DentaVerse
+      <svg
+        className="logo-mark"
+        width="22"
+        height="22"
+        viewBox="0 0 24 24"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M12 3c-2.4 0-3.6 1.1-5 1.1-1.9 0-3.5 1.6-3.5 4.2 0 2.9 1 5.6 1.9 8.4.6 1.9 1.1 3.8 2.3 3.8 1.5 0 1.6-3.3 2.3-5.3.3-.9.7-1.6 2-1.6s1.7.7 2 1.6c.7 2 .8 5.3 2.3 5.3 1.2 0 1.7-1.9 2.3-3.8.9-2.8 1.9-5.5 1.9-8.4 0-2.6-1.6-4.2-3.5-4.2-1.4 0-2.6-1.1-5-1.1Z"
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+      </svg>
+      DentaVerse
     </div>
   );
 }
@@ -1414,7 +1627,7 @@ function StatusLine({ checked, title, text }) {
   return (
     <div className="status-line">
       <span className={`check-icon ${checked ? "checked" : ""}`}>
-        {checked ? <Check size={13} /> : "○"}
+        {checked ? <Check size={13} /> : <Circle size={13} strokeWidth={1.8} />}
       </span>
       <div>
         <strong>{title}</strong>
@@ -1423,40 +1636,51 @@ function StatusLine({ checked, title, text }) {
     </div>
   );
 }
+// The curated, individually reviewed teeth. Every other FDI position is also
+// clickable (backend/specimens.py fills in a same-tooth-class reference model
+// for it), but these six get their real catalog id instead of an "fdi_NN" one.
+const CURATED_FDI_SPECIMENS = {
+  12: "incisor_12",
+  13: "canine_13",
+  14: "premolar_14",
+  16: "molar_16",
+  17: "molar_17",
+  33: "canine_33",
+};
+function specimenIdForTooth(fdi) {
+  return CURATED_FDI_SPECIMENS[fdi] || `fdi_${fdi}`;
+}
+const FDI_BY_SPECIMEN = Object.fromEntries(
+  Object.entries(CURATED_FDI_SPECIMENS).map(([fdi, specimenId]) => [specimenId, Number(fdi)]),
+);
+
 function ToothMap({ selected, select }) {
+  const renderTooth = (n) => {
+    const specimenId = specimenIdForTooth(n);
+    const curated = Boolean(CURATED_FDI_SPECIMENS[n]);
+    return (
+      <button
+        key={n}
+        aria-label={curated ? `Tooth ${n}, available in this activity` : `Tooth ${n}, available via a reference model`}
+        aria-pressed={selected === n}
+        className={`${selected === n ? "selected" : ""} ${curated ? "" : "reference-model"}`}
+        title={curated ? `Tooth ${n}: open its available activity` : `Tooth ${n}: open a same-tooth-class reference model (not an individual scan of this tooth)`}
+        onClick={() => select(specimenId, n)}
+      >
+        {n}
+      </button>
+    );
+  };
   return (
     <div className="tooth-map" aria-label="FDI permanent tooth map">
       <div className="quadrant">
         Upper right<span>Upper left</span>
       </div>
       <div className="teeth-row">
-        {[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28].map(
-          (n) => (
-            <button
-              key={n}
-              aria-label={`Tooth ${n}`}
-              aria-pressed={selected === n}
-              disabled={n !== 16}
-              className={selected === n ? "selected" : ""}
-              onClick={select}
-            >
-              {n}
-            </button>
-          ),
-        )}
+        {[18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28].map(renderTooth)}
       </div>
       <div className="teeth-row lower">
-        {[48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38].map(
-          (n) => (
-            <button
-              key={n}
-              aria-label={`Tooth ${n}, unavailable in this activity`}
-              disabled
-            >
-              {n}
-            </button>
-          ),
-        )}
+        {[48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38].map(renderTooth)}
       </div>
       <div className="quadrant">
         Lower right<span>Lower left</span>
@@ -1467,4 +1691,21 @@ function ToothMap({ selected, select }) {
 
 function EyeOffIcon() {
   return <EyeOff size={34} strokeWidth={1.4} />;
+}
+
+/** A small in-app illustration for guided study: a tooth, a focus point, and a spark.
+ * It deliberately uses the same rounded coral linework as the rest of the interface. */
+function StudySparkIcon() {
+  return (
+    <svg className="study-spark-icon" viewBox="0 0 64 64" fill="none">
+      <path
+        d="M25.5 12.5c-5.1 0-7.8 2.6-10.6 2.6-4.1 0-7.1 3.4-7.1 8.5 0 6.1 2.3 12.4 4.3 18.1 1.1 3.2 2.1 6.5 4.2 6.5 2.7 0 2.8-6.1 4.2-9.2.8-1.7 1.8-2.9 4.9-2.9s4.1 1.2 4.9 2.9c1.4 3.1 1.5 9.2 4.2 9.2 2.1 0 3.1-3.3 4.2-6.5 2-5.7 4.3-12 4.3-18.1 0-5.1-3-8.5-7.1-8.5-2.8 0-5.5-2.6-10.6-2.6Z"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+      />
+      <path d="M50 9v10M45 14h10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="51" cy="29" r="3" stroke="currentColor" strokeWidth="2" opacity=".7" />
+    </svg>
+  );
 }

@@ -7,7 +7,7 @@
 | Scenario — 1 | [سيناريوهات المبتدئ والمتمرس والمعيد والتعافي](scenarios.md)، رحلة واجهة وحفظ واسترجاع | تجربة الرحلة كاملة بأجهزة فعلية وتحديث السيناريو بعد ملاحظات المشاركين |
 | PACT Analysis — 1 | [تحليل PACT](research/PACT.md) وربط كل افتراض بقرار وطريقة تحقق | تمييز الافتراضات عن النتائج، وتحديثها بنتائج البحث الفعلي |
 | Survey & Critical Analysis — 1 | 12 سؤالًا، نموذج ويب محلي وتصدير CSV، محلّل counts/denominators و[تحليل نقدي لتغذية راجعة فعلية أثناء التطوير](research/critical-analysis.md) | المستخدم أكد عدم وجود ردود بعد؛ جمع موافقات وردود فعلية ثم تحليلها وتنفيذ التحسينات وإعادة الاختبار |
-| Implementation of Figma Interface — 1 | واجهة React وحالاتها، و[حزمة استيراد تضم 17 شاشة](../deliverables/DentaVerse_Figma_Kit.zip) ومكونات وتوكنات موثقة في [التسليم البصري](design-handoff.md) | ملف Figma قابل للتعديل ورابطه ومقارنة التصميم بالتطبيق؛ اتصال Figma غير متاح في الأدوات الحالية، وHTML والصور ليست ملف Figma |
+| Implementation of Figma Interface — 1 | واجهة React وحالاتها، و[حزمة استيراد تضم 17 شاشة](../deliverables/DentaVerse_Figma_Kit.zip)، و[ملف Figma حقيقي قابل للتعديل بـ17 فريمًا](https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx) أُنشئ عبر Figma MCP ويطابق توكنات design-spec.json، بما في ذلك قائمة التنقل الكاملة المضافة لكل الشاشات الثانوية (2026-12-19) | لا يوجد نقص متبقٍ |
 | MediaPipe + DollarPy — 1 | Pose للجسم وHand Landmarker لليدين، هيكل حي، مسارات رسغ وتصنيف DollarPy وقواعد تنفيذ محمية | أكد المستخدم بعد إصلاح التلويحة أنها تعمل فعليًا، وسجل الخادم wave مقبولًا؛ تحقق التنفيذ الحي للحركة وأمر تبديل الأداة. التقييم الموسع للدقة وقوالب V/circle/Z ما زالا منفصلين؛ القبضة/القرصة الهندسية ليست DollarPy |
 | Bluetooth UserID and discover — 1 | اكتشاف الخدمة والاتصال وقراءة GATT UserID وربطه بمحتوى وسجل منفصلين، ودليل [هاتف أندرويد](android-ble-setup.md) | المسح الفعلي التقط 39 جهاز BLE قريبًا وصفر خدمة DentaVerse مطابقة، فلا توجد قراءة UserID حية مثبتة. يلزم إعداد الخدمة والإعلان على الهاتف ثم اختبار الهوية وتبديل السياق |
 | Socket Programming — 1 | عمال Python مستقلون وTCP مؤطر + WebSocket، تحقق مدخلات ومنع تكرار وأحداث قديمة، اختبارات عمليات مستقلة | إظهار المسار داخل العرض الحي النهائي مع الحساسات الفعلية |
@@ -46,8 +46,10 @@
 - [حزمة التحقق النهائية](https://github.com/Ma7moud-Mansour/-DentaVerse/commit/54624fd81de6e0998f952a1302f54cebe59d3c44)
 - [تشغيل GitHub Actions لمراجعة هذه النسخة](https://github.com/Ma7moud-Mansour/-DentaVerse/actions/runs/41799213617)
 - [نسخة التحقق الأخيرة: استقبال الكاميرا وحدود توقيت الفريم](https://github.com/Ma7moud-Mansour/-DentaVerse/commit/b38a0df661cfe23ed5909c552f43c3364eddb3c6)
-- Figma: غير متوفر بعد.
-- Trello: غير متوفر بعد.
+- [فرع العمل الحالي: feature/face-id-expression-gaze](https://github.com/omarhesham1010/-DentaVerse/tree/feature/face-id-expression-gaze)
+- [الموقع المباشر: dentaverse.tekers.tech](https://dentaverse.tekers.tech)
+- [ملف Figma الحقيقي القابل للتعديل (17 شاشة)](https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx)
+- Trello: غير متوفر بعد — لم يُسجَّل دخول Trello في هذه الجلسة ولم تُنشأ لوحة أو رابط؛ هذا البند يحتاج حساب عمر الحقيقي ولا يمكن إنشاؤه بدون إذنه المباشر.
 - سجلات الاختبار والتنفيذ: [PROGRESS.md](../PROGRESS.md).
 - قائمة المراحل: [IMPLEMENTATION_PLAN.md](../IMPLEMENTATION_PLAN.md).
 

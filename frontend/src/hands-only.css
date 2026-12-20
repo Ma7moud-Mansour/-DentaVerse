@@ -207,6 +207,12 @@
   border-color: var(--focus);
   background: rgb(219 238 171 / 0.16);
 }
+.phone-gate .gate-option:hover:not(:disabled),
+.phone-gate .gate-option:focus-visible {
+  background: rgb(219 238 171 / 0.14);
+  border-color: var(--focus);
+  transform: translateY(-1px);
+}
 .gate-choose h3 {
   margin: 0 0 10px;
 }
@@ -281,6 +287,12 @@
 }
 .gate-keyboard button.wide {
   width: 240px;
+}
+.gate-keyboard button:hover:not(:disabled),
+.gate-keyboard button:focus-visible {
+  background: rgb(219 238 171 / 0.18);
+  border-color: var(--focus);
+  color: #ffffff;
 }
 .gate-pairing {
   margin: 0;
@@ -425,19 +437,4 @@
     scale: 1.6;
   }
 }
-.pointer-toggle {
-  display: inline-grid;
-  place-items: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  background: var(--paper);
-}
-.pointer-toggle[aria-pressed="true"] {
-  background: var(--focus);
-}
-.pointer-toggle.unavailable {
-  opacity: 0.45;
-}
+/* .pointer-toggle belongs to styles.css with the other topbar icon controls. */

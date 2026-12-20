@@ -26,6 +26,21 @@ The coordinator is authoritative for the current workspace, context, profile and
 
 The coordinator can launch either fixed worker through `WorkerSupervisor`; it never executes browser-supplied command text. Start/stop status and process ownership are visible in the UI. Normal shutdown closes owned processes before SQLite. An optional external worker remains supported. Pose previews use a separate lightweight browser channel, retain only the current frame in memory and never enter journal/workspace storage. Workspace checkpoints preserve drafts and controls across coordinator restarts; camera readiness and calibration are always reset.
 
+## Why FastAPI does not replace the lab's socket programming
+
+FastAPI/Uvicorn is used for exactly two things a raw socket cannot do inside a browser: serving the built
+frontend over HTTP and terminating the browser's WebSocket connection (`backend/app.py`'s `/ws` route). It
+is never used for the worker transport the Socket Programming lab actually grades. That transport
+(`hub`<->`vision worker`/`bluetooth worker` in the diagram above) is hand-written `asyncio` TCP: a plain
+`asyncio.start_server` listener in `backend/app.py`, `asyncio.open_connection` on the worker side
+(`backend/workers/client.py`), and a length-prefixed JSON frame protocol in `backend/protocol.py`
+(`read_frame`/`write_frame`) with no framework involved anywhere in that path. Removing FastAPI would only
+remove the ability to serve the browser; it would not add or remove any socket programming, because none
+of the socket programming depends on it. Every other lab library is used directly and unmodified for its
+real purpose, not swapped for a framework equivalent: `mediapipe` for Pose/Hand/Face landmarking,
+`dollarpy` for $1/$P recognition, `bleak` for BLE scanning/GATT reads, `ultralytics` (YOLO) for object
+detection.
+
 ## Trust and scope
 
 This is a local, single-operator coursework workstation, not an internet service or multi-tenant account system. Bind it to loopback only. Local workers are trusted processes. BLE selects an educational profile and is not an authentication system. The browser cannot impersonate a sensor source. Allowed browser WebSocket origins are the documented localhost development/production origins.

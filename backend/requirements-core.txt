@@ -3,6 +3,8 @@ uvicorn[standard]==0.54.0
 websockets==17.4
 dollarpy==0.1.1
 bleak==3.0.2
+matplotlib==3.10.0
+scipy==1.16.3
 pytest==9.2.0
 pytest-asyncio==1.4.1
 winrt-Windows.Devices.Bluetooth.Rfcomm==4!10.0.28000.2957; sys_platform == "win32"

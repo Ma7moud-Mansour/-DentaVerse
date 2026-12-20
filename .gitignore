@@ -17,8 +17,12 @@ data/exports/
 data/recordings/
 data/templates/
 data/research/
+data/user_study.csv
+data/timing_experiment.csv
+data/warning_study.csv
 models/*.task
 models/*.tflite
 models/*.download
 *.log
 models/*.onnx
+models/*.pt

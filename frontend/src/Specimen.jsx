@@ -33,7 +33,7 @@ function disposeObject(root) {
   materials.forEach((material) => material.dispose());
 }
 
-function prepareModel(source) {
+function prepareModel(source, mirror = true) {
   source.updateMatrixWorld(true);
   const bounds = new THREE.Box3().setFromObject(source);
   const center = bounds.getCenter(new THREE.Vector3());
@@ -50,10 +50,11 @@ function prepareModel(source) {
     material.roughness = 0.46;
     material.metalness = 0;
     const mesh = new THREE.Mesh(geometry, material);
-    // Orient crown upwards, then mirror the documented left molar to the right.
+    // Orient crown upwards (shared Sketchfab export convention for this source studio);
+    // mirror a documented left-side specimen to the right when the catalog says to.
     // Object-level reflection preserves correct face culling and normal maps.
     mesh.rotation.x = Math.PI;
-    mesh.scale.x = -1;
+    if (mirror) mesh.scale.x = -1;
     surface.add(mesh);
   });
   const specimen = new THREE.Group();
@@ -110,22 +111,27 @@ function prepareModel(source) {
 
 export default function Specimen({
   session,
+  specimen,
   compact = false,
   disabled = false,
   suspended = false,
+  autoRotate = false,
   onAction,
 }) {
+  const modelUrl = specimen?.model || MODEL_URL;
+  const mirrorModel = specimen?.mirror ?? true;
   const instrumentHandle = useRef(null);
   const [probe, setProbe] = useState("away");
   const [marked, setMarked] = useState(0);
   const [boundary, setBoundary] = useState(false);
   const mount = useRef(null),
     sceneRef = useRef(null);
-  const latest = useRef({ session, disabled, suspended, onAction });
-  latest.current = { session, disabled, suspended, onAction };
+  const latest = useRef({ session, disabled, suspended, onAction, autoRotate });
+  latest.current = { session, disabled, suspended, onAction, autoRotate };
   const [loadState, setLoadState] = useState("loading");
 
   useEffect(() => {
+    setLoadState("loading");
     const host = mount.current;
     let renderer;
     try {
@@ -215,19 +221,17 @@ export default function Specimen({
         );
       }
       scene.updateMatrixWorld(true);
-      if (
-        view.ready &&
-        latest.current.session?.tool === "explorer" &&
-        performance.now() - view.lastProbe > 90
-      ) {
+      const probingTool = ["explorer", "probe"].includes(
+        latest.current.session?.tool,
+      );
+      if (view.ready && probingTool && performance.now() - view.lastProbe > 90) {
         view.lastProbe = performance.now();
         const result = probeSurface(tooth, tool);
         view.probe = result;
         contact.visible = result.kind === "contact";
         if (contact.visible) contact.position.copy(result.point);
         setProbe((old) => (old === result.kind ? old : result.kind));
-      } else if (latest.current.session?.tool !== "explorer")
-        contact.visible = false;
+      } else if (!probingTool) contact.visible = false;
       renderer.render(scene, camera);
       const handle = instrumentHandle.current;
       if (handle) {
@@ -282,18 +286,25 @@ export default function Specimen({
       previousTime = performance.now();
     const animate = (now) => {
       if (disposed) return;
+      const dt = Math.min(0.05, (now - previousTime) / 1000);
       const session = latest.current.session;
       if (session?.mode === "hand" && !session.paused && view.values.rotation) {
-        const dt = Math.min(0.05, (now - previousTime) / 1000);
         // Render between ~15 Hz sensor frames; no extra fixed-frame input delay.
         if (view.updateTransforms(1 - Math.exp(-dt / 0.035))) draw();
+      } else if (latest.current.autoRotate && !view.drag) {
+        tooth.rotation.y += dt * 0.5;
+        draw();
       }
       previousTime = now;
       animation = requestAnimationFrame(animate);
     };
     animation = requestAnimationFrame(animate);
     view.touchSurface = () => {
-      if (!enabled() || latest.current.session.tool !== "explorer") return;
+      if (
+        !enabled() ||
+        !["explorer", "probe"].includes(latest.current.session.tool)
+      )
+        return;
       scene.updateMatrixWorld(true);
       const point = visibleSurfacePlacement(tooth, tool, camera);
       if (!point) {
@@ -523,13 +534,13 @@ export default function Specimen({
     observer.observe(host);
     resize();
     new GLTFLoader().load(
-      MODEL_URL,
+      modelUrl,
       (gltf) => {
         if (disposed) {
           disposeObject(gltf.scene);
           return;
         }
-        tooth.add(prepareModel(gltf.scene));
+        tooth.add(prepareModel(gltf.scene, mirrorModel));
         view.ready = true;
         gltf.scene.traverse((object) => {
           object.geometry?.dispose();
@@ -560,7 +571,7 @@ export default function Specimen({
       canvas.remove();
       sceneRef.current = null;
     };
-  }, [compact]);
+  }, [compact, modelUrl, mirrorModel]);
 
   useEffect(() => {
     const view = sceneRef.current;
@@ -672,7 +683,9 @@ export default function Specimen({
         <div
           className="instrument-readout"
           aria-label="Instrument feedback"
-          data-probe={session?.tool === "explorer" ? probe : "reflection"}
+          data-probe={
+            ["explorer", "probe"].includes(session?.tool) ? probe : "reflection"
+          }
         >
           <strong>
             {session?.tool === "mirror"
@@ -683,7 +696,7 @@ export default function Specimen({
                   ? "Tip inside model · move outward"
                   : probe === "miss"
                     ? "Move the tip over the tooth first"
-                    : "Bring the explorer tip to the surface"}
+                    : `Bring the ${session?.tool === "probe" ? "probe" : "explorer"} tip to the surface`}
           </strong>
           <span>
             {session?.tool === "mirror"
@@ -695,7 +708,7 @@ export default function Specimen({
               Surface boundary reached · move around the tooth
             </small>
           )}
-          {session?.tool === "explorer" && (
+          {["explorer", "probe"].includes(session?.tool) && (
             <div className="instrument-actions">
               {session.mode !== "hand" && (
                 <button
@@ -739,7 +752,7 @@ export default function Specimen({
       )}
       {loadState === "loading" && (
         <div className="canvas-fallback" role="status">
-          Loading the molar…
+          Loading the specimen…
         </div>
       )}
       {loadState === "failed" && (
@@ -749,7 +762,9 @@ export default function Specimen({
       )}
       {!compact && (
         <>
-          <span className="specimen-label">FDI 16 / UPPER RIGHT</span>
+          <span className="specimen-label">
+            {specimen?.label?.toUpperCase() || "FDI 16 / UPPER RIGHT"}
+          </span>
           <div className="viewer-instructions">
             {session?.mode === "hand" ? (
               <>

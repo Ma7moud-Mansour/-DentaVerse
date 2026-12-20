@@ -3,10 +3,12 @@ import math
 import os
 import time
 from collections import deque
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from backend.airdraw import AirDraw, DRAW_NAMES, DRAW_PHASES
-from backend.context import LAYER_ORDER, LAYERS, content_for
+from backend.context import GUIDANCE, LAYER_ORDER, LAYERS, content_for, gaze_heatmap
+from backend.gestures import GestureLibrary
 from backend.protocol import Message, check_fresh
 from backend.preview import validate_camera_image
 from backend.hands import validate_hands
@@ -15,6 +17,16 @@ from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
 from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
+from backend.warnings_engine import MODES as WARNING_MODES, WarningTracker
+from backend.specimens import DEFAULT_SPECIMEN, SPECIMENS, specimen_catalog
+
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_OBJECT_TEMPLATES = ROOT / "data" / "templates" / "object-gestures.json"
+
+# The instrument registry: add or remove a kind here (plus its geometry/bounds in
+# frontend/src/instruments.js) rather than touching every call site that used to
+# hardcode the tuple. "hand" is always the no-instrument baseline.
+TOOL_KINDS = ("hand", "mirror", "explorer", "probe")
 
 POINTER_ZONES = {"off", "ui", "stage"}
 PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
@@ -57,22 +69,26 @@ def phone_gate_default() -> bool:
 
 
 class Engine:
-    def __init__(self, store: Store, phone_gate: bool | None = None):
+    def __init__(self, store: Store, phone_gate: bool | None = None, object_templates: str | Path = DEFAULT_OBJECT_TEMPLATES):
         self.store = store
         self.phone_gate = phone_gate_default() if phone_gate is None else phone_gate
+        self._object_library = GestureLibrary(object_templates, origin="live_object")
         self.state = {"profile": copy.deepcopy(PROFILES["guest"]), "identity_source": "manual_guest",
             "pending_identity": None, "session": new_session(), "tracking": "offline",
             "workers": {"vision": False, "bluetooth": False},
             "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None, "apple_nearby": False,
                 "presence": {"enabled": False, "watched": [], "present": []}},
-            "context": empty_context(), "face": empty_face(), "welcome": None, "locked": None, "narration": None,
+            "context": empty_context(), "face": empty_face(), "gaze": None, "gaze_heatmap": None, "object": None, "welcome": None, "locked": None, "narration": None,
             "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
             "vision": {"calibrated": False, "dominant_hand": "right", "capturing": False, "template_counts": {}, "error": None,
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
                 "draw_counts": {}},
             "services": {name: {"status": "stopped", "managed": False, "error": None} for name in ("vision", "bluetooth")},
+            "warning": {"mode": "distance", "level": "safe", "message": None, "violation": False, "available": False},
             "last_gesture": None, "events": []}
         self.hand_controller = HandControl()
+        self._warning_tracker = WarningTracker(self.state["warning"]["mode"])
+        self._warning_key = None
         self.state["hand_control"] = HandControl.feedback("off", "Enable hand controls to move the specimen")
         self._hand_dirty = False
         self._last_hand_checkpoint = time.monotonic()
@@ -86,6 +102,10 @@ class Engine:
         self._face_signed_out: str | None = None  # A face-signed-out learner must leave the camera once.
         self._face_absent_since = None
         self._face_streak: tuple[str | None, int] = (None, 0)
+        self._gaze_history: deque = deque(maxlen=60)
+        self._object_capture: list | None = None
+        self._object_capture_track_id = None
+        self._object_capture_name: str | None = None
         self._enroll: dict | None = None
         self.expression = ExpressionTracker()
         self._emotion_quiet: dict[str, float] = {}  # emotion -> time until which its suggestion stays dismissed
@@ -114,18 +134,20 @@ class Engine:
             UUID(s["id"])
             if s["screen"] not in SCREENS:
                 raise ValueError("Invalid saved screen")
-            if s["selected_tooth"] is not None and (type(s["selected_tooth"]) is not int or s["selected_tooth"] != 16):
+            if s["selected_tooth"] == 16:  # pre-catalog saved sessions stored the bare FDI number
+                s["selected_tooth"] = DEFAULT_SPECIMEN
+            if s["selected_tooth"] is not None and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid saved tooth")
             if any(type(s[key]) is not bool for key in ["isolated", "paused", "saved", "wave_enabled"]):
                 raise ValueError("Invalid saved state flags")
-            if s["isolated"] and s["selected_tooth"] != 16:
+            if s["isolated"] and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid isolated specimen")
             s["rotation"] = {"yaw": number(s["rotation"]["yaw"], -180, 180), "pitch": number(s["rotation"]["pitch"], -80, 80), "roll": number(s["rotation"].get("roll", 0), -180, 180)}
             s["zoom"] = number(s["zoom"], 0.6, 1.8)
             s["hand_response"] = number(s["hand_response"], .25, 1.25)
             s["tool_position"] = {k: number(s["tool_position"].get(k, 0), -1, 1) for k in ("x", "y", "z")}
             s["tool_rotation"] = {k: number(s["tool_rotation"].get(k, 0), -180, 180) for k in ("yaw", "pitch", "roll")}
-            if s["layer"] not in LAYERS or s["tool"] not in {"hand", "mirror", "explorer"} or s["mode"] not in {"manual", "gesture", "hand"}:
+            if s["layer"] not in LAYERS or s["tool"] not in TOOL_KINDS or s["mode"] not in {"manual", "gesture", "hand"}:
                 raise ValueError("Invalid saved controls")
             if not isinstance(s["checkpoints"], list) or len(s["checkpoints"]) > 3 or any(p not in {"located", "inspected", "mirror_placed"} for p in s["checkpoints"]):
                 raise ValueError("Invalid saved checkpoints")
@@ -165,8 +187,8 @@ class Engine:
         board = [{**row, "name": profiles.get(row["user_id"], {"name": "Former learner"})["name"]} for row in self.store.leaderboard()]
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
-        return {**state, "content": content_for(self.state), "journal": self.store.journal(self.state["profile"]["id"]),
-                "users": users, "leaderboard": board}
+        return {**state, "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
+                "users": users, "leaderboard": board, "content_items": self.store.content_items(), "specimens": specimen_catalog()}
 
     def worker_context(self) -> dict:
         """Extra coordinator context sent to sensor workers with every broadcast."""
@@ -276,6 +298,34 @@ class Engine:
         self._track_fatigue(self.state["hand_control"]["phase"] in active, time.monotonic())
         if self._hand_dirty and (time.monotonic() - self._last_hand_checkpoint >= 0.5 or previous_phase in active and self.state["hand_control"]["phase"] not in active):
             self.checkpoint()
+        self._update_warning(s)
+
+    def _update_warning(self, s: dict):
+        """Feed the live instrument-tip position (backend.warnings_engine) each hand frame.
+
+        Live-wiring this was previously deferred (see PROGRESS.md) -- tools/warning_study.py
+        proved the decision logic on synthetic tip paths first; this streams the real
+        Three.js tool-tip position (s["tool_position"]) the same way during actual play.
+        """
+        w = self.state["warning"]
+        live = s["mode"] == "hand" and s["screen"] == "workbench" and s["isolated"] and not s["paused"] and s["tool"] != "hand"
+        if not live:
+            w.update(level="safe", message=None, violation=False, available=False)
+            self._warning_key = None
+            return
+        key = (s["tool"], s["selected_tooth"])
+        if key != self._warning_key:
+            self._warning_tracker = WarningTracker(w["mode"])
+            self._warning_key = key
+        tip = (s["tool_position"]["x"], s["tool_position"]["y"], s["tool_position"]["z"])
+        result = self._warning_tracker.update(tip, time.monotonic())
+        w.update(level=result["level"], message=result["message"], violation=result["violation"], available=True)
+
+    def _set_warning_mode(self, mode: str):
+        if mode not in WARNING_MODES:
+            raise ValueError(f"Unknown warning mode: {mode!r}")
+        self.state["warning"]["mode"] = mode
+        self._warning_key = None
 
     def _track_fatigue(self, active: bool, now: float):
         """Mid-air arm work tires quickly ("gorilla arm"); suggest a rest after sustained use."""
@@ -376,6 +426,8 @@ class Engine:
         self.state["pending_identity"] = None
         self.state["locked"] = None
         self.state["session"] = new_session()
+        self._gaze_history.clear()
+        self.state["gaze_heatmap"] = None
         if source in {"bluetooth", "face"}:
             self._welcome("hello")
 
@@ -407,6 +459,23 @@ class Engine:
             context_before = copy.deepcopy((self.state["context"], self.state["session"]["paused"], self.state["welcome"]))
             self._sense(self.state["vision"]["pose"], time.monotonic())
             self._apply_hand_frame(message)
+            gaze = self.state["vision"]["pose"].get("gaze")
+            if gaze is not None:
+                self.state["gaze"] = gaze
+                self._gaze_history.append(gaze)
+                self.state["gaze_heatmap"] = gaze_heatmap(list(self._gaze_history))
+                if self.state["profile"]["id"] != "guest":
+                    self.store.log_gaze(self.state["profile"]["id"], gaze["x"], gaze["y"], time.time())
+            if self.state["vision"]["pose"].get("object_sensing"):
+                obj = self.state["vision"]["pose"].get("object")
+                self.state["object"] = obj
+                if self._object_capture is not None:
+                    if obj is not None and obj["track_id"] == self._object_capture_track_id:
+                        self._object_capture.append((obj["cx"], obj["cy"]))
+                        if len(self._object_capture) > 1000:
+                            self._object_capture, self._object_capture_track_id = None, None
+                    else:
+                        self._object_capture, self._object_capture_track_id = None, None
             changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
             return {"type": "ack", "event_id": message.event_id, "status": "context" if changed else "preview"}
         if message.source == "vision" and message.type == "FACE_SEEN":
@@ -467,12 +536,15 @@ class Engine:
                 raise ValueError("Unknown screen")
             s["screen"] = screen
         elif action == "select_tooth":
-            if payload.get("tooth") != 16:
-                raise ValueError("This delivery contains the FDI 16 activity only")
-            s["selected_tooth"] = 16
+            tooth = payload.get("tooth")
+            if tooth == 16:  # legacy callers (and the original FDI-16-only delivery) used the bare number
+                tooth = DEFAULT_SPECIMEN
+            if not isinstance(tooth, (str, int)) or tooth not in SPECIMENS:
+                raise ValueError(f"Unknown specimen; choose one of {sorted(SPECIMENS)}")
+            s["selected_tooth"] = tooth
         elif action == "isolate":
-            if s["selected_tooth"] != 16:
-                raise ValueError("Select tooth 16 first")
+            if s["selected_tooth"] not in SPECIMENS:
+                raise ValueError("Select a specimen first")
             s.update(isolated=True, screen="workbench", saved=False)
             self._checkpoint("located")
         elif action in {"rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool"}:
@@ -489,10 +561,10 @@ class Engine:
                     raise ValueError("Unknown tissue layer")
                 s["layer"] = payload["layer"]
             elif action == "cycle_tool":
-                tools=("hand","mirror","explorer")
+                tools=TOOL_KINDS
                 s["tool"]=tools[(tools.index(s["tool"])+1)%len(tools)]
             elif action in {"tool", "toggle_tool"}:
-                if payload.get("tool") not in {"hand", "mirror", "explorer"}:
+                if payload.get("tool") not in TOOL_KINDS:
                     raise ValueError("Unknown tool")
                 s["tool"] = "hand" if action == "toggle_tool" and s["tool"] == payload["tool"] else payload["tool"]
             elif action == "move_tool":
@@ -537,6 +609,8 @@ class Engine:
                 raise ValueError("Connect the camera worker and complete calibration first")
             s["mode"] = mode
             s["gesture_epoch"] += 1
+        elif action == "warning_mode":
+            self._set_warning_mode(payload.get("mode"))
         elif action in {"edit_note", "save_session"}:
             note = payload.get("note", "")
             if not isinstance(note, str) or len(note) > 4000:
@@ -637,8 +711,28 @@ class Engine:
             emotion["dismissed"] = True
             if payload.get("rest") is True:
                 self._pause("manual")
+        elif action == "content_create":
+            level, layer, title, body = payload.get("level"), payload.get("layer"), payload.get("title"), payload.get("body")
+            if level not in GUIDANCE or layer not in LAYERS:
+                raise ValueError("Unknown context (level/layer) for this content item")
+            if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
+                raise ValueError("Title and body are required")
+            self.store.create_content(level, layer, title.strip()[:200], body.strip()[:4000], self.state["profile"]["id"])
+        elif action == "content_update":
+            item_id, title, body = payload.get("id"), payload.get("title"), payload.get("body")
+            if not isinstance(item_id, int):
+                raise ValueError("Missing content item id")
+            if not isinstance(title, str) or not title.strip() or not isinstance(body, str) or not body.strip():
+                raise ValueError("Title and body are required")
+            if self.store.update_content(item_id, title.strip()[:200], body.strip()[:4000], self.state["profile"]["id"]) is None:
+                raise ValueError("Content item not found")
+        elif action == "content_delete":
+            item_id = payload.get("id")
+            if not isinstance(item_id, int):
+                raise ValueError("Missing content item id")
+            self.store.delete_content(item_id, self.state["profile"]["id"])
         elif action == "read_aloud":
-            content = content_for(self.state)
+            content = content_for(self.state, store=self.store)
             self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
         elif action == "stop_reading":
             self.state["narration"] = None
@@ -751,6 +845,37 @@ class Engine:
                 if self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
                     raise ValueError("Finish or cancel the current recording first")
                 self.state["vision"]["pending_capture"] = True
+        elif action in {"object_capture_start", "object_capture_stop", "object_capture_cancel", "object_template_record"}:
+            if action == "object_capture_cancel":
+                self._object_capture, self._object_capture_track_id = None, None
+                return
+            if action in {"object_capture_start", "object_template_record"}:
+                if self.state["object"] is None:
+                    raise ValueError("No tracked object to record a path from")
+                if action == "object_template_record" and payload.get("name") not in {"V", "circle", "Z"}:
+                    raise ValueError("Choose V, circle or Z for the template")
+                if self._object_capture is not None:
+                    raise ValueError("Finish or cancel the current recording first")
+                self._object_capture = [(self.state["object"]["cx"], self.state["object"]["cy"])]
+                self._object_capture_track_id = self.state["object"]["track_id"]
+                if action == "object_template_record":
+                    self._object_capture_name = payload.get("name")
+                else:
+                    self._object_capture_name = None
+            else:  # object_capture_stop
+                if self._object_capture is None:
+                    raise ValueError("Start a recording before recognizing or saving")
+                path, name = self._object_capture, self._object_capture_name
+                self._object_capture, self._object_capture_track_id, self._object_capture_name = None, None, None
+                try:
+                    if name:
+                        self._object_library.add(name, path)
+                        self.state["last_gesture"] = {"name": name, "score": 1.0, "reason": None, "source": "object"}
+                    else:
+                        match = self._object_library.recognize(path)
+                        self.state["last_gesture"] = {**match, "source": "object"}
+                except ValueError as exc:
+                    self.state["last_gesture"] = {"name": None, "score": 0.0, "reason": str(exc)[:200], "source": "object"}
         else:
             raise ValueError("Unknown action")
 
@@ -857,7 +982,7 @@ class Engine:
                 self._action("place_tool", {})
                 effect = "Mirror placement confirmed"
             else:
-                content = content_for(self.state)
+                content = content_for(self.state, store=self.store)
                 self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
                 effect = "Reading this layer aloud"
         else:
@@ -994,7 +1119,20 @@ class Engine:
         expression = p.get("expression")
         if expression is not None:
             expression = validate_expression(expression)
-        return {"wave": wave, "draw": draw, "faces": faces, "expression": expression, "expression_sensing": "expression" in p, "landmarks": landmarks, "trail": path, "capture_points": count,
+        gaze = p.get("gaze")
+        if gaze is not None:
+            if not isinstance(gaze, dict):
+                raise ValueError("Invalid gaze summary")
+            gaze = {"x": number(gaze.get("x"), -1.5, 1.5), "y": number(gaze.get("y"), -1.5, 1.5)}
+        obj = p.get("object")
+        if obj is not None:
+            if not isinstance(obj, dict) or not isinstance(obj.get("label"), str) or type(obj.get("track_id")) is not int:
+                raise ValueError("Invalid detected-object summary")
+            obj = {"label": obj["label"][:40], "confidence": number(obj.get("confidence"), 0, 1),
+                "cx": number(obj.get("cx"), 0, 1), "cy": number(obj.get("cy"), 0, 1),
+                "w": number(obj.get("w"), 0, 1), "h": number(obj.get("h"), 0, 1), "track_id": obj["track_id"]}
+        return {"wave": wave, "draw": draw, "faces": faces, "expression": expression, "expression_sensing": "expression" in p,
+            "gaze": gaze, "object": obj, "object_sensing": "object" in p, "landmarks": landmarks, "trail": path, "capture_points": count,
             "capture_elapsed": number(p.get("capture_elapsed", 0), 0, 9), "timestamp": message.timestamp,
             "image": validate_camera_image(p.get("image")), "hands": validate_hands(p.get("hands", [])),
             "hand_tracking": p.get("hand_tracking") is True, "control_epoch": epoch}

@@ -76,6 +76,28 @@ EMOTION_BANNERS = {
 }
 
 
+GAZE_GRID = 3  # 3x3 heatmap cells over the gaze worker's [-1.5, 1.5] range on each axis.
+
+
+def gaze_heatmap(samples: list[dict]) -> dict | None:
+    """A small density grid over recent gaze samples, plus whether the learner has looked away
+    from the centre (where the specimen sits) for most of that window. Samples: {"x", "y"} in
+    [-1.5, 1.5]; the vision worker already clamps and smooths them (backend/workers/vision.py)."""
+    if not samples:
+        return None
+    counts = [0] * (GAZE_GRID * GAZE_GRID)
+    centered = 0
+    for s in samples:
+        col = min(GAZE_GRID - 1, max(0, int((s["x"] + 1.5) / 3 * GAZE_GRID)))
+        row = min(GAZE_GRID - 1, max(0, int((s["y"] + 1.5) / 3 * GAZE_GRID)))
+        counts[row * GAZE_GRID + col] += 1
+        if abs(s["x"]) < 0.5 and abs(s["y"]) < 0.5:
+            centered += 1
+    peak = max(counts) or 1
+    return {"grid": [round(c / peak, 3) for c in counts], "samples": len(samples),
+            "distracted": len(samples) >= 20 and centered / len(samples) < 0.25}
+
+
 def adaptation(state: dict) -> dict:
     """Interface adaptation derived from the sensed context."""
     c = state.get("context") or {}
@@ -96,16 +118,22 @@ def adaptation(state: dict) -> dict:
     if state.get("locked"):
         lock = state["locked"]
         banners.append({"kind": "locked", "text": f"Locked: {lock['user']}'s phone moved away. Bring it back to continue."})
+    heatmap = state.get("gaze_heatmap")
+    if heatmap and heatmap["distracted"]:
+        banners.append({"kind": "gaze", "text": "Your gaze has wandered from the specimen for a while. Look back at it to keep learning."})
     return {"scale": scale, "presentation": audience, "compact": zone == "far" or audience,
-            "hide_private": audience, "banners": banners, "mood": mood,
+            "hide_private": audience, "banners": banners, "mood": mood, "gaze_heatmap": heatmap,
             "simplify": mood in {"confused", "sad"}, "more_detail": mood == "surprised"}
 
 
-def content_for(state: dict, now: datetime | None = None) -> dict:
+def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     level = state["profile"]["level"]
     base = GUIDANCE[level]
     session = state["session"]
     layer_title, layer_text = LAYERS[session["layer"]]
+    custom = store.content_for(level, session["layer"]) if store is not None else None
+    if custom is not None:
+        layer_title, layer_text = custom["title"], custom["body"]
     adapt = adaptation(state)
     # Expression adapts the depth: a confused or sad learner gets the core sentence only,
     # a surprised (curious) one gets the extra detail even as a beginner.
@@ -126,7 +154,12 @@ def content_for(state: dict, now: datetime | None = None) -> dict:
         else:
             recovery = "Your scene is retained. Resume when you are ready."
     tool = session["tool"]
-    tool_help = "Rotate the specimen using the view controls." if tool == "hand" else "Move and tilt the virtual mirror to inspect the live reflected model." if tool == "mirror" else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
+    tool_help = (
+        "Rotate the specimen using the view controls." if tool == "hand"
+        else "Move and tilt the virtual mirror to inspect the live reflected model." if tool == "mirror"
+        else "Walk the probe tip along the gumline to spot-check pocket depth at a point." if tool == "probe"
+        else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
+    )
     if session["mode"] == "hand":
         tool_help = "Show an open palm, then grip or pinch to rotate the specimen. Two pinches control zoom." if tool == "hand" else f"Left fist: rotate the tooth. Right hand: move the {tool} in XYZ and tilt. Both pinches: spread hands to zoom in, bring together to zoom out. Open both palms after zoom. Left-hand depth never zooms."
         tool_help += " Point your right index finger and draw: circle = next layer, V = confirm / read aloud, Z = pause."
@@ -138,6 +171,7 @@ def content_for(state: dict, now: datetime | None = None) -> dict:
         "prompts": prompts,
         "layer_title": layer_title,
         "layer_text": layer_text,
+        "custom_content": custom is not None,
         "hint": hint,
         "task": "Choose tooth 16 from the map." if session["selected_tooth"] is None else "Isolate the selected tooth." if not session["isolated"] else "Inspect the specimen, explore its layers, then position the mirror.",
         "tool_help": tool_help,

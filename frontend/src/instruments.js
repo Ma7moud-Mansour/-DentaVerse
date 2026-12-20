@@ -23,9 +23,26 @@ const EXPLORER_BOUNDS = [
   })),
   ...SHAFT,
 ];
+// Thinner, straighter tip than the explorer: a periodontal probe for
+// pocket-depth spot checks rather than following a curved surface.
+const PROBE_CURVE = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0, -0.1, 0),
+  new THREE.Vector3(0, 0.2, 0),
+  new THREE.Vector3(-0.03, 0.3, 0),
+  TIP.clone(),
+]);
+const PROBE_BOUNDS = [
+  ...Array.from({ length: 20 }, (_, i) => ({
+    point: PROBE_CURVE.getPoint(i / 19),
+    radius: 0.012,
+  })),
+  ...SHAFT,
+];
 
 export function instrumentBounds(kind) {
-  return kind === "mirror" ? MIRROR_BOUNDS : EXPLORER_BOUNDS;
+  if (kind === "mirror") return MIRROR_BOUNDS;
+  if (kind === "probe") return PROBE_BOUNDS;
+  return EXPLORER_BOUNDS;
 }
 
 export function nearestSurface(tooth, worldPoint) {
@@ -159,6 +176,11 @@ export function buildInstrument() {
     metal,
   );
   tool.add(explorer);
+  const probe = new THREE.Mesh(
+    new THREE.TubeGeometry(PROBE_CURVE, 24, 0.007, 8, false),
+    metal,
+  );
+  tool.add(probe);
   tool.userData.reflector = reflector;
   return tool;
 }
@@ -167,6 +189,7 @@ export function positionInstrument(tool, kind, position, rotation, camera) {
   tool.visible = kind !== "hand";
   tool.children[1].visible = kind === "mirror";
   tool.children[2].visible = kind === "explorer";
+  tool.children[3].visible = kind === "probe";
   tool.position.set(
     position.x * TOOL_SCALE,
     position.y * TOOL_SCALE,

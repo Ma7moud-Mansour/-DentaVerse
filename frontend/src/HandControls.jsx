@@ -54,6 +54,15 @@ export default function HandControls({ state, send, blocked }) {
           ? state.hand_control?.message
           : "Enable, then show an open palm to take control."}
       </p>
+      {active && state.warning?.available && state.warning.level !== "safe" && (
+        <p
+          className={`warning-banner warning-${state.warning.level}`}
+          role="alert"
+          aria-label="Proximity warning"
+        >
+          {state.warning.message}
+        </p>
+      )}
       {active && state.session.tool !== "hand" && (
         <div className="hand-roles">
           <span>
@@ -67,6 +76,19 @@ export default function HandControls({ state, send, blocked }) {
           <small>
             Left fist: tooth · Right grip/pinch: instrument · Both pinches: zoom
           </small>
+          <label className="warning-mode-picker">
+            Boundary warnings
+            <select
+              value={state.warning?.mode || "distance"}
+              onChange={(event) =>
+                send("warning_mode", { mode: event.target.value })
+              }
+            >
+              <option value="off">Off</option>
+              <option value="distance">Distance-based</option>
+              <option value="predictive">Predictive</option>
+            </select>
+          </label>
         </div>
       )}
       <details open={!active}>

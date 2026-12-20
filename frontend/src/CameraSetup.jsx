@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { ArrowRight, Camera, Check, ScanLine, Square } from "lucide-react";
 import PosePreview from "./PosePreview";
+import { useBrowserCamera } from "./BrowserCamera";
 
 export default function CameraSetup({ state, send, onContinue }) {
   const [camera, setCamera] = useState(0);
+  const browserCamera = useBrowserCamera();
   const { vision } = state;
   const supported = Boolean(state.services);
   const service = state.services?.vision ?? { status: "stopped" };
@@ -11,6 +13,7 @@ export default function CameraSetup({ state, send, onContinue }) {
     state.workers.vision ||
     service.managed ||
     ["starting", "running", "stopping"].includes(service.status);
+  const browserActive = browserCamera.status === "starting" || browserCamera.status === "running";
   const collecting = vision.calibration_status === "collecting";
   const ready = state.tracking === "ready" && vision.calibrated;
   return (
@@ -47,42 +50,74 @@ export default function CameraSetup({ state, send, onContinue }) {
         <div className="camera-buttons">
           <button
             className="button"
-            disabled={!supported || active}
-            onClick={() => send("vision_start", { camera })}
+            disabled={!supported || active || browserActive}
+            onClick={browserCamera.start}
           >
             <Camera size={15} />
-            {service.status === "starting" ? "Starting…" : "Start camera"}
+            {browserCamera.status === "starting" ? "Starting…" : "Use this device's camera"}
           </button>
           <button
             className="button secondary"
-            disabled={!active || service.status === "stopping"}
-            onClick={() => send("vision_stop")}
+            disabled={!browserActive}
+            onClick={browserCamera.stop}
           >
             <Square size={13} />
-            {service.status === "stopping" ? "Stopping…" : "Stop camera"}
+            Stop browser camera
           </button>
         </div>
-        <label className="field-label">
-          Camera
-          <select
-            aria-label="Camera device"
-            value={camera}
-            disabled={!supported || active}
-            onChange={(event) => setCamera(Number(event.target.value))}
-          >
-            <option value={0}>Default camera</option>
-            {[1, 2, 3, 4].map((value) => (
-              <option key={value} value={value}>
-                Other camera {value}
-              </option>
-            ))}
-          </select>
-        </label>
         <p className="hand-setup-help">
-          Both hands are tracked automatically, with 21 points per hand. Keep
-          every fingertip in view. Body calibration below is only for recorded
-          wrist-path gestures.
+          Runs hand tracking in this browser tab, using this device's own
+          camera — nothing is uploaded except the detected hand positions.
+          Works from any device visiting this site, including the hosted
+          demo. Supports hand controls; air-drawing gestures still need the
+          local camera worker below.
         </p>
+        {browserCamera.error && (
+          <p className="inline-error" role="status">
+            {browserCamera.error}
+          </p>
+        )}
+        <details className="camera-advanced">
+          <summary>Use a local Python camera worker instead</summary>
+          <div className="camera-buttons">
+            <button
+              className="button secondary"
+              disabled={!supported || active || browserActive}
+              onClick={() => send("vision_start", { camera })}
+            >
+              <Camera size={15} />
+              {service.status === "starting" ? "Starting…" : "Start camera"}
+            </button>
+            <button
+              className="button secondary"
+              disabled={!active || service.status === "stopping"}
+              onClick={() => send("vision_stop")}
+            >
+              <Square size={13} />
+              {service.status === "stopping" ? "Stopping…" : "Stop camera"}
+            </button>
+          </div>
+          <label className="field-label">
+            Camera
+            <select
+              aria-label="Camera device"
+              value={camera}
+              disabled={!supported || active}
+              onChange={(event) => setCamera(Number(event.target.value))}
+            >
+              <option value={0}>Default camera</option>
+              {[1, 2, 3, 4].map((value) => (
+                <option key={value} value={value}>
+                  Other camera {value}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="hand-setup-help">
+            Needed only for body-tracked gesture mode (air-drawing, wrist-path
+            captures). Requires the backend's own machine to have a camera.
+          </p>
+        </details>
         {vision.pose?.hand_tracking && (
           <ReadyLine
             checked={vision.pose.hands.length === 2}

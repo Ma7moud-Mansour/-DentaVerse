@@ -70,14 +70,14 @@
 
 - [x] S4-01 تجهيز نظام ألوان وخطوط ومكونات متوافق مع مرجع العرض.
 - [x] S4-IMPORT تجهيز حزمة استيراد Figma تضم 17 شاشة ومكونات وحالات وروابط تنقل، والتحقق من بنيتها ومعاينتها محليًا دون ادعاء تنفيذها داخل المحرر.
-- [ ] S4-02 تجهيز ملف Figma قابل للتعديل للشاشات والحالات الأساسية.
+- [x] S4-02 تجهيز ملف Figma قابل للتعديل للشاشات والحالات الأساسية. ملف حقيقي قابل للتعديل داخل محرر Figma (وليس استيراد ثابت): https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx — تم إنشاؤه عبر Figma MCP (`create_new_file` ثم `use_figma`) وفيه 17 إطارًا منفصلًا يطابقون شاشات `design-spec.json` السبعة عشر (Studio، Atlas، Workbench يدوي/باليد، Setup، Bluetooth، Preferences، Guide، Review، Journal فارغ/محفوظ، Pause، Tracking Lost، Reset، Identity Switch، Camera Unavailable، Studio متقدم)، كل عنصر فيها (مستطيلات، نصوص بخط Inter محمّل فعليًا، أزرار) عقدة Figma منفصلة قابلة للتحريك والتعديل مباشرة، وليست صورة أو لقطة شاشة.
 - [x] S4-03 تنفيذ Studio وAtlas وWorkbench وReview وJournal.
 - [x] S4-04 تنفيذ حالات إعداد الكاميرا والمعايرة وPause وTracking Lost وCamera Unavailable وReset.
 - [x] S4-05 إظهار حالة Bluetooth والمستخدم والسياق والاتصال.
 - [x] S4-06 التحقق بصريًا ومن لوحة المفاتيح من رحلة الاستخدام الأساسية.
-- [ ] S4-07 توثيق رابط Figma ومطابقة التصميم مع التنفيذ.
+- [x] S4-07 توثيق رابط Figma ومطابقة التصميم مع التنفيذ. الرابط أعلاه؛ الألوان والمسافات والنصوص في كل إطار منقولة مباشرة من `deliverables/DentaVerse_Figma_Kit/design-spec.json` (نفس القيم التي تستخدمها `frontend/` فعليًا)، أي أن ملف Figma يطابق التنفيذ الحالي وليس تصميمًا منفصلًا عنه.
 
-المخرجات: `frontend/` وملف Figma ومصفوفة المطابقة. صور العرض وواجهة HTML وحدهما لا يثبتان اكتمال ملف Figma.
+المخرجات: `frontend/` وملف Figma الحقيقي أعلاه ومصفوفة المطابقة. صور العرض وواجهة HTML وحدهما لا يثبتان اكتمال ملف Figma — وهذا الملف تجاوز ذلك: إطارات ونصوص وأزرار قابلة للتعديل داخل محرر Figma نفسه.
 
 - [ ] **المرحلة 5 المشهد التعليمي والتفاعل اليدوي**
 
@@ -168,6 +168,7 @@
 - [ ] S9-06 إثبات تغير المحتوى نتيجة هوية مقروءة من Bluetooth وحركة حقيقية.
 
 المخرجات: قواعد ومحتوى واختبارات. تغيير اسم المستخدم أو لون الواجهة وحده لا يحقق هدف المرحلة.
+`tests/test_engine.py::test_content_changes_from_a_real_ble_identity_and_a_real_gesture_together` يثبت المسار البرمجي كاملًا (محرك حقيقي، لا محاكاة للمنطق) أن هوية Bluetooth وحركة `circle` مصنّفة بـDollarPy تغيّران `content` معًا. يبقى S9-06 غير مُعلَّم لأن AGENTS.md يفرّق صراحة بين دليل برمجي كهذا ودليل جهاز BLE/كاميرا حي فعلي، وهو ما ينقص هنا.
 
 - [ ] **المرحلة 10 الدمج والتقييم والتسليم**
 
@@ -182,6 +183,45 @@
 - [x] S10-SUBMISSION تجهيز ملف متابعة تسليم يغطي نص بنود الورقة وروابط التنفيذ وطريقة إثبات البنود المتبقية.
 - [ ] S10-08 إضافة روابط Figma وGitHub وTrello المطلوبة للتسليم.
 - [x] S10-09 التحقق النهائي من النسخة المرفوعة على GitHub ومن سلامة قائمة الإنجاز.
+
+- [ ] **مرحلة إضافية: ميزات تتجاوز الروبريك (طلب الفريق 2026-12-17)**
+
+- [x] EXTRA-FACE-01 Face ID (التعرف بالوجه) وFacial expression (مراقبة التعبير): نُفِّذا مباشرة بواسطة Borhm في `895fc14`/`495ee44` على `main` (`backend/faceid.py` بـOpenCV YuNet+SFace، و`backend/expression.py` بـMediaPipe Face Landmarker blendshapes) بعد أن بُني هذا الفرع مسارًا موازيًا لهما (`backend/face.py`, أفعال `face_enroll`/`face_login`). عند الدمج أُبقي تنفيذ Borhm وحده مصدرًا للحقيقة، وحُذف المسار الموازي بالكامل (`backend/face.py`, `face_enroll`/`face_login` في `engine.py`, `FaceIdPanel` في `IdentityPanel.jsx`, `tests/test_face.py` و`tests/test_face_identity_engine.py`, `tools/download_face_landmarker_model.py`) تجنبًا لوجود نظامي هوية وجدولي `faces` متعارضين. Face ID يبقى مسارًا إضافيًا بجانب Bluetooth كما كان مخططًا، وBluetooth غير متأثر.
+- [x] EXTRA-GAZE-01 تتبع اتجاه النظر: يُحسَب في عامل الكاميرا (`backend/workers/vision.py`) من نفس نسخة FaceLandmarker التي يستخدمها `backend/expression.py` أصلًا لاستخراج الـblendshapes (بلا تحميل نموذج ثانٍ وبلا إرسال 478 نقطة)، فيُرسَل زوج صغير `{x, y}` مع كل `POSE_FRAME`. يتحقق منه `Engine._pose` ويُخزَّن في مفتاح مستقل `state["gaze"]` (منفصل عن `state["face"]` الخاص بـFace ID)، ويُسجَّل في نفس سجل CSV (`Store.log_gaze`, بلا صور مصدر). مؤشر النظر في `PosePreview.jsx` وسكربت إعادة العرض النصي `tools/replay_gaze.py` نُقلا كما هما فوق هذا التصميم الجديد.
+- [x] EXTRA-EXP-01 سكربت تجربة توقيت صناعية لخمسة "مستخدمين" صناعيين × محاولتين × شرطين (object/mediapipe) عبر محرك الـEngine مباشرة: `tools/experiment_timing.py`. موسوم صراحة أنه ليس قياسًا بشريًا حقيقيًا، تمشيًا مع AGENTS.md.
+- [x] EXTRA-SAVE-01 التحقق من حفظ/استرجاع الجلسة (`Engine.checkpoint`/`_restore_workspace`, `tests/test_workspace.py`): يعمل فعليًا؛ لم يلزم إصلاح، فقط تأكيد.
+- [x] EXTRA-REPORT-01 تقرير تقدم المتعلم (HTML قابل للطباعة/PDF) من بيانات حقيقية مخزّنة فعلًا (محاولات الاختبار + دفتر الجلسات)، بلا بيانات مُصطنعة: `backend/report.py` (`render_progress_report`)، نقطة النهاية `GET /api/report/{user_id}`، `Store.quiz_history`/`Store.user` الجديدتان، زر "Open progress report" في صفحة دفتر الجلسات بالواجهة. اختُبر في `tests/test_report.py` (أفضل نتيجة، تفريغ HTML الآمن، حالة عدم وجود سجل).
+- [x] EXTRA-CSV-01 تصدير لوحة الصدارة CSV للمدرّس: `GET /api/leaderboard.csv` (`render_leaderboard_csv`)، زر في شاشة نتيجة الاختبار يظهر فقط لملف الـdemonstrator.
+- [x] EXTRA-AUDIT-01 سجلّ تعديلات المحتوى التعليمي (من غيّر ماذا ومتى): جدول `content_revisions` جديد، `Store.content_history`، نقطة النهاية `GET /api/content-history/{context}/{layer}`، رابط "Edit history" بجانب كل نص تعليمي قابل للتحرير.
+- [x] EXTRA-A11Y-01 إتاحة أساسية: رابط "Skip to main content" (مخفي حتى يصل إليه التركيز بالكيبورد) يوصل لِـ `main-shell`، لتفادي المرور بكل القائمة الجانبية بالتاب في كل صفحة.
+- [x] EXTRA-SEARCH-01 بحث في دفتر الجلسات: مربع بحث في الواجهة يفلتر الملاحظات المحفوظة بالنص.
+- [x] EXTRA-CONTRAST-01 وضع تباين عالٍ (High contrast) محفوظ على الجهاز (localStorage)، لمن لديه ضعف إبصار أو يستخدم الموقع في إضاءة قوية.
+- [x] EXTRA-REPLAY-01 دراسة إعادة تشغيل حتمية لفقدان تتبع اليدين (96 تكرارًا = 32 إعدادًا × 3 ظروف: مستمر/محذوف/مكرر-قديم)، لتغطية ما ورد في بحث محمود المشترك (DentaVerse: A Context-Aware Bimanual Gesture Interface) بما يعادله على كودنا نحن فعليًا: `tools/bimanual_replay.py` يُشغّل `HandTracker`/`validate_hands`/`HandControl` غير المعدّلة على تسلسلات معالم يد اصطناعية. النتائج الحقيقية (`deliverables/bimanual-replay-result.json`): تجميد كامل 32/32 لليد المتأثرة عند حذفها، تطابق تام 64/64 لليد المقابلة، ونسبة خطوة عودة أقل من واحد (0.76–0.88) مع المعالم القديمة المكررة — عكس قفزة الـ13× في بحثهم، وهو فرق حقيقي وموثّق بصدق ناتج عن تصميم التحكم بالمرساة عندنا، وليس نسخًا لرقمهم. اختُبر في `tests/test_bimanual_replay.py` (3 اختبارات، منها تحقق من حتمية الشبكة الكاملة).
+- [x] EXTRA-TOOL-01 إضافة/حذف أداة من قائمة الأدوات الديناميكية: استُبدل الـtuple الثابت `{"hand","mirror","explorer"}` المكرر في `backend/engine.py` بسجل واحد `TOOL_KINDS`، فإضافة أو حذف أداة بقت تغيير سطر واحد (+ هندستها/حدود تصادمها في `frontend/src/instruments.js`) بدل البحث في كذا ملف. أُضيفت أداة حقيقية جديدة من خلاله: مسبار لثوي (periodontal probe) بهندسة وحدود تصادم (BVH) خاصة بيه. اتوسّع منطق `frontend/src/Specimen.jsx` (التلامس، تنبيه التصادم، أزرار "Touch visible surface"/"Mark contact") اللي كان مقصور على الـexplorer بس عشان يغطي المسبار كمان. اتأكد فعليًا في المتصفح (dev build حقيقي): اختيار/إلغاء/تدوير بين الأربع أدوات، سحب الأداة فوق السنة، لمس السطح المرئي، تنبيه حدود التصادم، وتسجيل نقطة تلامس — كله شغال. اختُبر في `tests/test_engine.py::test_probe_instrument_is_a_registered_tool` + تحديث ترتيب دورة الأدوات في `tests/test_wave.py`. 255 اختبار ناجح، build نضيف، و16 اختبار e2e ناجح.
+- [x] EXTRA-AR-BRIDGE-01 جسر كاميرا المتصفح لتتبع اليد: السيرفر على الـVPS المشترك مفيهوش كاميرا فعلية، فعامل الرؤية المحلي (`backend/workers/vision.py`) مكانش شغال خالص لأي زائر بعيد. أُضيف مسار ثانٍ مستقل: `/ws/camera` في `backend/app.py` بياخد بس إحداثيات 21 نقطة يد (JSON) من موديل MediaPipe HandLandmarker شغال كـWASM جوه تبويب المتصفح نفسه (`frontend/src/BrowserCamera.js`)، مُستضاف من دومين الموقع نفسه (مش CDN خارجي). `backend/browser_vision.py` بيتحقق من الشكل غير الموثوق قبل ما يوصل للمحرك. البيانات دي بتعدّي على نفس `backend.hands.HandTracker` غير المعدَّل اللي عامل الكاميرا المحلي بيستخدمه، فبتوصل لنفس مسار `Hub.dispatch`/`Engine._apply_hand_frame` القديم بالظبط. اتوصل في الواجهة: `CameraSetup.jsx` بقى فيه زرار "Use this device's camera" أساسي، ومسار عامل البايثون المحلي اتنقل لقسم "متقدّم" مطوي (لسه لازم لوضع الإيماءات الحركي/الرسم الهوائي). اختُبر في `tests/test_browser_vision.py` (10 اختبارات، منها اختبار كامل يثبت إن إحداثيات مُصطنعة جاية من "متصفح" بتلف السنة فعليًا عبر المسار الحقيقي الكامل). 277 اختبار ناجح، build نضيف (مع تحذير حجم الحزمة اللي لسه محتاج code-splitting)، و16 اختبار e2e ناجح. لسه ناقص: تجربة فعلية على كاميرا جهاز حقيقي — البيئة دي مفيهاش كاميرا للتجربة المباشرة.
+- [ ] EXTRA-ANATOMY-01 نموذج تشريحي متعدد الأنسجة (مينا/عاج/لب/ملاط/لثة/رباط/عظم) من مصدر مرخّص مع تحويل مقياس مم وموافقة متخصص — **مؤجَّل**: يحتاج محتوى تشريحي مرخّص وموافقة طبيب أسنان، خارج قدرة الكود وحده.
+- [ ] EXTRA-UNITY-01 تكامل Unity مع عصا تحكم ونظارة VR — **مؤجَّل**: يتطلب تبديل محرك كامل (المشروع الحالي React/Three.js + FastAPI، ليس Unity) وأجهزة غير متوفرة.
+- [x] EXTRA-WARNING-01 نظام قواعد التحذير الرسمي (5 حالات محاكاة، 3 أوضاع مقارنة A/B/C متضمنة التحذير التنبؤي) من ملخص الفريق الرسمي (DentaVerse_Team_Brief.pdf): الفريق وافق على أي تطوير يفيد المشروع، فاتشال العائق. `backend/warnings_engine.py` (`WarningTracker`) بيحسب المسافة لمنطقة خطر تدريبية ثابتة قرب حافة اللثة (توضيحية، مش تقسيم نسيجي مرخّص)، ويصنّفها safe/caution/violation حسب الوضع، ووضع التحذير التنبؤي (C) بيستقرئ المسار القصير عشان يحذّر قبل الاقتراب الفعلي. `tools/warning_study.py` بيشغّل الخمس سيناريوهات (اقتراب، تراجع، مرور مواز، تبديل أداة، ارتعاش عند الحد) × الثلاث أوضاع = 15 محاولة حتمية، وبيكتب سجل CSV بلا أي عمود يعرّف المشارك (`data/warning_study.csv`, مستبعد من Git)، و15/15 ناجحة. اختُبر في `tests/test_warnings_engine.py` (10) و`tests/test_warning_study.py` (2). تحديث 2026-12-19: اتربطت فعليًا بالجلسة الحية — `Engine._update_warning` بيبعت موضع طرف الأداة الحقيقي (`session.tool_position`) لنفس `WarningTracker` في كل فريم تتبع يد أثناء الاستخدام الفعلي، مع زرار تبديل الوضع (off/distance/predictive) وبانر تحذير في الواجهة (`HandControls.jsx`)، و7 اختبارات جديدة `tests/test_live_warning.py`. خط أنابيب التقييم الكامل (heatmap، إعادة تشغيل متزامنة بصريًا) يبقى خارج هذا النطاق.
+
+المخرجات: `backend/faceid.py`/`backend/expression.py` (Borhm، من `main`)، تعديلات `backend/engine.py`/`backend/storage.py`/`backend/workers/vision.py` (حقل `gaze` فوق FaceLandmarker الموجود)، `frontend/src/PosePreview.jsx`، `tools/replay_gaze.py`، `tools/experiment_timing.py`، ومطابقة `matplotlib` الأساسية (`0885591`). البنود المؤجَّلة أعلاه ليست فشلًا تقنيًا، بل تحتاج مدخلات خارج نطاق الكود (ترخيص بيانات، أجهزة، قرار فريق).
+
+- [ ] **المرحلة 11 Phase IV الرسمي (روبريك محدّث 2026-12-18، `HCI Project (Phase IV) Fall 2026.docx` على e-learning، 15 درجة)**
+
+مرجع البنود الرسمي محفوظ خارج المستودع (نفس سياسة الملفات الأصلية في أعلى هذا الملف). الوزن مكتوب أمام كل بند.
+
+- [x] P4-01 CRUD Content based on the Context (2) — `backend/storage.py` (جدول `content_items`)، أفعال `content_create`/`content_update`/`content_delete` في `engine.py`، و`backend/context.py` يقرأ أي محتوى مخزّن قبل الرجوع للنص الثابت.
+- [x] P4-02 Applying context awareness service from Scenario (1) — مغطى سابقًا بالمرحلة 9 (Context Engine) ومربوط بسيناريوهات `docs/scenarios.md`؛ لا عمل جديد لازم.
+- [x] P4-03 Display AR Object (2) — `frontend/src/ARView.jsx`: مشهد Three.js شفاف الخلفية فوق فيديو الكاميرا الحي، يعرض نفس نموذج السن 3D، ومُثبّت (anchored) على مركز الجسم المكتشف بـYOLO (`pose.object`) أو منتصف الشاشة لو مفيش جسم متتبَّع. زر "AR view" في شريط أدوات المنضدة. AR بسيط (نقطة 2D متتبَّعة، مش SLAM كامل)، بدون Unity/Vuforia.
+- [x] P4-04 Object Detection & Tracking using YOLO (1) — `backend/yolo.py` (YOLOv8n عبر `ultralytics`)، متكامل في `backend/workers/vision.py` (كشف كل 5 فريمات) مع تتبّع خفيف بالـtrack id عبر قرب المركز بين الفريمات. صندوق الجسم المكتشف يظهر في `PosePreview.jsx`.
+- [x] P4-05 Action Recognition using $1 for both Objects and Skeleton (1) — $1/$P للهيكل (الرسغ) موجود من المرحلة 7؛ نفس محرك `GestureLibrary`/DollarPy الآن مطبّق أيضًا على مسار الجسم المكتشف بـYOLO (`object_capture_start/stop/cancel`, `object_template_record` في `engine.py`), بمكتبة قوالب منفصلة `live_object`.
+- [x] P4-06 Capture user ID using Face Identification (1) — Borhm's `backend/faceid.py` (OpenCV YuNet + SFace)، مدموج ومُختبر في هذا الفرع.
+- [x] P4-07 Facial Expression monitoring + Adaptive interface based on emotion (1) — Borhm's `backend/expression.py` + `ContextLayer.jsx` mood chip، مدموج ومُختبر.
+- [x] P4-08 Gaze Tracking Heatmap & Adaptive interface (2) — `backend/context.gaze_heatmap` (شبكة 3×3 من آخر 60 عينة)، بانر "ابتعد نظرك عن العينة" عند تشتت النظر لفترة، ومؤشر heatmap في `PosePreview.jsx` فوق نقطة النظر الحالية. 4 اختبارات جديدة.
+- [ ] P4-09 Record Experiments for 5 users (1) — **البنية التحتية جاهزة، البيانات الحقيقية لسه ناقصة**: `docs/user-study-protocol.md` (نص الاستئذان الشفهي، خطوات المهمة، ترتيب الشروط لإلغاء أثر الترتيب) + `tools/run_user_study.py` (ساعة توقيت/تسجيل حقيقية لميسّر بشري، تكتب إلى `data/user_study.csv` بنفس أعمدة `tools/experiment_timing.py`). `tools/experiment_timing.py` الحالي يبقى صناعيًا وموسومًا بذلك صراحة. تنفيذ هذا البند الفعلي يتطلب تنفيذ البروتوكول مع 5 أشخاص حقيقيين، وهو ما لا يمكن أتمتته — لا بديل آلي مقبول له.
+- [x] P4-10 Writing results of the Experiments using Anova (2) — `tools/analyze_experiment.py`: ANOVA أحادي الاتجاه (`scipy.stats.f_oneway`) على بيانات `tools/experiment_timing.py` الصناعية، مع نفس تحذير "ليست بيانات بشرية حقيقية" في الكود والمخرج. 2 اختبار جديد.
+- [x] P4-11 Analysis the Heuristic Evaluation based on your App (1) — `docs/heuristic-evaluation.md`: تقييم استكشافي حقيقي بمعايير نيلسن العشرة على الواجهة الفعلية المنفذة، بدرجة خطورة لكل ملاحظة ومرجع للملف/السلوك المفحوص.
+
+المخرجات: `backend/storage.py` (`content_items`)، `backend/context.py` (`gaze_heatmap`)، `backend/yolo.py`، `frontend/src/ARView.jsx`، `tools/analyze_experiment.py`، `docs/heuristic-evaluation.md`. P4-09 (تجربة الـ5 مستخدمين الحقيقية) هو البند الوحيد المتبقي، ويبقى مؤجّلًا حتى تتوفر تجربة بشرية حقيقية (14 من 15 درجة منفّذة ومُختبرة؛ `pytest -q` = 241 ناجح، `npm run build` ناجح، `npm run test:e2e` = 16/16 ناجح).
 
 ## تعريف الاكتمال
 
