@@ -292,15 +292,16 @@ svg {
   color: var(--muted);
 }
 .nav-item.active {
-  background: #e6ead9;
-  color: #24372d;
+  background: var(--focus);
+  color: var(--on-focus);
   font-weight: 650;
 }
-.nav-item:hover {
-  background: #e9ebdf;
-}
+/* Theme-relative instead of a fixed light color, so the hover tint never
+   collides with --muted text in dark mode (both were landing near-white). */
+.nav-item:hover,
 .nav-item:focus-visible {
-  background: #e9ebdf;
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
 }
 .sidebar-bottom {
   margin-top: auto;
@@ -697,18 +698,35 @@ svg {
 }
 .chips {
   display: flex;
-  gap: 14px;
+  gap: 18px;
   margin: 18px 0 26px;
+  flex-wrap: wrap;
 }
+/* Plain status labels, not buttons -- a dot + text instead of a filled pill,
+   so they never read as clickable controls. */
 .chips span {
-  background: #e6eadc;
-  color: #1c2b22;
-  border-radius: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--muted);
   font-size: 10px;
-  padding: 5px 15px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.chips span::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--line-strong);
+  flex-shrink: 0;
 }
 .chips span:first-child {
-  background: var(--focus);
+  color: var(--focus-strong);
+}
+.chips span:first-child::before {
+  background: var(--focus-strong);
 }
 .atlas-grid {
   display: grid;
@@ -2727,11 +2745,10 @@ input[type="range"]:hover:not(:disabled) {
     padding: 22px;
   }
   .chips {
-    gap: 6px;
+    gap: 10px;
   }
   .chips span {
-    font-size: 12px;
-    padding: 5px 10px;
+    font-size: 10px;
   }
   .statusbar {
     font-size: 10px;
