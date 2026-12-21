@@ -120,11 +120,13 @@ export default function HandControls({ state, send, blocked, go }) {
                 No instrument. Hold still briefly before another wave.
               </li>
               <li>
-                <b>Zoom in any tool:</b> pinch thumb and index together on
-                BOTH hands at the same time, hold the pinch, then move your
-                hands apart to zoom in or bring them closer together to zoom
-                out. Tooth and instrument movement stop during zoom. Open
-                both palms before grabbing again.
+                <b>Zoom, with or without a tool selected:</b> pinch thumb and
+                index together on BOTH hands at the same time, hold the
+                pinch, then move your hands apart to zoom in or bring them
+                closer together to zoom out. Tooth and instrument movement
+                stop during zoom. Open both palms before grabbing again. If
+                it keeps missing, use the Zoom slider under "Fine view
+                controls" instead — it works in hand mode too.
               </li>
               <li>
                 <b>Click a button or menu</b> (outside the 3D specimen): move

@@ -803,7 +803,11 @@ export default function App() {
                     step={0.1}
                     value={s.zoom}
                     unit="×"
-                    disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
+                    // Unlike rotate/tilt, zoom only changes when the two-hand pinch gesture is
+                    // actually held -- it is otherwise idle, so keeping this slider usable in hand
+                    // mode gives a reliable manual fallback when the gesture itself is unreliable,
+                    // instead of forcing a switch to "Mouse & keyboard" mode to reach it at all.
+                    disabled={sceneBlocked || !s.isolated}
                     onChange={(value) => send("zoom", { value }, true)}
                   />
                   <Range
@@ -1245,7 +1249,7 @@ export default function App() {
                   [
                     "🤏",
                     "Pinch both hands: zoom",
-                    "With any instrument selected, pinch thumb and index on both hands at once, then spread them apart to zoom in or bring them together to zoom out. This pauses both the tooth and instrument grabs while it is active.",
+                    "Pinch thumb and index on both hands at once (no need to open your palms first) then spread them apart to zoom in or bring them together to zoom out. Works whether or not an instrument is selected. If the gesture ever misbehaves, open \"Fine view controls\" below the specimen and drag the Zoom slider instead — it works in hand mode too, as a reliable fallback.",
                   ],
                 ].map(([shape, title, copy]) => (
                   <article className="card gesture-card" key={shape}>
