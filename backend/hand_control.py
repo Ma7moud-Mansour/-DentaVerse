@@ -46,7 +46,16 @@ class HandControl:
         return {"phase": phase, "message": message, "hands": list(hands)}
 
     def step(self, session, hands, preferred, context, aspect=4/3):
-        if session["tool"] != "hand":
+        # Zoom (both hands pinched at once) must work with no instrument selected too, not only
+        # while an instrument is active -- otherwise two-hand pinch fell through to the single-hand
+        # air-draw/pointer path instead and was read as a draw or a click. Routing only kicks in
+        # once both hands are already pinched (or an in-progress zoom needs to see its release), so
+        # ordinary single-hand drawing and pointer-clicking in "hand" mode are unaffected.
+        visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
+        def pinched(h):
+            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
+        both_pinched = all(side in visible and pinched(visible[side]) for side in ("left", "right"))
+        if session["tool"] != "hand" or both_pinched or self.zoom_anchor:
             return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False))
         action, feedback = self._single_step(session, hands, preferred, context, aspect)
         return [action] if action else [], feedback

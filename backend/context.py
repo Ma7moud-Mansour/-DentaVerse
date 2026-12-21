@@ -220,13 +220,13 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     tool = session["tool"]
     tool_help = (
         "Rotate the specimen using the view controls." if tool == "hand"
-        else "Move and tilt the virtual mirror to inspect the live reflected model." if tool == "mirror"
+        else "Move and tilt the virtual mirror to inspect the live reflected model, then open \"Fine instrument position\" below and press \"Confirm mirror placement\" to lock it in." if tool == "mirror"
         else "Walk the probe tip along the gumline to spot-check pocket depth at a point." if tool == "probe"
         else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
     )
     tool_help_ar = (
         "قم بتدوير العينة باستخدام أدوات التحكم بالعرض." if tool == "hand"
-        else "حرّك وأمِل المرآة الافتراضية لفحص النموذج المنعكس مباشرة." if tool == "mirror"
+        else "حرّك وأمِل المرآة الافتراضية لفحص النموذج المنعكس مباشرة، ثم افتح \"Fine instrument position\" بالأسفل واضغط \"Confirm mirror placement\" لتثبيتها." if tool == "mirror"
         else "حرّك طرف المسبار على طول خط اللثة للتحقق من عمق الجيب في نقطة معينة." if tool == "probe"
         else "قرّب طرف المستكشف من السطح المرئي. علامة تمييز تشير إلى التلامس؛ العلامات الزرقاء تتيح لك مقارنة المواقع."
     )

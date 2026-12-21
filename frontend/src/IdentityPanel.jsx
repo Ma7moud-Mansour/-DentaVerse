@@ -94,6 +94,10 @@ export default function IdentityPanel({ state, send }) {
       <p className="muted small">
         iPhone: open <strong>Settings → Bluetooth</strong> and keep that screen
         open while discovering. For presence, pair the iPhone with this PC once.
+        Once a device shows up below, press its <strong>Link &amp; sign in</strong>{" "}
+        (or <strong>Read ID</strong> if it already advertises DentaVerse's own
+        service) to actually sign in with it — being "near" on its own does not
+        sign anyone in.
       </p>
       {bt.status === "scanning" && <div className="radar" aria-hidden="true"><span /><span /><span /></div>}
       {bt.devices.length > 0 && (
@@ -120,7 +124,7 @@ export default function IdentityPanel({ state, send }) {
                   <span className="tag on">Linked</span>
                 ) : (
                   <button className="button secondary" onClick={() => setLinking(device.id)}>
-                    Link <Link2 size={14} />
+                    Link &amp; sign in <Link2 size={14} />
                   </button>
                 )}
                 {linking === device.id && (

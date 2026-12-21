@@ -517,7 +517,7 @@ class Engine:
             self.seen.remove(self.order.popleft())
         self.state["events"] = ([{"id": message.event_id, "source": message.source, "type": message.type, "timestamp": message.timestamp}] + self.state["events"])[:20]
         if message.source == "ui" or message.type in {"USER_IDENTIFIED", "GESTURE_RECOGNIZED"}:
-            interrupts = {"navigate", "select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool", "reset", "set_mode", "hand_response", "wave_enabled", "pause", "resume", "vision_hand", "vision_calibrate", "vision_start", "vision_stop", "capture_start", "capture_stop", "capture_cancel", "template_record", "new_session", "preview_profile", "confirm_identity"}
+            interrupts = {"navigate", "select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool", "reset", "set_mode", "hand_response", "wave_enabled", "pause", "resume", "vision_hand", "vision_calibrate", "vision_start", "vision_stop", "capture_start", "capture_stop", "capture_cancel", "template_record", "new_session", "preview_profile", "confirm_identity", "face_sign_in_now"}
             if message.source == "ui" and message.type in interrupts and (self.state["session"]["mode"] == "hand" or previous["session"]["mode"] == "hand"):
                 if self.state["session"]["gesture_epoch"] == previous["session"]["gesture_epoch"]:
                     self.state["session"]["gesture_epoch"] += 1
@@ -712,6 +712,16 @@ class Engine:
             self.state["face"]["enroll"] = None
         elif action == "face_forget":
             self.store.forget_face(payload.get("user_id") if isinstance(payload.get("user_id"), str) else "")
+        elif action == "face_sign_in_now":
+            # A manual fallback next to "Recognised <name>": normal sign-in only fires after
+            # CONFIRMATIONS consecutive matching frames, so a learner who sees their own name but
+            # whose camera angle/lighting keeps breaking that streak had no way to just confirm it
+            # themselves. Reuses _face_sign_in's own guards (pending switch, already-signed-in-as-
+            # someone-else), so this cannot sign in as anyone the live match did not already name.
+            match = self.state["face"]["match"]
+            if not match or not match.get("user_id"):
+                raise ValueError("No recognised face to sign in as")
+            self._face_sign_in(match["user_id"])
         elif action == "dismiss_emotion":
             emotion = self.state["context"].get("emotion")
             if not emotion:

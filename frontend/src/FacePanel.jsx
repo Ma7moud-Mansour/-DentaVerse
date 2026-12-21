@@ -9,7 +9,7 @@ const LEVELS = [
 ];
 
 /** What the camera currently understands about the face in view. */
-function FaceStatus({ state }) {
+function FaceStatus({ state, send }) {
   const face = state.face ?? {};
   if (!state.workers.vision) return <p className="face-status">Start the camera to use face sign-in.</p>;
   if (!face.available)
@@ -33,6 +33,15 @@ function FaceStatus({ state }) {
     return (
       <p className="face-status ok" role="status">
         <Check size={16} /> Recognised <b>{face.match.name}</b> <small>similarity {face.match.score.toFixed(2)}</small>
+        {state.profile?.id !== face.match.user_id && (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => send("face_sign_in_now")}
+          >
+            Sign in as {face.match.name}
+          </button>
+        )}
       </p>
     );
   return (
@@ -93,7 +102,7 @@ export default function FacePanel({ state, send, connected = true, gate = false 
         </div>
       ) : (
         <>
-          <FaceStatus state={state} />
+          <FaceStatus state={state} send={send} />
           {face.enrolled && <p className="face-status ok">Face enrolled for {face.enrolled.name}.</p>}
           {adding ? (
             <div className="face-new">

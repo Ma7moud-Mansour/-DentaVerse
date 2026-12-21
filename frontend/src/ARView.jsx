@@ -82,7 +82,9 @@ export default function ARView({ pose }) {
         <canvas ref={canvasRef} />
       </div>
       <p className="ar-view-caption">
-        {tracked ? `Anchored to the detected ${tracked.label}` : "No tracked object -- showing centred"}
+        {tracked
+          ? `Anchored to the detected ${tracked.label}`
+          : "No tracked object -- showing centred. YOLO detection only runs through the local Python camera worker (Advanced option in Camera setup); the simple browser camera has no object to anchor to."}
       </p>
     </div>
   );

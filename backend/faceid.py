@@ -13,7 +13,10 @@ DIMENSIONS = 128
 # plus a margin over the runner-up keeps a stranger from signing in as an enrolled learner.
 MATCH_THRESHOLD = 0.42
 MATCH_MARGIN = 0.06
-CONFIRMATIONS = 3          # consecutive matching observations before signing in
+CONFIRMATIONS = 2          # consecutive matching observations before signing in
+# Was 3: real lighting/angle noise between the enrolment shot and a later sign-in attempt
+# occasionally drops one frame below MATCH_THRESHOLD, which reset the streak and meant sign-in
+# looked like it "recognised the right name but never actually signed in".
 ENROLL_SAMPLES = 5         # observations averaged into an enrolment
 ENROLL_SPACING = 0.4       # seconds between enrolment samples
 ENROLL_CONSISTENCY = 0.4   # a sample far from the others means someone else stepped in
