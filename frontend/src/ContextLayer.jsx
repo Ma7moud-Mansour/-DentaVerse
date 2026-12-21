@@ -22,19 +22,22 @@ import {
   Zap,
   Mic,
   MicOff,
+  Languages,
 } from "lucide-react";
+import { useLanguage } from "./i18n.jsx";
 
-function pickEnglishVoice(synth) {
+function pickVoice(synth, lang) {
   const voices = synth.getVoices();
-  return voices.find((v) => v.lang?.startsWith("en") && v.localService) ?? voices.find((v) => v.lang?.startsWith("en")) ?? null;
+  const prefix = lang === "ar" ? "ar" : "en";
+  return voices.find((v) => v.lang?.startsWith(prefix) && v.localService) ?? voices.find((v) => v.lang?.startsWith(prefix)) ?? null;
 }
 
-function speak(text) {
+function speak(text, lang = "en") {
   const synth = window.speechSynthesis;
   if (!synth || !text) return;
   const utterance = new SpeechSynthesisUtterance(text);
-  utterance.voice = pickEnglishVoice(synth);
-  utterance.lang = utterance.voice?.lang ?? "en-US";
+  utterance.voice = pickVoice(synth, lang);
+  utterance.lang = utterance.voice?.lang ?? (lang === "ar" ? "ar-SA" : "en-US");
   synth.speak(utterance);
 }
 
@@ -56,6 +59,7 @@ const LEVEL_LABEL = {
 
 /** Live chips showing what the system currently senses and why the interface looks as it does. */
 export function ContextBar({ state, send, themeOverride, setThemeOverride }) {
+  const { lang, toggle, t } = useLanguage();
   const c = state.context ?? {};
   const time = state.content.time;
   const TimeIcon = PERIOD_ICON[time?.period] ?? Sun;
@@ -131,6 +135,16 @@ export function ContextBar({ state, send, themeOverride, setThemeOverride }) {
     chips.push({ key: "lock", icon: Lock, text: "Locked", on: true, warn: true });
   return (
     <div className="context-bar" aria-label="Sensed context">
+      <button
+        type="button"
+        className="context-chip lang-chip"
+        title={t("lang.toggleAria")}
+        aria-label={t("lang.toggleAria")}
+        onClick={toggle}
+      >
+        <Languages size={13} />
+        {lang === "en" ? "AR" : "EN"}
+      </button>
       {chips.map(({ key, icon: Icon, text, title, on, warn, manual }) =>
         key === "time" ? (
           <button key={key} type="button" className={`context-chip theme-chip ${manual ? "manual" : ""}`} title={title} aria-label={title} aria-pressed={manual} onClick={() => setThemeOverride(nextThemeMode)}>
@@ -237,7 +251,7 @@ export function WelcomeSplash({ welcome }) {
  * own voices, so it never depends on the browser. Only when the laptop has no voice does the
  * browser speak, with an explicitly chosen English voice.
  */
-export function useNarration(state, send) {
+export function useNarration(state, send, lang = "en") {
   const enabled = state?.voice?.enabled ?? true;
   const laptop = state?.voice?.available ?? false;
   const spoken = useRef(null);
@@ -250,8 +264,9 @@ export function useNarration(state, send) {
     synth.cancel();
     const utterance = new SpeechSynthesisUtterance(narration.text);
     const voices = synth.getVoices();
-    utterance.voice = voices.find((v) => v.lang?.startsWith("en") && v.localService) ?? voices.find((v) => v.lang?.startsWith("en")) ?? null;
-    utterance.lang = utterance.voice?.lang ?? "en-US";
+    const prefix = lang === "ar" ? "ar" : "en";
+    utterance.voice = voices.find((v) => v.lang?.startsWith(prefix) && v.localService) ?? voices.find((v) => v.lang?.startsWith(prefix)) ?? null;
+    utterance.lang = utterance.voice?.lang ?? (lang === "ar" ? "ar-SA" : "en-US");
     utterance.onend = () => send("stop_reading");
     // Chromium can drop an utterance queued in the same tick as cancel().
     setTimeout(() => synth.speak(utterance), 60);

@@ -2,8 +2,10 @@ import { useState } from "react";
 import { ArrowRight, Camera, Check, ScanLine, Square } from "lucide-react";
 import PosePreview from "./PosePreview";
 import { useBrowserCamera } from "./BrowserCamera";
+import { useLanguage } from "./i18n.jsx";
 
 export default function CameraSetup({ state, send, onContinue }) {
+  const { t } = useLanguage();
   const [camera, setCamera] = useState(0);
   const browserCamera = useBrowserCamera();
   const { vision } = state;
@@ -20,7 +22,7 @@ export default function CameraSetup({ state, send, onContinue }) {
     <div className="setup-grid">
       <section className="camera-card">
         <div className="section-heading">
-          <div className="eyebrow">Live hand tracking</div>
+          <div className="eyebrow">{t("setup.liveTracking")}</div>
           <span className="tag dark">
             {service.status === "starting"
               ? "Starting camera…"
@@ -67,10 +69,10 @@ export default function CameraSetup({ state, send, onContinue }) {
           >
             <Camera size={15} />
             {browserCamera.status === "loading-model"
-              ? "Downloading hand-tracking model (~20MB, first time only)…"
+              ? t("setup.loadingModel")
               : browserCamera.status === "starting"
-                ? "Starting…"
-                : "Use this device's camera"}
+                ? t("setup.starting")
+                : t("setup.useDeviceCamera")}
           </button>
           <button
             className="button secondary"
@@ -78,7 +80,7 @@ export default function CameraSetup({ state, send, onContinue }) {
             onClick={browserCamera.stop}
           >
             <Square size={13} />
-            Stop browser camera
+            {t("setup.stopBrowserCamera")}
           </button>
         </div>
         <p className="hand-setup-help">
@@ -207,7 +209,7 @@ export default function CameraSetup({ state, send, onContinue }) {
             onContinue();
           }}
         >
-          Enter with gestures
+          {t("setup.continueGestures")}
           <ArrowRight size={16} />
         </button>
         <button
@@ -225,7 +227,7 @@ export default function CameraSetup({ state, send, onContinue }) {
             });
           }}
         >
-          Continue with hand controls
+          {t("setup.continueHandControls")}
           <ArrowRight size={16} />
         </button>
         <button
@@ -235,7 +237,7 @@ export default function CameraSetup({ state, send, onContinue }) {
             onContinue();
           }}
         >
-          Continue with mouse & keyboard
+          {t("setup.continueMouse")}
         </button>
         {(vision.error || service.error) && (
           <p className="inline-error" role="status">

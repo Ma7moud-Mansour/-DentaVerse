@@ -50,6 +50,7 @@ import {
   useAutoAnnounce,
   useNarration,
 } from "./ContextLayer";
+import { useLanguage, pickText } from "./i18n.jsx";
 
 // Both pull in a heavy dependency (@mediapipe/tasks-vision, three.js) that most
 // visits never touch (CameraSetup only on the setup screen, ARView only behind
@@ -96,6 +97,7 @@ function Eyebrow({ children }) {
 }
 
 export default function App() {
+  const { t, lang } = useLanguage();
   const { state, connected, send, error, pendingAction, clearError } = useWorkbench();
   const [note, setNote] = useState(""),
     [reset, setReset] = useState(false),
@@ -117,7 +119,7 @@ export default function App() {
   }, [themeOverride]);
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
-  const voice = useNarration(state, send);
+  const voice = useNarration(state, send, lang);
   useAutoAnnounce(state, voice.enabled);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
@@ -186,11 +188,11 @@ export default function App() {
   const checkpoints = s.checkpoints.length;
   const sceneBlocked = !connected || s.paused;
   const nav = [
-    ["studio", Home, "Studio"],
-    ["atlas", Layers, "Anatomy atlas"],
-    ["setup", Camera, "Session setup"],
-    ["quiz", Trophy, "Molar quiz"],
-    ["journal", BookOpen, "Session journal"],
+    ["studio", Home, t("app.studio")],
+    ["atlas", Layers, t("app.atlas")],
+    ["setup", Camera, t("app.setup")],
+    ["quiz", Trophy, t("app.quiz")],
+    ["journal", BookOpen, t("app.journal")],
   ];
 
   return (
@@ -227,7 +229,7 @@ export default function App() {
               disabled={!connected}
             >
               <Hand size={18} />
-              Gesture guide
+              {t("app.gestureGuide")}
             </button>
             <button
               className={`nav-item ${active === "preferences" ? "active" : ""}`}
@@ -235,7 +237,7 @@ export default function App() {
               disabled={!connected}
             >
               <Settings2 size={18} />
-              Preferences
+              {t("app.preferences")}
             </button>
             <div className="user">
               <span className="avatar">
@@ -282,7 +284,7 @@ export default function App() {
                 onClick={() => go("studio")}
                 disabled={!connected}
               >
-                <ArrowLeft size={15} /> Studio
+                <ArrowLeft size={15} /> {t("app.studio")}
               </button>
               <div className="header-title">
                 <Eyebrow>Anatomy / permanent dentition</Eyebrow>
@@ -357,27 +359,27 @@ export default function App() {
               <div className="hero">
                 <div className="hero-copy">
                   <h1>
-                    Knowledge,
+                    {t("studio.heading1")}
                     <br />
-                    within reach.
+                    {t("studio.heading2")}
                   </h1>
                   <p>
-                    Explore dental anatomy through movement.
+                    {t("studio.sub1")}
                     <br />
                     {state.content.time.suggestion}
                   </p>
                   <div className="button-row">
                     <Button onClick={() => go("atlas")}>
-                      Open anatomy atlas
+                      {t("studio.openAtlas")}
                       <ArrowRight size={17} />
                     </Button>
                     <Button secondary onClick={() => go("setup")}>
-                      Set up gestures
+                      {t("studio.setupGestures")}
                     </Button>
                   </div>
                 </div>
                 <div className="hero-specimen">
-                  <Eyebrow>The specimen series</Eyebrow>
+                  <Eyebrow>{t("studio.specimenSeries")}</Eyebrow>
                   <Specimen compact autoRotate />
                   <div className="specimen-caption">
                     <div>
@@ -390,7 +392,7 @@ export default function App() {
               </div>
               <section className="continue-section">
                 <div className="section-heading">
-                  <h2>Continue your practice</h2>
+                  <h2>{t("studio.continuePractice")}</h2>
                   <Eyebrow>01 / Anatomy foundations</Eyebrow>
                 </div>
                 <div className="practice-row">
@@ -412,24 +414,23 @@ export default function App() {
                   </article>
                   <article className="gesture-promo">
                     <Hand size={23} />
-                    <h3>New to gestures?</h3>
-                    <p>A short guide to working in the air.</p>
+                    <h3>{t("studio.newToGestures")}</h3>
+                    <p>{t("studio.newToGesturesSub")}</p>
                     <button onClick={() => go("guide")}>
-                      Learn the gestures <ArrowRight size={15} />
+                      {t("studio.learnGestures")} <ArrowRight size={15} />
                     </button>
                   </article>
                   <article className="gesture-promo quiz-promo">
                     <Trophy size={23} />
-                    <h3>Test yourself</h3>
+                    <h3>{t("studio.testYourself")}</h3>
                     <p>
-                      Eight questions on the first molar
+                      {t("studio.testYourselfSub")}
                       {state.content.quiz.seconds
-                        ? `, ${state.content.quiz.seconds} s each`
-                        : ", with hints"}
-                      .
+                        ? `, ${state.content.quiz.seconds} s`
+                        : ""}
                     </p>
                     <button onClick={() => go("quiz")}>
-                      Start the quiz <ArrowRight size={15} />
+                      {t("studio.startQuiz")} <ArrowRight size={15} />
                     </button>
                   </article>
                 </div>
@@ -442,16 +443,13 @@ export default function App() {
           )}
           {active === "atlas" && (
             <main className="page">
-              <Eyebrow>Anatomy atlas</Eyebrow>
-              <h1>A closer look starts here.</h1>
-              <p className="lede">
-                Explore the dentition, then isolate a specimen for focused
-                study.
-              </p>
+              <Eyebrow>{t("atlas.title")}</Eyebrow>
+              <h1>{t("atlas.heading")}</h1>
+              <p className="lede">{t("atlas.sub")}</p>
               <label className="search">
                 <Search size={18} />
                 <input
-                  placeholder="Search by tooth name or FDI number"
+                  placeholder={t("atlas.searchPlaceholder")}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                 />
@@ -466,8 +464,8 @@ export default function App() {
                 <div className="atlas-grid">
                   <article className="card tooth-map-card">
                     <Eyebrow>Permanent dentition / FDI map</Eyebrow>
-                    <h2>Find your specimen.</h2>
-                    <p>Choose a highlighted tooth to begin.</p>
+                    <h2>{t("atlas.findSpecimen")}</h2>
+                    <p>{t("atlas.chooseTooth")}</p>
                     <ToothMap
                       selected={
                         FDI_BY_SPECIMEN[s.selected_tooth] ??
@@ -503,7 +501,7 @@ export default function App() {
                         send("isolate");
                       }}
                     >
-                      Inspect specimen <ArrowRight size={17} />
+                      {t("atlas.inspectSpecimen")} <ArrowRight size={17} />
                     </Button>
                   </article>
                   <article className="card specimen-picker-card">
@@ -526,9 +524,9 @@ export default function App() {
                               send("select_tooth", { tooth: sp.id });
                               send("isolate");
                             }}
-                            title={sp.note}
+                            title={pickText(sp, "note", lang)}
                           >
-                            {sp.short_label}
+                            {pickText(sp, "short_label", lang)}
                           </button>
                         ))}
                     </div>
@@ -540,7 +538,7 @@ export default function App() {
                   <h2>No specimen matches that search.</h2>
                   <p>Try “molar”, “premolar”, “incisor”, or “canine”.</p>
                   <Button secondary onClick={() => setQuery("")}>
-                    Clear search
+                    {t("atlas.clearSearch")}
                   </Button>
                 </div>
               )}
@@ -762,11 +760,11 @@ export default function App() {
                   >
                     {voice.reading ? (
                       <>
-                        <Square size={13} /> Stop reading
+                        <Square size={13} /> {t("voice.stopReading")}
                       </>
                     ) : (
                       <>
-                        <Volume2 size={14} /> Read aloud
+                        <Volume2 size={14} /> {t("voice.readAloud")}
                       </>
                     )}
                   </button>
@@ -1009,12 +1007,9 @@ export default function App() {
           )}
           {active === "setup" && (
             <main className="page">
-              <Eyebrow>Session setup / camera and identity</Eyebrow>
-              <h1>Your hands are the interface.</h1>
-              <p className="lede">
-                Connect your identity, then prepare a comfortable space for
-                movement.
-              </p>
+              <Eyebrow>{t("setup.title")}</Eyebrow>
+              <h1>{t("setup.heading")}</h1>
+              <p className="lede">{t("setup.sub")}</p>
               <Suspense fallback={<p className="face-status">Loading camera controls…</p>}>
                 <CameraSetup
                   state={state}
