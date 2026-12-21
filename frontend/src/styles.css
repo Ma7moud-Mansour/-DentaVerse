@@ -2095,14 +2095,27 @@ input[type="range"]:hover:not(:disabled) {
   color: #70481f;
 }
 .operation-pending {
-  padding: 10px 24px;
+  /* Fixed overlay, not inline in document flow: mounting/unmounting this on
+     every one-shot action (not just continuous drags) used to shove the
+     content below it up and down each time, reading as flicker/jank. */
+  position: fixed;
+  top: 16px;
+  right: 24px;
+  z-index: 40;
+  padding: 10px 16px;
   display: flex;
   align-items: center;
   gap: 9px;
   background: var(--paper);
   color: var(--muted);
-  border-bottom: 1px solid var(--line);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
   font-size: 12px;
+}
+html[dir="rtl"] .operation-pending {
+  right: auto;
+  left: 24px;
 }
 .pending-spinner {
   width: 13px;
