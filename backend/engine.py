@@ -733,7 +733,11 @@ class Engine:
             self.store.delete_content(item_id, self.state["profile"]["id"])
         elif action == "read_aloud":
             content = content_for(self.state, store=self.store)
-            self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
+            self.state["narration"] = {
+                "id": str(uuid4()),
+                "text": f"{content['layer_title']}. {content['layer_text']}",
+                "text_ar": f"{content['layer_title_ar']}. {content['layer_text_ar']}",
+            }
         elif action == "stop_reading":
             self.state["narration"] = None
         elif action == "voice":
@@ -983,7 +987,11 @@ class Engine:
                 effect = "Mirror placement confirmed"
             else:
                 content = content_for(self.state, store=self.store)
-                self.state["narration"] = {"id": str(uuid4()), "text": f"{content['layer_title']}. {content['layer_text']}"}
+                self.state["narration"] = {
+                    "id": str(uuid4()),
+                    "text": f"{content['layer_title']}. {content['layer_text']}",
+                    "text_ar": f"{content['layer_title_ar']}. {content['layer_text_ar']}",
+                }
                 effect = "Reading this layer aloud"
         else:
             self._pause("manual")

@@ -660,8 +660,8 @@ export default function App() {
                 <p className="muted">{currentSpecimen?.note || "Permanent dentition"}</p>
                 <div className="inspector-section">
                   <Eyebrow>Current task</Eyebrow>
-                  <h3>{state.content.title}</h3>
-                  <p>{state.content.task}</p>
+                  <h3>{pickText(state.content, "title", lang)}</h3>
+                  <p>{pickText(state.content, "task", lang)}</p>
                   <ol className="checkpoints">
                     {TASKS.map(([id, label], i) => (
                       <li key={id}>
@@ -712,13 +712,13 @@ export default function App() {
                     </form>
                   ) : (
                     <p>
-                      <strong>{state.content.layer_title}.</strong>{" "}
-                      {state.content.layer_text}
+                      <strong>{pickText(state.content, "layer_title", lang)}.</strong>{" "}
+                      {pickText(state.content, "layer_text", lang)}
                     </p>
                   )}
                   {state.content.hint && (
                     <p className="mood-hint" role="status">
-                      {state.content.hint}
+                      {pickText(state.content, "hint", lang)}
                     </p>
                   )}
                   {!contentDraft && (
@@ -1327,10 +1327,10 @@ export default function App() {
                 <div className="notice">
                   <GraduationCap size={24} />
                   <div>
-                    <strong>{state.content.title}</strong>
-                    <p>{state.content.description}</p>
+                    <strong>{pickText(state.content, "title", lang)}</strong>
+                    <p>{pickText(state.content, "description", lang)}</p>
                     <ul>
-                      {state.content.prompts.map((p) => (
+                      {(lang === "ar" ? state.content.prompts_ar : state.content.prompts).map((p) => (
                         <li key={p}>{p}</li>
                       ))}
                     </ul>
@@ -1549,7 +1549,7 @@ export default function App() {
                       ? "Let’s get your hand back."
                       : "Take a moment."}
                 </h2>
-                <p>{state.content.recovery}</p>
+                <p>{pickText(state.content, "recovery", lang)}</p>
                 <div className="button-row">
                   <Button
                     secondary

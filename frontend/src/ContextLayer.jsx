@@ -262,7 +262,7 @@ export function useNarration(state, send, lang = "en") {
     const synth = window.speechSynthesis;
     if (!synth) return;
     synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(narration.text);
+    const utterance = new SpeechSynthesisUtterance(pickText(narration, "text", lang));
     const voices = synth.getVoices();
     const prefix = lang === "ar" ? "ar" : "en";
     utterance.voice = voices.find((v) => v.lang?.startsWith(prefix) && v.localService) ?? voices.find((v) => v.lang?.startsWith(prefix)) ?? null;

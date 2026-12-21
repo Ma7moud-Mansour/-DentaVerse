@@ -17,25 +17,38 @@ from datetime import datetime
 GUIDANCE = {
     "beginner": {
         "title": "Start with the first molar",
+        "title_ar": "ابدأ بالضرس الأول",
         "description": "Find tooth 16 in the upper-right quadrant. Isolate it, turn the specimen and explore the layers one at a time.",
+        "description_ar": "ابحث عن السن رقم 16 في الربع العلوي الأيمن. اعزله، أدر العينة واستكشف الطبقات واحدة تلو الأخرى.",
         "prompts": ["FDI 16 means the upper-right first permanent molar.", "The crown is the part normally visible above the gum.", "Choose a layer to learn what lies beneath the surface."],
+        "prompts_ar": ["FDI 16 يعني الضرس الأول الدائم العلوي الأيمن.", "التاج هو الجزء الظاهر عادةً فوق اللثة.", "اختر طبقة لتتعرف على ما يكمن تحت السطح."],
     },
     "experienced": {
         "title": "Explore structure and relationships",
+        "title_ar": "استكشف البنية والعلاقات",
         "description": "Use a self-directed inspection of FDI 16. Relate external form to the internal tissues, then document one spatial observation.",
+        "description_ar": "قم بفحص ذاتي الدافع للسن FDI 16. اربط الشكل الخارجي بالأنسجة الداخلية، ثم سجّل ملاحظة مكانية واحدة.",
         "prompts": ["Compare crown form and root arrangement from different angles.", "Describe how dentin surrounds the pulp space.", "How does the selected viewpoint change what a mirror could reveal?"],
+        "prompts_ar": ["قارن شكل التاج وترتيب الجذور من زوايا مختلفة.", "صف كيف يحيط العاج بحجرة اللب.", "كيف تغيّر وجهة النظر المختارة ما يمكن أن تكشفه المرآة؟"],
     },
     "demonstrator": {
         "title": "Lead a guided explanation",
+        "title_ar": "قُد شرحًا موجّهًا",
         "description": "Keep the tooth identity and active tool visible. Use the layers as discussion prompts for the group.",
+        "description_ar": "أبقِ هوية السن والأداة النشطة ظاهرة. استخدم الطبقات كنقاط نقاش للمجموعة.",
         "prompts": ["Ask the group to explain FDI 16 before isolating it.", "Reveal the tissue layers and invite learners to name each one.", "Pause at a useful viewpoint and compare learners' observations."],
+        "prompts_ar": ["اطلب من المجموعة شرح FDI 16 قبل عزله.", "اكشف طبقات النسيج وادعُ المتعلمين لتسمية كل واحدة.", "توقف عند وجهة نظر مفيدة وقارن ملاحظات المتعلمين."],
     },
 }
 LAYERS = {
-    "surface": ("External form", "Rotate the specimen to compare the crown and roots."),
-    "enamel": ("Enamel", "Enamel forms the hard outer covering of the crown. It is the most mineralised tissue in the body."),
-    "dentin": ("Dentin", "Dentin lies beneath enamel in the crown and surrounds the pulp space."),
-    "pulp": ("Pulp", "The pulp is soft tissue within the internal pulp space, carrying nerves and blood vessels; this view is schematic."),
+    "surface": ("External form", "Rotate the specimen to compare the crown and roots.",
+                "الشكل الخارجي", "أدر العينة لمقارنة التاج والجذور."),
+    "enamel": ("Enamel", "Enamel forms the hard outer covering of the crown. It is the most mineralised tissue in the body.",
+               "المينا", "تشكّل المينا الغطاء الخارجي الصلب للتاج. وهي النسيج الأكثر تمعدنًا في الجسم."),
+    "dentin": ("Dentin", "Dentin lies beneath enamel in the crown and surrounds the pulp space.",
+               "العاج", "يقع العاج تحت المينا في التاج ويحيط بحجرة اللب."),
+    "pulp": ("Pulp", "The pulp is soft tissue within the internal pulp space, carrying nerves and blood vessels; this view is schematic.",
+             "اللب", "اللب نسيج رخو داخل حجرة اللب، يحمل الأعصاب والأوعية الدموية؛ هذا العرض تخطيطي."),
 }
 LAYER_ORDER = ("surface", "enamel", "dentin", "pulp")
 # Detail shown to experienced learners in addition to the core layer text.
@@ -45,12 +58,24 @@ LAYER_DEPTH = {
     "dentin": "Dentin is about 70% mineral and is formed by odontoblasts, whose processes run in dentinal tubules.",
     "pulp": "The pulp chamber continues into root canals; the tissue keeps forming secondary dentin throughout life.",
 }
+LAYER_DEPTH_AR = {
+    "surface": "لاحظ الجذور الثلاثة: جذران شدقيان وجذر حنكي، والجذر الحنكي هو الأطول.",
+    "enamel": "المينا حوالي 96% معادن بالوزن وتتشكل بواسطة بانيات المينا؛ لا يمكنها التجدد.",
+    "dentin": "العاج حوالي 70% معادن ويتشكل بواسطة بانيات العاج، التي تمتد نتوءاتها في الأنيبيبات العاجية.",
+    "pulp": "تستمر حجرة اللب في قنوات الجذر؛ ويستمر النسيج في تكوين عاج ثانوي طوال الحياة.",
+}
 # Plain-language hints shown when the learner looks confused or discouraged.
 LAYER_HINTS = {
     "surface": "Tip: the crown is the white part on top; the three roots below anchor the tooth in the jaw.",
     "enamel": "Tip: enamel is the hard outer shell of the crown, like a protective helmet.",
     "dentin": "Tip: dentin is the yellowish layer under the enamel and makes up most of the tooth.",
     "pulp": "Tip: the pulp is the soft centre that holds the tooth's nerves and blood vessels.",
+}
+LAYER_HINTS_AR = {
+    "surface": "تلميح: التاج هو الجزء الأبيض في الأعلى؛ الجذور الثلاثة أسفله تثبّت السن في الفك.",
+    "enamel": "تلميح: المينا هي القشرة الخارجية الصلبة للتاج، مثل خوذة واقية.",
+    "dentin": "تلميح: العاج هو الطبقة الصفراء تحت المينا وتشكّل معظم السن.",
+    "pulp": "تلميح: اللب هو المركز الرخو الذي يحتوي أعصاب السن وأوعيته الدموية.",
 }
 LEVEL_QUIZ = {"beginner": {"hints": True, "seconds": None}, "experienced": {"hints": False, "seconds": 20},
               "demonstrator": {"hints": False, "seconds": None}}
@@ -159,29 +184,39 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     level = state["profile"]["level"]
     base = GUIDANCE[level]
     session = state["session"]
-    layer_title, layer_text = LAYERS[session["layer"]]
+    layer_title, layer_text, layer_title_ar, layer_text_ar = LAYERS[session["layer"]]
     custom = store.content_for(level, session["layer"]) if store is not None else None
     if custom is not None:
+        # Teacher-edited content has no Arabic variant yet; falls back to English.
         layer_title, layer_text = custom["title"], custom["body"]
+        layer_title_ar, layer_text_ar = layer_title, layer_text
     adapt = adaptation(state)
     # Expression adapts the depth: a confused or sad learner gets the core sentence only,
     # a surprised (curious) one gets the extra detail even as a beginner.
     if adapt["more_detail"] or level != "beginner" and not adapt["simplify"]:
         layer_text = f"{layer_text} {LAYER_DEPTH[session['layer']]}"
+        layer_text_ar = f"{layer_text_ar} {LAYER_DEPTH_AR[session['layer']]}"
     hint = LAYER_HINTS[session["layer"]] if adapt["simplify"] else None
+    hint_ar = LAYER_HINTS_AR[session["layer"]] if adapt["simplify"] else None
     recovery = None
+    recovery_ar = None
     if session["paused"]:
         reason = session["pause_reason"]
         if reason == "away":
             recovery = "You stepped away, so DentaVerse paused and kept your scene. It resumes as soon as you are back."
+            recovery_ar = "لقد ابتعدت، فأوقف DentaVerse المشهد مؤقتًا واحتفظ به. سيستأنف فور عودتك."
             if state.get("locked"):
                 recovery = f"{state['locked']['user']}'s phone moved away, so this workspace is locked. Bring the phone back to unlock it."
+                recovery_ar = f"ابتعد هاتف {state['locked']['user']}، لذا تم قفل مساحة العمل. أعد الهاتف لإلغاء القفل."
         elif reason == "tracking":
             recovery = "Tracking is interrupted. Return your shoulder and wrist to view, then explicitly resume."
+            recovery_ar = "انقطع التتبع. أعد كتفك ومعصمك إلى مجال الرؤية، ثم استأنف صراحةً."
             if session["mode"] == "hand":
                 recovery = "Restore the camera, resume explicitly, then show an open hand before grabbing the specimen."
+                recovery_ar = "أعد تشغيل الكاميرا، استأنف صراحةً، ثم أظهر يدًا مفتوحة قبل الإمساك بالعينة."
         else:
             recovery = "Your scene is retained. Resume when you are ready."
+            recovery_ar = "تم الاحتفاظ بمشهدك. استأنف عندما تكون مستعدًا."
     tool = session["tool"]
     tool_help = (
         "Rotate the specimen using the view controls." if tool == "hand"
@@ -208,18 +243,32 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     when = time_context(now)
     name = state["profile"]["name"] if state["profile"]["id"] != "guest" else ""
     first_name = name.split(" ")[0] if name else ""
-    prompts = base["prompts"][:1] if adapt["compact"] or adapt["simplify"] else base["prompts"]
+    compact = adapt["compact"] or adapt["simplify"]
+    prompts = base["prompts"][:1] if compact else base["prompts"]
+    prompts_ar = base["prompts_ar"][:1] if compact else base["prompts_ar"]
+    task, task_ar = (
+        ("Choose tooth 16 from the map.", "اختر السن 16 من الخريطة.") if session["selected_tooth"] is None
+        else ("Isolate the selected tooth.", "اعزل السن المختار.") if not session["isolated"]
+        else ("Inspect the specimen, explore its layers, then position the mirror.",
+              "افحص العينة، استكشف طبقاتها، ثم وجّه المرآة.")
+    )
     return {
         **base,
         "prompts": prompts,
+        "prompts_ar": prompts_ar,
         "layer_title": layer_title,
+        "layer_title_ar": layer_title_ar,
         "layer_text": layer_text,
+        "layer_text_ar": layer_text_ar,
         "custom_content": custom is not None,
         "hint": hint,
-        "task": "Choose tooth 16 from the map." if session["selected_tooth"] is None else "Isolate the selected tooth." if not session["isolated"] else "Inspect the specimen, explore its layers, then position the mirror.",
+        "hint_ar": hint_ar,
+        "task": task,
+        "task_ar": task_ar,
         "tool_help": tool_help,
         "tool_help_ar": tool_help_ar,
         "recovery": recovery,
+        "recovery_ar": recovery_ar,
         "greeting": f"{when['greeting']}{', ' + first_name if first_name else ''}",
         "greeting_ar": f"{when['greeting_ar']}{'، ' + first_name if first_name else ''}",
         "time": when,
