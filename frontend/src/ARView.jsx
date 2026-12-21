@@ -84,7 +84,9 @@ export default function ARView({ pose }) {
       <p className="ar-view-caption">
         {tracked
           ? `Anchored to the detected ${tracked.label}`
-          : "No tracked object -- showing centred. YOLO detection only runs through the local Python camera worker (Advanced option in Camera setup); the simple browser camera has no object to anchor to."}
+          : pose?.object_sensing
+            ? "No tracked object right now -- showing centred. The detector is loaded and watching; it just hasn't found anything to anchor to in the current frame."
+            : "No tracked object -- showing centred. This is decided once when the local Python camera worker starts (it needs models/yolov8n.pt on disk), not by your pose: the simple browser camera never has this, and even the local worker can run with it unavailable. Check the footer's \"AR tracking on/off\" status."}
       </p>
     </div>
   );

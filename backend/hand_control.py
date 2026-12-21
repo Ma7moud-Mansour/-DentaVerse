@@ -40,6 +40,7 @@ class HandControl:
         self.release_all = require_all
         self.dual_anchors = {}
         self.zoom_anchor = None
+        self._pinch_cooldown = {"left": 99, "right": 99}
 
     @staticmethod
     def feedback(phase, message, hands=()):
@@ -54,7 +55,15 @@ class HandControl:
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
         def pinched(h):
             return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
-        both_pinched = all(side in visible and pinched(visible[side]) for side in ("left", "right"))
+        # Updated every frame (not just while _bimanual runs) so the routing check just below sees
+        # the same grace window _bimanual uses for its own zoom detection -- otherwise a pinch that
+        # lands a frame early on one hand, while in "hand" mode with no tool selected, would never
+        # even reach _bimanual long enough for that grace window to help.
+        PINCH_GRACE = 4
+        for side in ("left", "right"):
+            h = visible.get(side)
+            self._pinch_cooldown[side] = 0 if h and pinched(h) else self._pinch_cooldown[side] + 1
+        both_pinched = all(side in visible and self._pinch_cooldown[side] <= PINCH_GRACE for side in ("left", "right"))
         if session["tool"] != "hand" or both_pinched or self.zoom_anchor:
             return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False), session["tool"] != "hand")
         action, feedback = self._single_step(session, hands, preferred, context, aspect)
@@ -76,7 +85,21 @@ class HandControl:
             if any(not opened(h) for h in visible.values()):
                 return [], self.feedback("release", "Open both palms after zooming before grabbing again")
             self.release_all = False
-        zooming = all(side in visible and side in self.armed and pinched(visible[side]) for side in ("left","right"))
+        # self._pinch_cooldown is kept current by step() every frame (see there for why): a side
+        # counts as still-pinched for a few frames after it last registered one, so two hands
+        # don't have to land a pinch on the exact same camera frame to START being read as
+        # zooming together. Once actually zooming, releasing must stay instant (open either hand
+        # and it stops that frame), so the grace only ever smooths the entry, never the exit.
+        currently_pinched = {side: bool(visible.get(side) and pinched(visible[side])) for side in ("left", "right")}
+        both_in_frame = all(side in visible and side in self.armed for side in ("left", "right"))
+        if self.zoom_anchor is not None:
+            zooming = both_in_frame and all(currently_pinched.values())
+        else:
+            zooming = (
+                both_in_frame
+                and all(self._pinch_cooldown[side] <= 4 for side in ("left", "right"))
+                and any(currently_pinched.values())
+            )
         if self.zoom_anchor and not zooming:
             self.reset(require_all=True)
             self.context=context

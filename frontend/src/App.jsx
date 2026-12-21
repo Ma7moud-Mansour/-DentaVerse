@@ -1460,6 +1460,16 @@ export default function App() {
             <span className="status-divider" />
             <Bluetooth size={12} />
             {state.bluetooth.status}
+            {state.workers.vision && (
+              <>
+                <span className="status-divider" />
+                <span
+                  className={`status-dot ${state.vision.pose?.object_sensing ? "" : "offline"}`}
+                  title="Whether the local Python camera worker's YOLO object detector loaded -- this is decided once when that worker starts (it needs models/yolov8n.pt on disk), not by your pose or position in front of the camera."
+                />
+                Python camera worker · AR tracking {state.vision.pose?.object_sensing ? "on" : "off"}
+              </>
+            )}
           </div>
           <span>
             {connected ? <Wifi size={12} /> : <WifiOff size={12} />} Local
