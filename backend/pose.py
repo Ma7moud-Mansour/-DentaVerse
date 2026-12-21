@@ -76,8 +76,11 @@ class PoseTracker:
             return
         self.samples.append((now, center[0], center[1], width))
         duration = now - self.samples[0][0]
-        self.progress = min(0.95, len(self.samples) / 12, duration / 0.7)
-        if len(self.samples) < 12 or duration < 0.7:
+        # Sample-count floor lowered from 12 to 5: the browser-camera bridge's frame rate depends
+        # on network round trips, not just the camera, and can run well under the ~17fps that 12
+        # samples in 0.7s needs -- which made this unreachable no matter how still someone stood.
+        self.progress = min(0.95, len(self.samples) / 5, duration / 0.7)
+        if len(self.samples) < 5 or duration < 0.7:
             return
         means = [sum(sample[i] for sample in self.samples) / len(self.samples) for i in (1, 2, 3)]
         # Loosened from .025/.15: natural standing sway (breathing, small shifts) kept tripping

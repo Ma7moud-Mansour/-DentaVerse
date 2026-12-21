@@ -517,7 +517,7 @@ class Engine:
             self.seen.remove(self.order.popleft())
         self.state["events"] = ([{"id": message.event_id, "source": message.source, "type": message.type, "timestamp": message.timestamp}] + self.state["events"])[:20]
         if message.source == "ui" or message.type in {"USER_IDENTIFIED", "GESTURE_RECOGNIZED"}:
-            interrupts = {"navigate", "select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool", "reset", "set_mode", "hand_response", "wave_enabled", "pause", "resume", "vision_hand", "vision_calibrate", "vision_start", "vision_stop", "capture_start", "capture_stop", "capture_cancel", "template_record", "new_session", "preview_profile", "confirm_identity", "face_sign_in_now"}
+            interrupts = {"navigate", "select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool", "reset", "set_mode", "hand_response", "wave_enabled", "pause", "resume", "vision_hand", "vision_calibrate", "vision_start", "vision_stop", "capture_start", "capture_stop", "capture_cancel", "template_record", "new_session", "preview_profile", "confirm_identity", "face_sign_in_now", "ble_sign_in_now"}
             if message.source == "ui" and message.type in interrupts and (self.state["session"]["mode"] == "hand" or previous["session"]["mode"] == "hand"):
                 if self.state["session"]["gesture_epoch"] == previous["session"]["gesture_epoch"]:
                     self.state["session"]["gesture_epoch"] += 1
@@ -847,6 +847,20 @@ class Engine:
                 raise ValueError("Start the Bluetooth worker first")
             if action == "ble_connect" and payload.get("device_id") not in {d["id"] for d in self.state["bluetooth"]["devices"]}:
                 raise ValueError("Choose a device from the latest project-service scan")
+        elif action == "ble_sign_in_now":
+            # A manual fallback for an already-linked device shown as "near": discovery only
+            # auto-signs in a device once it is no longer in _signed_out (it must leave BLE range
+            # once after a deliberate sign-out), which on a machine with no continuous presence
+            # scan -- or simply before the phone has left range -- can never clear on its own, and
+            # the device list offered no button at all once a device was already linked.
+            device_id = payload.get("device_id")
+            if not isinstance(device_id, str):
+                raise ValueError("Choose a device")
+            row = next((d for d in self.state["bluetooth"]["devices"] if d["id"] == device_id), None)
+            if row is None or not row.get("user"):
+                raise ValueError("That device is not linked to a learner")
+            self._signed_out.discard(device_id)
+            self._identify(row["user"]["id"], "bluetooth")
         elif action in {"vision_calibrate", "capture_start", "capture_stop", "capture_cancel", "template_record"}:
             if not self.state["workers"]["vision"]:
                 raise ValueError("Start the vision worker first")

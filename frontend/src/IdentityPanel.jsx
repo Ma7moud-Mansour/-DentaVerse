@@ -121,7 +121,13 @@ export default function IdentityPanel({ state, send }) {
                     Read ID <ArrowRight size={14} />
                   </button>
                 ) : device.user ? (
-                  <span className="tag on">Linked</span>
+                  device.user.id === state.profile?.id ? (
+                    <span className="tag on">Linked · signed in</span>
+                  ) : (
+                    <button className="button secondary" onClick={() => send("ble_sign_in_now", { device_id: device.id })}>
+                      Sign in as {device.user.name} <ArrowRight size={14} />
+                    </button>
+                  )
                 ) : (
                   <button className="button secondary" onClick={() => setLinking(device.id)}>
                     Link &amp; sign in <Link2 size={14} />

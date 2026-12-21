@@ -56,11 +56,11 @@ class HandControl:
             return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
         both_pinched = all(side in visible and pinched(visible[side]) for side in ("left", "right"))
         if session["tool"] != "hand" or both_pinched or self.zoom_anchor:
-            return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False))
+            return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False), session["tool"] != "hand")
         action, feedback = self._single_step(session, hands, preferred, context, aspect)
         return [action] if action else [], feedback
 
-    def _bimanual(self, session, hands, context, aspect, swapped=False):
+    def _bimanual(self, session, hands, context, aspect, swapped=False, tool_active=True):
         rotate_side = "right" if swapped else "left"
         if context != self.context:
             self.reset()
@@ -93,6 +93,13 @@ class HandControl:
                 return [], self.feedback("zooming","Both pinches grabbed · spread to zoom in, bring together to zoom out",("left","right"))
             value=clamp(self.zoom_anchor["zoom"]*(1+deadzone(span/self.zoom_anchor["span"]-1,.015)),.6,1.8)
             return [("zoom",{"value":value})], self.feedback("zooming","Spread hands to zoom in · bring together to zoom out",("left","right"))
+        if not tool_active:
+            # Reached with no instrument selected only via step()'s zoom routing, before both
+            # hands are actually pinched together (e.g. the user pinched one hand first, or
+            # pinched without opening palms to arm first). There is no tooth/instrument to
+            # rotate or move here, so wait quietly for the real double-pinch instead of falling
+            # through to the rotate/move_tool loop below, which used to fire by mistake.
+            return [], self.feedback("waiting", "Open both palms, then pinch both hands together to zoom", list(self.armed))
         gain=session.get("hand_response",.55)
         actions, active, states = [], [], {}
         for side in ("left", "right"):
