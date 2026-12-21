@@ -120,7 +120,7 @@ export default function App() {
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
   const voice = useNarration(state, send, lang);
-  useAutoAnnounce(state, voice.enabled);
+  useAutoAnnounce(state, voice.enabled, lang);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
   const s = state?.session;
@@ -292,7 +292,7 @@ export default function App() {
               </div>
             </>
           ) : (
-            <span className="topbar-copy">{state.content.greeting}</span>
+            <span className="topbar-copy">{pickText(state.content, "greeting", lang)}</span>
           )}
           <ContextBar state={state} send={connected ? send : null} themeOverride={themeOverride} setThemeOverride={setThemeOverride} />
           <HandPointerToggle pointer={pointer} available={state.workers.vision} />
@@ -347,7 +347,7 @@ export default function App() {
             </button>
           </div>
         )}
-        <ContextBanners state={state} send={send} />
+        <ContextBanners state={state} send={send} lang={lang} />
         <fieldset
           disabled={!connected}
           className="workspace-fieldset"
@@ -355,7 +355,7 @@ export default function App() {
         >
           {active === "studio" && (
             <main className="page studio">
-              <Eyebrow>{state.content.greeting}</Eyebrow>
+              <Eyebrow>{pickText(state.content, "greeting", lang)}</Eyebrow>
               <div className="hero">
                 <div className="hero-copy">
                   <h1>
@@ -366,7 +366,7 @@ export default function App() {
                   <p>
                     {t("studio.sub1")}
                     <br />
-                    {state.content.time.suggestion}
+                    {pickText(state.content.time, "suggestion", lang)}
                   </p>
                   <div className="button-row">
                     <Button onClick={() => go("atlas")}>
@@ -863,7 +863,7 @@ export default function App() {
                       ))}
                     </select>
                   </label>
-                  <p>{state.content.tool_help}</p>
+                  <p>{pickText(state.content, "tool_help", lang)}</p>
                   {s.tool !== "hand" && (
                     <details className="fine-controls">
                       <summary>Fine instrument position</summary>

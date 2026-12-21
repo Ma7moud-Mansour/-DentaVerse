@@ -24,7 +24,7 @@ import {
   MicOff,
   Languages,
 } from "lucide-react";
-import { useLanguage } from "./i18n.jsx";
+import { useLanguage, pickText } from "./i18n.jsx";
 
 function pickVoice(synth, lang) {
   const voices = synth.getVoices();
@@ -173,7 +173,7 @@ export function ContextBar({ state, send, themeOverride, setThemeOverride }) {
 }
 
 /** Context banners: audience, distance, fatigue and lock. */
-export function ContextBanners({ state, send }) {
+export function ContextBanners({ state, send, lang = "en" }) {
   const banners = state.content.adapt?.banners ?? [];
   if (!banners.length) return null;
   return (
@@ -181,7 +181,7 @@ export function ContextBanners({ state, send }) {
       {banners.map((banner) => (
         <div key={banner.kind} className={`context-banner ${banner.kind} ${banner.mood ? `mood-${banner.mood}` : ""}`} role="status">
           {banner.kind === "emotion" ? (() => { const Icon = MOODS[banner.mood]?.icon ?? Meh; return <Icon size={17} />; })() : banner.kind === "fatigue" ? <Coffee size={17} /> : banner.kind === "locked" ? <Lock size={17} /> : banner.kind === "audience" ? <Users size={17} /> : <Ruler size={17} />}
-          <span>{banner.text}</span>
+          <span>{pickText(banner, "text", lang)}</span>
           {banner.kind === "fatigue" && (
             <span className="banner-actions">
               <button onClick={() => send("dismiss_fatigue", { rest: true })}>Take a break</button>
@@ -290,7 +290,7 @@ export function useNarration(state, send, lang = "en") {
  * as narration (one mute switch for all automatic speech). Does not read ordinary step-by-step
  * content aloud by itself -- that stays an explicit "Read aloud" action.
  */
-export function useAutoAnnounce(state, enabled) {
+export function useAutoAnnounce(state, enabled, lang = "en") {
   const spokenBanners = useRef(new Set());
   const lastWarning = useRef(null);
   const banners = state?.content?.adapt?.banners ?? [];
@@ -300,8 +300,9 @@ export function useAutoAnnounce(state, enabled) {
     const live = new Set();
     for (const banner of banners) {
       const key = `${banner.kind}:${banner.text}`;
+      const text = pickText(banner, "text", lang);
       live.add(key);
-      if (!spokenBanners.current.has(key)) speak(banner.text);
+      if (!spokenBanners.current.has(key)) speak(text, lang);
     }
     spokenBanners.current = live;
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -12,12 +12,9 @@ import {
 } from "lucide-react";
 import Keyboard from "./Keyboard";
 import FacePanel from "./FacePanel";
+import { useLanguage } from "./i18n.jsx";
 
-export const LEVELS = [
-  ["beginner", "Beginner", "2nd–3rd year"],
-  ["experienced", "Experienced", "Final year"],
-  ["demonstrator", "Demonstrator", "Teaching staff"],
-];
+export const LEVELS = ["beginner", "experienced", "demonstrator"];
 
 /** "Mahmoud's iPhone" → "Mahmoud"; generic names give an empty suggestion. */
 export function suggestName(deviceName = "") {
@@ -38,23 +35,28 @@ function Signal({ rssi }) {
 }
 
 function SensorStatus({ state }) {
+  const { lang } = useLanguage();
   const bt = state.workers.bluetooth ? "ready" : state.services.bluetooth.status;
   const cam = state.workers.vision ? (state.vision.pose?.hands?.length ? "hand" : "ready") : state.services.vision.status;
-  const label = (value) =>
-    ({ ready: "Ready", hand: "Hand found", starting: "Starting…", running: "Starting…", stopping: "Stopping…", error: "Needs attention", stopped: "Off" })[value] ?? value;
+  const labels =
+    lang === "ar"
+      ? { ready: "جاهز", hand: "تم العثور على اليد", starting: "جارٍ البدء…", running: "جارٍ البدء…", stopping: "جارٍ الإيقاف…", error: "يحتاج انتباهًا", stopped: "متوقف" }
+      : { ready: "Ready", hand: "Hand found", starting: "Starting…", running: "Starting…", stopping: "Stopping…", error: "Needs attention", stopped: "Off" };
+  const label = (value) => labels[value] ?? value;
   return (
     <ul className="gate-sensors">
       <li className={bt === "ready" ? "ok" : bt === "error" ? "bad" : ""}>
-        <Bluetooth size={16} /> Bluetooth <b>{label(bt)}</b>
+        <Bluetooth size={16} /> {lang === "ar" ? "بلوتوث" : "Bluetooth"} <b>{label(bt)}</b>
       </li>
       <li className={cam === "hand" ? "ok" : cam === "ready" ? "ok" : cam === "error" ? "bad" : ""}>
-        <Camera size={16} /> Camera <b>{label(cam)}</b>
+        <Camera size={16} /> {lang === "ar" ? "كاميرا" : "Camera"} <b>{label(cam)}</b>
       </li>
     </ul>
   );
 }
 
 export default function PhoneGate({ state, send, connected }) {
+  const { t } = useLanguage();
   const bt = state.bluetooth;
   const users = state.users ?? [];
   const presence = bt.presence ?? { enabled: false, present: [] };
@@ -84,16 +86,16 @@ export default function PhoneGate({ state, send, connected }) {
 
   if (state.locked) {
     return (
-      <div className="phone-gate locked" role="dialog" aria-label="Workspace locked">
+      <div className="phone-gate locked" role="dialog" aria-label={t("gate.workspaceLocked")}>
         <div className="gate-card">
           <span className="gate-icon">
             <Lock size={30} />
           </span>
-          <h1>Locked</h1>
+          <h1>{t("gate.locked")}</h1>
           <p className="gate-lead">
-            {state.locked.user}&apos;s phone moved away, so this workspace is locked.
-            Bring {state.locked.device_name || "the phone"} back near the laptop to continue
-            exactly where you stopped.
+            {t("gate.lockedLead")
+              .replace("{user}", state.locked.user)
+              .replace("{device}", state.locked.device_name || t("gate.thePhone"))}
           </p>
           <div className="radar gate-radar" aria-hidden="true">
             <span />
@@ -101,7 +103,7 @@ export default function PhoneGate({ state, send, connected }) {
             <span />
           </div>
           <button className="button secondary" onClick={() => send("sign_out", { confirm: true })} disabled={!connected}>
-            Sign in as someone else
+            {t("gate.signInAsSomeoneElse")}
           </button>
         </div>
       </div>
@@ -126,34 +128,28 @@ export default function PhoneGate({ state, send, connected }) {
   const pairingThis = pairing && device && pairing.device_id === device.id ? pairing : null;
 
   return (
-    <div className="phone-gate" role="dialog" aria-label="Sign in with your phone">
+    <div className="phone-gate" role="dialog" aria-label={t("gate.signInWithPhone")}>
       <div className="gate-card wide">
         <header className="gate-head">
           <span className="gate-icon">
             <Smartphone size={28} />
           </span>
           <div>
-            <span className="eyebrow">DentaVerse · phone sign-in</span>
-            <h1>{view === "link" ? "Link this phone to you" : "Sign in with your phone"}</h1>
+            <span className="eyebrow">{t("gate.phoneSignIn")}</span>
+            <h1>{view === "link" ? t("gate.linkThisPhone") : t("gate.signInWithPhone")}</h1>
           </div>
           <SensorStatus state={state} />
         </header>
 
         {view === "intro" && (
           <div className="gate-body">
-            <p className="gate-lead">
-              Your phone is your key. Link it once; afterwards DentaVerse opens your own
-              workspace whenever the phone is near, and locks it when you leave.
-            </p>
+            <p className="gate-lead">{t("gate.introLead")}</p>
             <div className="gate-hint">
               <Hand size={22} />
-              <span>
-                No mouse needed: raise your right hand, move your palm to steer the pointer
-                and <b>pinch thumb and index finger</b> to click.
-              </span>
+              <span>{t("gate.noMouseNeeded")}</span>
             </div>
             <button className="button gate-primary" onClick={() => setView("discover")} disabled={!connected}>
-              Link my phone <UserPlus size={18} />
+              {t("gate.linkMyPhone")} <UserPlus size={18} />
             </button>
           </div>
         )}
@@ -167,13 +163,13 @@ export default function PhoneGate({ state, send, connected }) {
                 <span />
               </div>
               <div>
-                <h2>Looking for your phone…</h2>
-                <p>Keep Bluetooth on and the phone near the laptop. It takes a few seconds.</p>
+                <h2>{t("gate.lookingForPhone")}</h2>
+                <p>{t("gate.keepBluetoothOn")}</p>
               </div>
             </div>
             {nearUsers.length > 1 && (
               <div className="gate-choose">
-                <h3>Several linked phones are near. Who are you?</h3>
+                <h3>{t("gate.whoAreYou")}</h3>
                 <div className="gate-options">
                   {nearUsers.map((user) => (
                     <button key={user.id} className="gate-option" onClick={() => send("bt_choose", { user_id: user.id })}>
@@ -190,22 +186,22 @@ export default function PhoneGate({ state, send, connected }) {
                   <span className="welcome-avatar small">{user.name.slice(0, 1).toUpperCase()}</span>
                   <span>
                     <strong>{user.name}</strong>
-                    <small>{user.phone ? user.device_name || "phone" : "face only"}</small>
+                    <small>{user.phone ? user.device_name || t("gate.phoneOnly") : t("gate.faceOnly")}</small>
                   </span>
                   {user.phone ? (
                     <span className={`presence-dot ${presence.enabled && user.near ? "near" : ""}`}>
-                      {presence.enabled ? (user.near ? "near" : "not found") : "starting"}
+                      {presence.enabled ? (user.near ? t("gate.near") : t("gate.notFound")) : t("gate.starting")}
                     </span>
                   ) : (
                     <span className={`presence-dot ${state.face?.match?.user_id === user.id ? "near" : ""}`}>
-                      {state.face?.match?.user_id === user.id ? "in view" : "face"}
+                      {state.face?.match?.user_id === user.id ? t("gate.inView") : t("gate.face")}
                     </span>
                   )}
                 </li>
               ))}
             </ul>
             <button className="button secondary" onClick={() => setView("discover")} disabled={!connected}>
-              New learner? Link a phone <UserPlus size={16} />
+              {t("gate.newLearner")} <UserPlus size={16} />
             </button>
           </div>
         )}
@@ -213,17 +209,15 @@ export default function PhoneGate({ state, send, connected }) {
         {view === "discover" && (
           <div className="gate-body">
             <ol className="gate-steps">
-              <li>
-                On your iPhone open <b>Settings → Bluetooth</b> and keep that screen open.
-              </li>
-              <li>Choose your phone below. The list keeps updating by itself.</li>
+              <li>{t("gate.step1")}</li>
+              <li>{t("gate.step2")}</li>
             </ol>
             <div className="button-row">
               <button className="button" onClick={() => send("ble_scan")} disabled={!state.workers.bluetooth || scanning}>
-                {scanning ? "Searching…" : "Search now"} <RefreshCw size={16} className={scanning ? "spin" : ""} />
+                {scanning ? t("gate.searching") : t("gate.searchNow")} <RefreshCw size={16} className={scanning ? "spin" : ""} />
               </button>
               <button className="button secondary" onClick={() => setView(users.length ? "waiting" : "intro")}>
-                <ArrowLeft size={16} /> Back
+                <ArrowLeft size={16} /> {t("gate.back")}
               </button>
             </div>
             {scanning && (
@@ -238,15 +232,15 @@ export default function PhoneGate({ state, send, connected }) {
                 <li key={row.id} className={`device-row ${row.user ? "linked" : ""}`}>
                   <Smartphone size={22} />
                   <div className="device-name">
-                    <strong>{row.name || "Phone (name not shown yet)"}</strong>
+                    <strong>{row.name || t("gate.phoneNameHidden")}</strong>
                     <small>
-                      {row.paired ? "Paired · " : ""}…{row.id.slice(-5)}
+                      {row.paired ? `${t("gate.paired")} · ` : ""}…{row.id.slice(-5)}
                       {row.user ? ` · ${row.user.name}` : ""}
                     </small>
                   </div>
                   <Signal rssi={row.rssi} />
                   <button className="button" onClick={() => startLink(row)}>
-                    {row.user ? "That's me" : "This is my phone"}
+                    {row.user ? t("gate.thatsMe") : t("gate.thisIsMyPhone")}
                   </button>
                 </li>
               ))}
@@ -255,15 +249,12 @@ export default function PhoneGate({ state, send, connected }) {
               <p className="gate-hint" role="status">
                 <Smartphone size={20} />
                 <span>
-                  <b>Your iPhone is next to the laptop but hidden.</b> Unlock it, open <b>Settings → Bluetooth</b> and
-                  stay on that screen. It appears here within about 15 seconds.
+                  <b>{t("gate.iphoneHidden")}</b> {t("gate.iphoneHiddenHint")}
                 </span>
               </p>
             )}
             {!phones.length && !bt.apple_nearby && state.workers.bluetooth && (
-              <p className="muted">
-                Searching for phones… Keep Settings → Bluetooth open on the iPhone; the list updates by itself.
-              </p>
+              <p className="muted">{t("gate.searchingPhones")}</p>
             )}
           </div>
         )}
@@ -271,21 +262,21 @@ export default function PhoneGate({ state, send, connected }) {
         {view === "link" && device && (
           <div className="gate-body gate-link">
             <div className="gate-device">
-              <Smartphone size={20} /> {device.name || "Your phone"} <small>…{device.id.slice(-5)}</small>
+              <Smartphone size={20} /> {device.name || t("gate.yourPhone")} <small>…{device.id.slice(-5)}</small>
             </div>
             <label className="gate-field">
-              <span>Your name</span>
+              <span>{t("gate.yourName")}</span>
               <input
                 value={name}
                 maxLength={40}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="Type with the keys below"
+                placeholder={t("gate.namePlaceholder")}
                 aria-label="Learner name"
               />
             </label>
             <Keyboard value={name} onChange={setName} />
             <div className="gate-levels" role="radiogroup" aria-label="Learning level">
-              {LEVELS.map(([id, label, hint]) => (
+              {LEVELS.map((id) => (
                 <button
                   key={id}
                   type="button"
@@ -296,28 +287,28 @@ export default function PhoneGate({ state, send, connected }) {
                 >
                   {level === id && <Check size={16} />}
                   <span>
-                    <strong>{label}</strong>
-                    <small>{hint}</small>
+                    <strong>{t(`level.${id}`)}</strong>
+                    <small>{t(`level.${id}Hint`)}</small>
                   </span>
                 </button>
               ))}
             </div>
             {pairingThis?.status === "pairing" && (
-              <p className="gate-pairing" role="status">Asking your phone to pair… keep Settings → Bluetooth open.</p>
+              <p className="gate-pairing" role="status">{t("gate.pairingWait")}</p>
             )}
             {pairingThis?.status === "confirm" && (
               <p className="gate-pairing" role="status">
-                Tap <b>Pair</b> on your iPhone
+                {t("gate.tapPair")}
                 {pairingThis.pin ? (
                   <>
-                    {" "}— the code is <code>{pairingThis.pin}</code>
+                    {" "}— {t("gate.theCodeIs")} <code>{pairingThis.pin}</code>
                   </>
                 ) : null}
               </p>
             )}
             {pairingThis?.status === "paired" && (
               <p className="gate-pairing ok" role="status">
-                Paired. Signing you in…
+                {t("gate.pairedSigningIn")}
               </p>
             )}
             {pairingThis?.status === "failed" && (
@@ -333,12 +324,12 @@ export default function PhoneGate({ state, send, connected }) {
               >
                 {device.kind === "classic" && !device.paired
                   ? pairingThis?.status === "failed"
-                    ? "Try pairing again"
-                    : "Pair & sign in"
-                  : "Sign in"}
+                    ? t("gate.tryPairingAgain")
+                    : t("gate.pairAndSignIn")
+                  : t("gate.signIn")}
               </button>
               <button className="button secondary" onClick={() => setView("discover")}>
-                <ArrowLeft size={16} /> Choose another phone
+                <ArrowLeft size={16} /> {t("gate.chooseAnotherPhone")}
               </button>
             </div>
           </div>

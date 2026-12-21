@@ -54,17 +54,27 @@ LAYER_HINTS = {
 }
 LEVEL_QUIZ = {"beginner": {"hints": True, "seconds": None}, "experienced": {"hints": False, "seconds": 20},
               "demonstrator": {"hints": False, "seconds": None}}
+# Arabic names for non-"hand" tools, used in the hand-mode tool_help_ar sentence.
+TOOL_NAMES_AR = {"mirror": "المرآة", "probe": "المسبار", "explorer": "المستكشف"}
 
 
 def time_context(now: datetime | None = None) -> dict:
     hour = (now or datetime.now()).hour
     if 5 <= hour < 12:
-        return {"period": "morning", "greeting": "Good morning", "suggestion": "A fresh start: try the guided molar exercise.", "theme": "light"}
+        return {"period": "morning", "greeting": "Good morning", "greeting_ar": "صباح الخير",
+                "suggestion": "A fresh start: try the guided molar exercise.",
+                "suggestion_ar": "بداية جديدة: جرّب تمرين الضرس الموجّه.", "theme": "light"}
     if 12 <= hour < 17:
-        return {"period": "afternoon", "greeting": "Good afternoon", "suggestion": "Keep momentum: explore one tissue layer in depth.", "theme": "light"}
+        return {"period": "afternoon", "greeting": "Good afternoon", "greeting_ar": "طاب نهارك",
+                "suggestion": "Keep momentum: explore one tissue layer in depth.",
+                "suggestion_ar": "حافظ على الزخم: استكشف طبقة نسيجية واحدة بعمق.", "theme": "light"}
     if 17 <= hour < 21:
-        return {"period": "evening", "greeting": "Good evening", "suggestion": "Wind down with a short quiz to check what you remember.", "theme": "light"}
-    return {"period": "night", "greeting": "Working late", "suggestion": "Night mode is on. Keep it short: a quick quiz, then rest.", "theme": "dark"}
+        return {"period": "evening", "greeting": "Good evening", "greeting_ar": "مساء الخير",
+                "suggestion": "Wind down with a short quiz to check what you remember.",
+                "suggestion_ar": "اختم يومك باختبار قصير لمراجعة ما تتذكره.", "theme": "light"}
+    return {"period": "night", "greeting": "Working late", "greeting_ar": "تعمل حتى وقت متأخر",
+            "suggestion": "Night mode is on. Keep it short: a quick quiz, then rest.",
+            "suggestion_ar": "وضع الليل مفعّل. اجعلها قصيرة: اختبار سريع، ثم ارتح.", "theme": "dark"}
 
 
 EMOTION_BANNERS = {
@@ -73,6 +83,13 @@ EMOTION_BANNERS = {
     "happy": "You seem to be enjoying this! Ready for a challenge? Try the molar quiz.",
     "surprised": "Curious? A little more detail about this layer is shown below.",
     "sad": "Take your time: there is no rush, and every view you explore counts.",
+}
+EMOTION_BANNERS_AR = {
+    "confused": "هذا الجزء يبدو صعبًا. النص أدناه أصبح أبسط الآن، وهناك تلميح متاح. هل تريد قراءته بصوت عالٍ؟",
+    "tired": "تبدو متعبًا. أخذ استراحة قصيرة يساعدك على التذكر بشكل أفضل.",
+    "happy": "يبدو أنك تستمتع بهذا! مستعد لتحدٍّ؟ جرّب اختبار الضرس.",
+    "surprised": "فضولي؟ هناك المزيد من التفاصيل حول هذه الطبقة أدناه.",
+    "sad": "خذ وقتك: لا داعي للعجلة، وكل ما تستكشفه يُحتسب.",
 }
 
 
@@ -106,21 +123,33 @@ def adaptation(state: dict) -> dict:
     scale = 1.35 if audience or zone == "far" else 1.15 if zone == "medium" else 1.0
     banners = []
     if audience:
-        banners.append({"kind": "audience", "text": f"{c.get('people', 2)} people watching · presentation mode: larger labels, private notes hidden"})
+        people = c.get("people", 2)
+        banners.append({"kind": "audience",
+                         "text": f"{people} people watching · presentation mode: larger labels, private notes hidden",
+                         "text_ar": f"{people} شخص يشاهدون · وضع العرض: تسميات أكبر، والملاحظات الخاصة مخفية"})
     elif zone == "far":
-        banners.append({"kind": "distance", "text": f"You are about {c.get('distance_cm')} cm away · text enlarged so you can read it"})
+        distance = c.get("distance_cm")
+        banners.append({"kind": "distance",
+                         "text": f"You are about {distance} cm away · text enlarged so you can read it",
+                         "text_ar": f"أنت على بعد حوالي {distance} سم · تم تكبير النص لتتمكن من قراءته"})
     if c.get("fatigue"):
-        banners.append({"kind": "fatigue", "text": "You have kept your arms raised for a while. Rest them for a moment to avoid fatigue."})
+        banners.append({"kind": "fatigue",
+                         "text": "You have kept your arms raised for a while. Rest them for a moment to avoid fatigue.",
+                         "text_ar": "لقد أبقيت ذراعيك مرفوعتين لفترة. أرحهما قليلاً لتجنب التعب."})
     emotion = c.get("emotion") or {}
     mood = emotion.get("label") if emotion.get("label") in EMOTION_BANNERS and not emotion.get("dismissed") else None
     if mood:
-        banners.append({"kind": "emotion", "mood": mood, "text": EMOTION_BANNERS[mood]})
+        banners.append({"kind": "emotion", "mood": mood, "text": EMOTION_BANNERS[mood], "text_ar": EMOTION_BANNERS_AR[mood]})
     if state.get("locked"):
         lock = state["locked"]
-        banners.append({"kind": "locked", "text": f"Locked: {lock['user']}'s phone moved away. Bring it back to continue."})
+        banners.append({"kind": "locked",
+                         "text": f"Locked: {lock['user']}'s phone moved away. Bring it back to continue.",
+                         "text_ar": f"مقفل: ابتعد هاتف {lock['user']}. أعده لمتابعة العمل."})
     heatmap = state.get("gaze_heatmap")
     if heatmap and heatmap["distracted"]:
-        banners.append({"kind": "gaze", "text": "Your gaze has wandered from the specimen for a while. Look back at it to keep learning."})
+        banners.append({"kind": "gaze",
+                         "text": "Your gaze has wandered from the specimen for a while. Look back at it to keep learning.",
+                         "text_ar": "لقد شرد نظرك عن العينة لفترة. انظر إليها مرة أخرى لمتابعة التعلم."})
     return {"scale": scale, "presentation": audience, "compact": zone == "far" or audience,
             "hide_private": audience, "banners": banners, "mood": mood, "gaze_heatmap": heatmap,
             "simplify": mood in {"confused", "sad"}, "more_detail": mood == "surprised"}
@@ -160,11 +189,25 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         else "Walk the probe tip along the gumline to spot-check pocket depth at a point." if tool == "probe"
         else "Bring the explorer tip to the visible surface. A highlight marks contact; blue marks let you compare locations."
     )
+    tool_help_ar = (
+        "قم بتدوير العينة باستخدام أدوات التحكم بالعرض." if tool == "hand"
+        else "حرّك وأمِل المرآة الافتراضية لفحص النموذج المنعكس مباشرة." if tool == "mirror"
+        else "حرّك طرف المسبار على طول خط اللثة للتحقق من عمق الجيب في نقطة معينة." if tool == "probe"
+        else "قرّب طرف المستكشف من السطح المرئي. علامة تمييز تشير إلى التلامس؛ العلامات الزرقاء تتيح لك مقارنة المواقع."
+    )
     if session["mode"] == "hand":
-        tool_help = "Show an open palm, then grip or pinch to rotate the specimen. Two pinches control zoom." if tool == "hand" else f"Left fist: rotate the tooth. Right hand: move the {tool} in XYZ and tilt. Both pinches: spread hands to zoom in, bring together to zoom out. Open both palms after zoom. Left-hand depth never zooms."
+        if tool == "hand":
+            tool_help = "Show an open palm, then grip or pinch to rotate the specimen. Two pinches control zoom."
+            tool_help_ar = "أظهر راحة يد مفتوحة، ثم أمسك أو اقرص لتدوير العينة. قرصتان للتحكم بالتكبير."
+        else:
+            tool_help = f"Left fist: rotate the tooth. Right hand: move the {tool} in XYZ and tilt. Both pinches: spread hands to zoom in, bring together to zoom out. Open both palms after zoom. Left-hand depth never zooms."
+            tool_name_ar = TOOL_NAMES_AR.get(tool, tool)
+            tool_help_ar = f"القبضة اليسرى: تدوير السن. اليد اليمنى: تحريك {tool_name_ar} في المحاور الثلاثة والإمالة. كلتا القرصتين: افرد يديك للتكبير، وقرّبهما للتصغير. افتح كلتا الراحتين بعد التكبير. عمق اليد اليسرى لا يُستخدم للتكبير أبدًا."
         tool_help += " Point your right index finger and draw: circle = next layer, V = confirm / read aloud, Z = pause."
+        tool_help_ar += " أشر بإصبعك السبابة الأيمن وارسم: دائرة = الطبقة التالية، حرف V = تأكيد / قراءة بصوت عالٍ، Z = إيقاف مؤقت."
     when = time_context(now)
     name = state["profile"]["name"] if state["profile"]["id"] != "guest" else ""
+    first_name = name.split(" ")[0] if name else ""
     prompts = base["prompts"][:1] if adapt["compact"] or adapt["simplify"] else base["prompts"]
     return {
         **base,
@@ -175,8 +218,10 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         "hint": hint,
         "task": "Choose tooth 16 from the map." if session["selected_tooth"] is None else "Isolate the selected tooth." if not session["isolated"] else "Inspect the specimen, explore its layers, then position the mirror.",
         "tool_help": tool_help,
+        "tool_help_ar": tool_help_ar,
         "recovery": recovery,
-        "greeting": f"{when['greeting']}{', ' + name.split(' ')[0] if name else ''}",
+        "greeting": f"{when['greeting']}{', ' + first_name if first_name else ''}",
+        "greeting_ar": f"{when['greeting_ar']}{'، ' + first_name if first_name else ''}",
         "time": when,
         "adapt": adapt,
         "quiz": LEVEL_QUIZ[level],
