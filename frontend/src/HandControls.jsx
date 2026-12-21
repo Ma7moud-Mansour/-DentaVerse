@@ -12,13 +12,8 @@ const WAVE_MESSAGES = {
   retry: "Try two clear side-to-side sweeps with your palm open.",
 };
 
-export default function HandControls({ state, send, blocked }) {
+export default function HandControls({ state, send, blocked, go }) {
   const active = state.session.mode === "hand";
-  const camera = state.services?.vision;
-  const starting =
-    camera?.status === "starting" ||
-    camera?.status === "stopping" ||
-    camera?.managed;
   const ready = state.workers.vision && state.vision.pose?.hand_tracking;
   const wave = state.vision.pose?.wave;
   return (
@@ -30,11 +25,11 @@ export default function HandControls({ state, send, blocked }) {
       {!state.workers.vision && (
         <button
           className="button secondary"
-          disabled={blocked || starting}
-          onClick={() => send("vision_start", { camera: 0 })}
+          disabled={blocked}
+          onClick={() => go?.("setup")}
         >
           <Camera size={14} />
-          {starting ? "Starting camera…" : "Start camera"}
+          Start camera in Session setup
         </button>
       )}
       <button

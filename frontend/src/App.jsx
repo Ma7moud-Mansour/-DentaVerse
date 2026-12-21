@@ -635,6 +635,7 @@ export default function App() {
                       state={state}
                       send={send}
                       blocked={sceneBlocked}
+                      go={go}
                     />
                     <PosePreview
                       vision={state.vision}
@@ -943,6 +944,7 @@ export default function App() {
                         state={state}
                         send={send}
                         blocked={sceneBlocked}
+                        go={go}
                       />
                       {state.workers.vision && (
                         <PosePreview
