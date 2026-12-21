@@ -56,7 +56,7 @@ class PoseTracker:
             self.wrist = None
         if self.started is None:
             return
-        if now - self.started > 8:
+        if now - self.started > 15:
             self.started = None
             self.progress = 0.0
             self.error = "Calibration timed out. Keep both shoulders and your chosen wrist visible, then retry."
@@ -80,8 +80,11 @@ class PoseTracker:
         if len(self.samples) < 12 or duration < 0.7:
             return
         means = [sum(sample[i] for sample in self.samples) / len(self.samples) for i in (1, 2, 3)]
-        stable_center = max(math.dist((sample[1], sample[2]), means[:2]) for sample in self.samples) < 0.025
-        stable_width = max(abs(sample[3] - means[2]) for sample in self.samples) / means[2] < 0.15
+        # Loosened from .025/.15: natural standing sway (breathing, small shifts) kept tripping
+        # the old tolerance, resetting the 0.7s window again and again until the 8s attempt timed
+        # out -- which read as calibration "never finishing" even though no single pass took long.
+        stable_center = max(math.dist((sample[1], sample[2]), means[:2]) for sample in self.samples) < 0.04
+        stable_width = max(abs(sample[3] - means[2]) for sample in self.samples) / means[2] < 0.22
         if stable_center and stable_width:
             self.origin = tuple(means[:2])
             self.scale = means[2]

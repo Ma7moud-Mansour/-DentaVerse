@@ -156,7 +156,7 @@ export default function CameraSetup({ state, send, onContinue }) {
         <ReadyLine
           checked={vision.calibrated}
           title="Stable position calibrated"
-          text="Hold your upper body still during calibration"
+          text="Stand about an arm's length back, face the camera, and hold still for under 1 second — small sway is fine, just don't step or lean"
         />
         <label className="field-label">
           Preferred hand
@@ -196,8 +196,12 @@ export default function CameraSetup({ state, send, onContinue }) {
               value={vision.calibration_progress || 0}
             />
             <small>
-              Keep both shoulders and your {vision.dominant_hand} wrist visible.
-              Wait for stable calibration.
+              Keep both shoulders and your {vision.dominant_hand} wrist
+              visible. This only needs under 1 second of fairly still
+              standing — if the bar keeps resetting to empty, step back so
+              your whole upper body fits the frame, and try not to lean or
+              shift weight. You have up to 15 seconds before it times out
+              and needs a retry.
             </small>
           </div>
         )}

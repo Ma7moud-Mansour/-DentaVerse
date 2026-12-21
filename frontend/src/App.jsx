@@ -1210,22 +1210,37 @@ export default function App() {
                   [
                     "○",
                     "Draw a circle: next layer",
-                    "Point your right index finger and draw a circle in the air. DollarPy recognises it and moves to the next tissue layer.",
+                    "Point your right index finger and draw a circle in the air. DollarPy recognises it and moves to the next tissue layer. Needs the local Python camera worker (Advanced option in Camera setup) — the simple browser camera does not support air-drawing.",
                   ],
                   [
                     "V",
                     "Draw a V: confirm or read aloud",
-                    "With the mirror active, a V confirms its placement. Otherwise DentaVerse reads the current layer aloud.",
+                    "With the mirror active, a V confirms its placement. Otherwise DentaVerse reads the current layer aloud. Same local-worker requirement as the circle.",
                   ],
                   [
                     "Z",
                     "Draw a Z: pause",
-                    "Draw a Z to pause and keep the scene exactly as it is.",
+                    "Draw a Z to pause and keep the scene exactly as it is. Same local-worker requirement as the circle.",
+                  ],
+                  [
+                    "✊🖐",
+                    "Fist on one hand: rotate the tooth",
+                    "In Live hand controls, a closed fist on your tooth hand (left hand by default — switch this in Preferences) rotates and tilts the specimen as you turn your wrist. Works from either the browser camera or the local worker.",
+                  ],
+                  [
+                    "🖐",
+                    "Open palm on the other hand: move the instrument",
+                    "An open, relaxed palm on your instrument hand (right hand by default) moves the active tool left/right, up/down, and — by moving your hand closer to or further from the camera — toward or away from the tooth (depth).",
+                  ],
+                  [
+                    "👆",
+                    "Point and pinch: click anything",
+                    "Outside the 3D specimen (menus, buttons, settings), move your preferred palm to steer the on-screen pointer, then pinch your thumb and index finger together to click — this is how you \"click\" with hand control instead of the mouse.",
                   ],
                   [
                     "↔",
                     "Switch instruments with a wave",
-                    "In Live hand controls, wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → Probe → No instrument. Hold still briefly before another wave.",
+                    "Wave your open right palm quickly side to side twice. No instrument → Mirror → Explorer → Probe → No instrument. Hold still briefly before another wave. This one needs the local Python camera worker specifically, not the simple browser camera.",
                   ],
                   [
                     "🤏",

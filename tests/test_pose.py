@@ -30,12 +30,12 @@ def test_moving_shoulders_do_not_calibrate_and_timeout_is_retryable():
     tracker = PoseTracker()
     tracker.observe(body(), 0)
     tracker.begin_calibration(0)
-    for step in range(1, 41):
+    for step in range(1, 71):
         tracker.observe(body(offset=0.09 if step % 2 else -0.09), step * 0.05)
     assert not tracker.calibrated
-    tracker.observe(body(), 8.1)
+    tracker.observe(body(), 15.1)
     assert tracker.started is None and "timed out" in tracker.error
-    tracker.begin_calibration(9)
+    tracker.begin_calibration(16)
     assert tracker.error is None
 
 

@@ -16,7 +16,10 @@ MATCH_MARGIN = 0.06
 CONFIRMATIONS = 3          # consecutive matching observations before signing in
 ENROLL_SAMPLES = 5         # observations averaged into an enrolment
 ENROLL_SPACING = 0.4       # seconds between enrolment samples
-ENROLL_CONSISTENCY = 0.5   # a sample far from the others means someone else stepped in
+ENROLL_CONSISTENCY = 0.4   # a sample far from the others means someone else stepped in
+# Kept at or below MATCH_THRESHOLD: enrolment (same sitting, same lighting) should not demand
+# more agreement between samples than day-to-day sign-in already accepts across sessions, or
+# ordinary pose variation keeps tripping the reset and enrolment never finishes.
 LEAVE_AFTER = 3.0          # seconds without a face before a signed-out learner may sign in again
 
 
