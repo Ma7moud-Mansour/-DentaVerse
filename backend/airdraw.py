@@ -107,7 +107,7 @@ class AirDraw:
     # curl for a few frames). A short UP_DELAY read that flicker as "pen lifted" and ended the
     # stroke early with only the arc drawn so far; this gives real noise room to self-correct
     # before the stroke is cut off.
-    UP_DELAY = 0.28
+    UP_DELAY = 0.35
     MAX_STROKE = 4.0
 
     def __init__(self, threshold: float | None = None):

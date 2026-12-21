@@ -126,7 +126,11 @@ class HandControl:
                 continue
             dx = deadzone(h["center"]["x"]-anchor["center"]["x"], .003)
             dy = deadzone(h["center"]["y"]-anchor["center"]["y"], .003)
-            depth = deadzone(math.log(palm_span(h,aspect)/anchor["span"]), .035)
+            # A smaller deadzone plus a stronger multiplier below make push/pull toward and away
+            # from the camera register sooner and move the instrument further per inch of travel,
+            # since the log(palm-size-ratio) signal this reads from a monocular camera is inherently
+            # small and was easy to miss entirely at the old .035/1.8 values.
+            depth = deadzone(math.log(palm_span(h,aspect)/anchor["span"]), .02)
             anchor["roll"] += (h["roll"]-anchor["last_roll"]+180)%360-180
             anchor["last_roll"] = h["roll"]
             if side == rotate_side:
@@ -135,7 +139,7 @@ class HandControl:
                     "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*.9*gain,-180,180)}))
             else:
                 p, r, tilt = anchor["position"], anchor["tool_rotation"], palm_tilt(h,aspect)
-                actions.append(("move_tool", {"x": clamp(p["x"]+dx*4.2*gain,-1,1), "y": clamp(p["y"]-dy*4.2*gain,-1,1), "z": clamp(p["z"]+depth*1.8*gain,-1,1),
+                actions.append(("move_tool", {"x": clamp(p["x"]+dx*4.2*gain,-1,1), "y": clamp(p["y"]-dy*4.2*gain,-1,1), "z": clamp(p["z"]+depth*2.6*gain,-1,1),
                     "yaw": clamp(r["yaw"]+deadzone(tilt["yaw"]-anchor["tilt"]["yaw"],2)*.65*gain,-80,80),
                     "pitch": clamp(r["pitch"]+deadzone(tilt["pitch"]-anchor["tilt"]["pitch"],2)*.65*gain,-80,80),
                     "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*gain,-180,180)}))

@@ -112,16 +112,19 @@ export default function HandControls({ state, send, blocked, go }) {
                 the mirror or explorer.
               </li>
               <li>
-                <b>Change instrument:</b> wave your open {toolHand} palm quickly
-                side to side, twice. One wave cycles No instrument → Mirror →
-                Explorer → No instrument. Hold still briefly before another
-                wave.
+                <b>Change instrument</b> (local Python camera worker only —
+                not the simple browser camera): wave your open right palm
+                quickly side to side, twice, roughly chest-height and flat
+                toward the camera, without moving it closer or further away
+                mid-wave. One wave cycles No instrument → Mirror → Explorer →
+                No instrument. Hold still briefly before another wave.
               </li>
               <li>
-                <b>Zoom in any tool:</b> pinch with both hands, spread to zoom
-                in, bring them together to zoom out. Tooth and instrument
-                movement stop during zoom. Open both palms before grabbing
-                again.
+                <b>Zoom in any tool:</b> pinch thumb and index together on
+                BOTH hands at the same time, hold the pinch, then move your
+                hands apart to zoom in or bring them closer together to zoom
+                out. Tooth and instrument movement stop during zoom. Open
+                both palms before grabbing again.
               </li>
               <li>
                 <b>Click a button or menu</b> (outside the 3D specimen): move
