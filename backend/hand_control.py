@@ -47,11 +47,12 @@ class HandControl:
 
     def step(self, session, hands, preferred, context, aspect=4/3):
         if session["tool"] != "hand":
-            return self._bimanual(session, hands, context, aspect)
+            return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False))
         action, feedback = self._single_step(session, hands, preferred, context, aspect)
         return [action] if action else [], feedback
 
-    def _bimanual(self, session, hands, context, aspect):
+    def _bimanual(self, session, hands, context, aspect, swapped=False):
+        rotate_side = "right" if swapped else "left"
         if context != self.context:
             self.reset()
             self.context = context
@@ -103,13 +104,13 @@ class HandControl:
                     self.armed.discard(side)
                 states[side] = "Open palm to rearm"
                 continue
-            if side == "left" and pinched(h):
+            if side == rotate_side and pinched(h):
                 self.dual_anchors.pop(side,None)
-                states[side]="Pinch with the right hand too to zoom"
+                states[side]="Pinch with the other hand too to zoom"
                 continue
             active.append(side)
-            mode = "rotate" if side == "left" else "move_tool"
-            states[side] = "Tooth · fist to rotate" if side == "left" else "Instrument · move XYZ / tilt"
+            mode = "rotate" if side == rotate_side else "move_tool"
+            states[side] = "Tooth · fist to rotate" if side == rotate_side else "Instrument · move XYZ / tilt"
             anchor = self.dual_anchors.get(side)
             if anchor and anchor["mode"] != mode:
                 self.dual_anchors.pop(side)
@@ -128,7 +129,7 @@ class HandControl:
             depth = deadzone(math.log(palm_span(h,aspect)/anchor["span"]), .035)
             anchor["roll"] += (h["roll"]-anchor["last_roll"]+180)%360-180
             anchor["last_roll"] = h["roll"]
-            if side == "left":
+            if side == rotate_side:
                 r = anchor["rotation"]
                 actions.append(("rotate", {"yaw": clamp(r["yaw"]+dx*420*gain,-180,180), "pitch": clamp(r["pitch"]+dy*300*gain,-80,80),
                     "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*.9*gain,-180,180)}))
@@ -138,8 +139,11 @@ class HandControl:
                     "yaw": clamp(r["yaw"]+deadzone(tilt["yaw"]-anchor["tilt"]["yaw"],2)*.65*gain,-80,80),
                     "pitch": clamp(r["pitch"]+deadzone(tilt["pitch"]-anchor["tilt"]["pitch"],2)*.65*gain,-80,80),
                     "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*gain,-180,180)}))
-        phase = "bimanual" if len(active) == 2 else "rotating" if active == ["left"] else "moving_tool" if active else "ready" if self.armed else "release" if visible else "waiting"
-        feedback = self.feedback(phase, "Left: tooth · Right: instrument · open to release" if active else "Open palms · left controls tooth, right controls instrument", active)
+        tool_side = "left" if rotate_side == "right" else "right"
+        phase = "bimanual" if len(active) == 2 else "rotating" if active == [rotate_side] else "moving_tool" if active else "ready" if self.armed else "release" if visible else "waiting"
+        label = (f"{rotate_side.capitalize()}: tooth · {tool_side.capitalize()}: instrument · open to release" if active
+                 else f"Open palms · {rotate_side} controls tooth, {tool_side} controls instrument")
+        feedback = self.feedback(phase, label, active)
         feedback["roles"] = states
         return actions, feedback
 

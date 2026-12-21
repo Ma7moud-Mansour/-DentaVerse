@@ -102,7 +102,12 @@ class AirDraw:
     SAMPLES = 24
     COOLDOWN = 0.8
     DOWN_DELAY = 0.12
-    UP_DELAY = 0.18
+    # A circular sweep turns the hand edge-on to the camera partway through, which briefly
+    # confuses the per-frame finger-extension read (the detector loses the middle/ring fingers'
+    # curl for a few frames). A short UP_DELAY read that flicker as "pen lifted" and ended the
+    # stroke early with only the arc drawn so far; this gives real noise room to self-correct
+    # before the stroke is cut off.
+    UP_DELAY = 0.28
     MAX_STROKE = 4.0
 
     def __init__(self, threshold: float | None = None):

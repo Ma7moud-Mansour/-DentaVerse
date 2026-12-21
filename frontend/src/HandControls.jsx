@@ -61,15 +61,23 @@ export default function HandControls({ state, send, blocked, go }) {
       {active && state.session.tool !== "hand" && (
         <div className="hand-roles">
           <span>
-            <b>Left · tooth</b>
+            <b>
+              {state.session.hand_swap ? "Left · instrument" : "Left · tooth"}
+            </b>
             {state.hand_control?.roles?.left || "Open palm to rearm"}
           </span>
           <span>
-            <b>Right · instrument</b>
+            <b>
+              {state.session.hand_swap
+                ? "Right · tooth"
+                : "Right · instrument"}
+            </b>
             {state.hand_control?.roles?.right || "Open palm to rearm"}
           </span>
           <small>
-            Left fist: tooth · Right grip/pinch: instrument · Both pinches: zoom
+            {state.session.hand_swap
+              ? "Right fist: tooth · Left grip/pinch: instrument · Both pinches: zoom"
+              : "Left fist: tooth · Right grip/pinch: instrument · Both pinches: zoom"}
           </small>
           <label className="warning-mode-picker">
             Boundary warnings
@@ -86,33 +94,75 @@ export default function HandControls({ state, send, blocked, go }) {
           </label>
         </div>
       )}
-      <details open={!active}>
-        <summary>Hand gestures</summary>
-        <ul>
-          <li>
-            <b>Left hand:</b> a fist rotates the tooth. Left-hand depth does not
-            zoom.
-          </li>
-          <li>
-            <b>Instrument XYZ:</b> move right/left, up/down, or toward/away from
-            the camera. Turn your right palm to tilt the mirror or explorer.
-          </li>
-          <li>
-            <b>Change instrument:</b> wave your open right palm quickly side to
-            side, twice. One wave cycles No instrument → Mirror → Explorer → No
-            instrument. Hold still briefly before another wave.
-          </li>
-          <li>
-            <b>Zoom in any tool:</b> pinch with both hands, spread to zoom in,
-            bring them together to zoom out. Tooth and instrument movement stop
-            during zoom. Open both palms before grabbing again.
-          </li>
-        </ul>
-        <small>
-          Open your hand to release. After tracking loss, open that hand before
-          grabbing again. Camera depth is relative, not a physical measurement.
-        </small>
-      </details>
+      {(() => {
+        const swapped = state.session.hand_swap ?? false;
+        const rotateHand = swapped ? "right" : "left";
+        const toolHand = swapped ? "left" : "right";
+        return (
+          <details open={!active}>
+            <summary>Hand gestures</summary>
+            <ul>
+              <li>
+                <b>{rotateHand === "left" ? "Left" : "Right"} hand:</b> a fist
+                rotates the tooth. Depth on this hand does not zoom.
+              </li>
+              <li>
+                <b>Instrument XYZ ({toolHand} hand):</b> move right/left,
+                up/down, or toward/away from the camera. Turn this palm to tilt
+                the mirror or explorer.
+              </li>
+              <li>
+                <b>Change instrument:</b> wave your open {toolHand} palm quickly
+                side to side, twice. One wave cycles No instrument → Mirror →
+                Explorer → No instrument. Hold still briefly before another
+                wave.
+              </li>
+              <li>
+                <b>Zoom in any tool:</b> pinch with both hands, spread to zoom
+                in, bring them together to zoom out. Tooth and instrument
+                movement stop during zoom. Open both palms before grabbing
+                again.
+              </li>
+              <li>
+                <b>Click a button or menu</b> (outside the 3D specimen): move
+                your preferred palm to steer the on-screen pointer, then pinch
+                thumb and index finger together to click — the same pinch
+                anywhere else on the site.
+              </li>
+            </ul>
+            <small>
+              Open your hand to release. After tracking loss, open that hand
+              before grabbing again. Camera depth is relative, not a physical
+              measurement.
+            </small>
+            <label className="wave-toggle">
+              <input
+                type="checkbox"
+                aria-label="Swap which hand rotates the tooth"
+                checked={swapped}
+                disabled={blocked}
+                onChange={(e) =>
+                  send("hand_swap", { enabled: e.target.checked })
+                }
+              />
+              Left-handed mode (right hand rotates the tooth, left holds the
+              instrument)
+            </label>
+          </details>
+        );
+      })()}
+      <label className="wave-toggle">
+        <input
+          type="checkbox"
+          aria-label="Pause the session when you step away from the camera"
+          checked={state.session.away_pause_enabled ?? true}
+          disabled={blocked}
+          onChange={(e) =>
+            send("away_pause_enabled", { enabled: e.target.checked })
+          }
+        />
+        Pause when I step away from the camera
+      </label>
       {active && (
         <label className="wave-toggle">
           <input

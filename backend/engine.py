@@ -33,7 +33,7 @@ PAIRING_STATES = {"pairing", "confirm", "paired", "failed"}
 SCREENS = {"studio", "atlas", "setup", "workbench", "review", "journal", "guide", "preferences", "quiz"}
 
 # Context sensing thresholds (seconds / centimetres). Hysteresis keeps the interface calm.
-AWAY_AFTER, BACK_AFTER = 4.0, 0.8
+AWAY_AFTER, BACK_AFTER = 15.0, 0.8
 AUDIENCE_ON, AUDIENCE_OFF = 1.5, 2.5
 FATIGUE_AFTER, FATIGUE_GAP = 60.0, 8.0
 NEAR_CM, FAR_CM, ZONE_MARGIN = 55.0, 110.0, 8.0
@@ -54,7 +54,8 @@ def new_session() -> dict:
     return {"id": str(uuid4()), "screen": "studio", "selected_tooth": None, "isolated": False,
         "rotation": {"yaw": 0.0, "pitch": 0.0, "roll": 0.0}, "zoom": 1.0, "layer": "surface", "tool": "hand",
         "tool_position": {"x": 0.7, "y": 0.0, "z": 0.0}, "tool_rotation": {"yaw": 0.0, "pitch": 0.0, "roll": 0.0}, "checkpoints": [], "paused": False,
-        "pause_reason": None, "mode": "manual", "hand_response": 0.55, "wave_enabled": True, "gesture_epoch": 0, "note": "", "saved": False}
+        "pause_reason": None, "mode": "manual", "hand_response": 0.55, "wave_enabled": True, "hand_swap": False,
+        "away_pause_enabled": True, "gesture_epoch": 0, "note": "", "saved": False}
 
 
 def number(value, lower: float, upper: float) -> float:
@@ -138,7 +139,7 @@ class Engine:
                 s["selected_tooth"] = DEFAULT_SPECIMEN
             if s["selected_tooth"] is not None and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid saved tooth")
-            if any(type(s[key]) is not bool for key in ["isolated", "paused", "saved", "wave_enabled"]):
+            if any(type(s[key]) is not bool for key in ["isolated", "paused", "saved", "wave_enabled", "hand_swap", "away_pause_enabled"]):
                 raise ValueError("Invalid saved state flags")
             if s["isolated"] and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid isolated specimen")
@@ -365,7 +366,7 @@ class Engine:
             self._absent_since = self._absent_since or now
             if c["presence"] != "away" and now - self._absent_since >= AWAY_AFTER:
                 c["presence"] = "away"
-                if s["mode"] == "hand" and s["screen"] == "workbench" and not s["paused"]:
+                if s["mode"] == "hand" and s["screen"] == "workbench" and not s["paused"] and s["away_pause_enabled"]:
                     self._pause("away")
                     self.checkpoint()
         # Audience: two or more faces for a moment switch to a presentation-safe display.
@@ -584,6 +585,14 @@ class Engine:
             if type(payload.get("enabled")) is not bool:
                 raise ValueError("Choose whether automatic wave control is enabled")
             s["wave_enabled"] = payload["enabled"]
+        elif action == "hand_swap":
+            if type(payload.get("enabled")) is not bool:
+                raise ValueError("Choose whether hand roles are swapped")
+            s["hand_swap"] = payload["enabled"]
+        elif action == "away_pause_enabled":
+            if type(payload.get("enabled")) is not bool:
+                raise ValueError("Choose whether stepping away pauses the session")
+            s["away_pause_enabled"] = payload["enabled"]
         elif action == "reset":
             if payload.get("confirm") is not True:
                 raise ValueError("Confirm before resetting the view")

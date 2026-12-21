@@ -2908,6 +2908,16 @@ html[dir="rtl"] .main-shell {
   margin-left: 0;
   margin-right: 220px;
 }
+/* The workbench has no persistent app sidebar, so .workbench-app .main-shell resets to
+   width:100%/margin:0 for its own full-bleed layout (see rule above, near .workbench).
+   Adding the generic sidebar margin-right on top of that unchanged width pushed the whole
+   page 190-220px past the left edge instead of leaving room on the right -- margin-right
+   has no sidebar here to clear, so undo it. (3 class/attribute selectors beats the 2 in the
+   rules above and below, so this wins at every breakpoint without needing its own query.) */
+html[dir="rtl"] .workbench-app .main-shell {
+  margin-right: 0;
+  width: 100%;
+}
 html[dir="rtl"] .self-view {
   margin: 10px auto 0 0;
 }
