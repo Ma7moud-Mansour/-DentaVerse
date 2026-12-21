@@ -376,16 +376,29 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
         engine = hub.engine
         service = engine.state["services"]["vision"]
         if engine.state["workers"]["vision"] or service["managed"] or service["status"] in {"starting", "running", "stopping"}:
-            await ws.close(code=1013, reason="A camera service is already starting or running")
+            # Accept first: a close() issued before accept() never reaches the browser as a
+            # readable reason (WebSocket spec hides it for a handshake that never completed), so
+            # the client would just see a generic connection failure. Sending a real "error"
+            # message over an accepted socket reuses the client's existing error-display path.
+            await ws.accept()
+            await ws.send_json({"type": "error", "error": "Another device is already using the camera on this workbench. Try again once they stop it."})
+            await ws.close(code=1013)
             return
         await ws.accept()
         service.update(status="starting", error=None)
         tracker = HandTracker()
         started = False
         last_frame = 0.0
+        # A connection that goes quiet (laptop lid closed, Wi-Fi drop) can sit half-open for
+        # minutes before the OS notices -- without this timeout that holds the single camera
+        # slot (the check above) locked for everyone else on the workbench the whole time.
+        STALE_TIMEOUT = 15.0
         try:
             while True:
-                raw = await ws.receive_text()
+                try:
+                    raw = await asyncio.wait_for(ws.receive_text(), timeout=STALE_TIMEOUT)
+                except asyncio.TimeoutError:
+                    break
                 if len(raw.encode("utf-8")) > MAX_FRAME:
                     await ws.send_json({"type": "error", "error": "Message exceeds size limit"})
                     continue
