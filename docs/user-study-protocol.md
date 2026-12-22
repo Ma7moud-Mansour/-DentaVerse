@@ -1,71 +1,27 @@
-# User study protocol (Phase IV P4-09)
+# Real five-participant timing study
 
-This is the only Phase IV rubric item that cannot be completed by code: it requires 5 real
-people to actually use the app. Everything else is ready; this document plus
-`tools/run_user_study.py` is the real-data counterpart to the synthetic placeholder in
-`tools/experiment_timing.py`. Follow it once, with 5 willing participants (classmates, friends,
-family -- anyone unfamiliar with the app works best), and the rubric item is genuinely done.
+The user requested the complete software while leaving participant testing for later. Do not substitute generated timings for five people. Follow your course/institution's consent and study requirements.
 
-## Before you start
+## Design
 
-1. Start the backend: `.venv/Scripts/python.exe -m backend.app` (or however the team normally
-   runs it).
-2. Build/serve the frontend and open it in a browser on the same machine as the webcam.
-3. Have a second terminal open with `tools/run_user_study.py` ready to run -- you (the
-   facilitator) operate the stopwatch, not the participant.
-4. Each participant does 2 trials. Each trial has both conditions (object manipulation via
-   mouse/touch, and MediaPipe hand-gesture control), in alternating order across trials so order
-   effects cancel out (the script handles this automatically).
+Five participants, two input conditions, two timed repetitions per condition. The same people perform both conditions: **mouse/touch** (`object`, a legacy CSV label meaning direct on-screen object manipulation) and **MediaPipe live hand controls** (`mediapipe`). The first condition alternates across participants and reverses on the second repetition. Counterbalancing reduces systematic order bias; it does not eliminate all learning effects.
 
-## What to say to each participant (read or paraphrase)
+Each trial: select tooth 16, isolate it, rotate it, choose the mirror and position/place it. Give practice beforehand. Finish hand calibration and mode selection **before** starting the timer so one condition is not penalized by setup. Begin each trial from the same unisolated tooth selection; do not leave a previous completion/checkpoint as the starting state.
 
-> "Thanks for helping test a dental-anatomy learning app for a university HCI project. I'll ask
-> you to do the same short task twice -- once using the mouse, once using hand gestures in front
-> of the camera. I'm only timing how long the task takes; I'm not recording video or audio, and
-> you can stop at any point with no consequence. Any questions before we start?"
+The “object” condition here is mouse manipulation, **not physical YOLO-prop gestures**. If the instructor wants a YOLO-versus-skeleton study, define a new matched task and condition labels before collecting data; do not relabel existing measurements.
 
-Get a verbal yes before continuing. No written consent form is required for an ungraded,
-non-identifying class exercise like this, but say clearly that nothing about their face or
-identity is being recorded or kept -- this app's Face ID/gaze features must stay off during the
-study (skip identification, use the guest profile) so the only thing logged is a timestamp.
+## Procedure
 
-## The task (identical for both conditions)
+1. Start the app in guest mode. Start the desktop camera for hand control. Do not enroll study participants in Face ID; do not use an existing identified profile during anonymous timing. Gaze CSV logging is disabled for guest mode; do not save face signatures, video or audio.
+2. Explain the task, what is measured, where the anonymous timing file is stored, and that the participant may stop. Obtain consent under the course/institution procedure.
+3. Run `.venv\Scripts\python.exe tools/run_user_study.py` in another terminal. Use P1–P5, not names. The logger asks for consent confirmation and can resume incomplete participant records without overwriting completed trials.
+4. Prepare the correct input mode/calibration and reset the task before each trial. Press Enter when the person starts the task, then again at successful mirror placement. Record protocol deviations/failures separately; do not quietly replace slow or failed attempts with invented times.
+5. The logger writes `data/user_study.csv` with `user,trial,condition,seconds`. Keep this file private and back it up according to the course procedure.
 
-1. Select tooth 16 (already selected by default).
-2. Isolate it.
-3. Rotate the specimen a little to see the surface.
-4. Pick the mirror tool.
-5. Move it onto the tooth and place it.
+## Analysis and write-up
 
-For the **object** condition: have the participant do steps 1-5 with mouse/touch controls.
-For the **mediapipe** condition: switch to gesture mode, complete the same calibration flow the
-app already requires, then have the participant do steps 1-5 with hand gestures.
+Run `.venv\Scripts\python.exe tools/analyze_experiment.py` after the five complete records exist. It verifies data structure/balance, averages the two repetitions within each participant/condition, and runs **two-condition repeated-measures ANOVA** (equivalent to paired t squared). F has degrees of freedom (1, 4) for five complete participants. The sample size is five, not twenty observations treated as independent people.
 
-## Running the stopwatch
+Open `data/exports/experiment_report.html`. It includes descriptive statistics, per-participant charts, F/df/p, partial eta squared, a paired mean-difference 95% confidence interval, assumptions and limitations. Print to PDF if required. Confirm the source data is genuinely measured; the script cannot authenticate collection provenance.
 
-```powershell
-.venv/Scripts/python.exe tools/run_user_study.py
-```
-
-It prompts for a participant id, then walks through trial 1 and 2, each asking you to press
-Enter when the participant is ready at the start screen and again the instant they place the
-tool. It writes to `data/user_study.csv` (same columns `tools/experiment_timing.py` uses:
-`user, trial, condition, seconds`) -- a separate file from the synthetic one, so the two are
-never confused.
-
-## After 5 participants
-
-```powershell
-.venv/Scripts/python.exe tools/analyze_experiment.py --csv data/user_study.csv
-```
-
-This runs the identical one-way ANOVA `tools/analyze_experiment.py` already runs on the
-synthetic placeholder, but now on real human timing data. Paste its console output (means,
-F-statistic, p-value) into the Phase IV submission as the P4-10 write-up's real evidence, and
-note in `IMPLEMENTATION_PLAN.md` that P4-09 is now backed by real participants, with the date and
-`data/user_study.csv`'s row count.
-
-`data/user_study.csv` is not committed to git (see `.gitignore`'s `data/*.db`-style rules --
-add it there too if it doesn't match an existing pattern), since it may contain participants'
-chosen ids; keep a copy for the submission but don't push it to a shared repository without
-checking with the team first.
+Write the actual task/design, equipment, condition order, exclusions/failures, participant count and results. With a small convenience sample, do not generalize to all users or claim clinical validation. The synthetic `--example` output is a software demonstration only and must never be submitted as human findings.

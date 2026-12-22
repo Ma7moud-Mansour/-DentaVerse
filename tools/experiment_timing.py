@@ -10,7 +10,7 @@ human interaction time, not a measurement -- it exists only so the two condition
 reproducible numbers to log in the same shape a real study's CSV would use.
 
 Usage: .venv/Scripts/python.exe tools/experiment_timing.py [--users 5] [--trials 2] [--seed 0]
-Writes data/timing_experiment.csv and prints a summary table.
+Writes data/examples/synthetic_timing.csv and prints a summary table.
 """
 import argparse
 import csv
@@ -89,7 +89,7 @@ def main():
     parser.add_argument("--users", type=int, default=5)
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
-    parser.add_argument("--out", default=str(ROOT / "data" / "timing_experiment.csv"))
+    parser.add_argument("--out", default=str(ROOT / "data" / "examples" / "synthetic_timing.csv"))
     args = parser.parse_args()
     rng = random.Random(args.seed)
     out = Path(args.out)

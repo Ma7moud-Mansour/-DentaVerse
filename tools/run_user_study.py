@@ -10,9 +10,10 @@ Usage: .venv/Scripts/python.exe tools/run_user_study.py
 Writes/appends to data/user_study.csv with the same columns tools/analyze_experiment.py expects
 (user, trial, condition, seconds), so once real rows exist:
     .venv/Scripts/python.exe tools/analyze_experiment.py --csv data/user_study.csv
-runs the identical ANOVA on real data instead of the synthetic placeholder.
+runs repeated-measures ANOVA, averaging trials within participant and condition.
 """
 import csv
+import re
 import sys
 import time
 from pathlib import Path
@@ -44,10 +45,26 @@ def main():
     try:
         participant = input("Participant id (e.g. P1) [blank to quit]: ").strip()
         while participant:
+            if not re.fullmatch(r'P[0-9]{1,3}', participant, re.IGNORECASE):
+                participant = input('Use an anonymous code such as P1 (no names): ').strip()
+                continue
+            participant = participant.upper()
+            with OUT.open(newline='', encoding='utf-8') as handle:
+                existing = list(csv.DictReader(handle))
+                for row in existing:
+                    row["user"] = row["user"].strip().upper()
+            known = list(dict.fromkeys(r['user'] for r in existing))
+            index = known.index(participant) if participant in known else len(known)
+            if input('Participant agreed to the timing study? Type yes to continue: ').strip().lower() != 'yes':
+                participant = input('Next participant id [blank to quit]: ').strip()
+                continue
             for trial in (1, 2):
                 # Alternate which condition goes first per trial to counterbalance order effects.
-                order = CONDITIONS if trial % 2 else list(reversed(CONDITIONS))
+                order = CONDITIONS if (trial + index) % 2 else list(reversed(CONDITIONS))
                 for condition in order:
+                    if any(r['user']==participant and r['trial']==str(trial) and r['condition']==condition for r in existing):
+                        print(f'Skipping completed {participant}/{trial}/{condition}')
+                        continue
                     seconds = time_one(participant, trial, condition)
                     with OUT.open("a", newline="", encoding="utf-8") as handle:
                         csv.writer(handle).writerow([participant, trial, condition, round(seconds, 3)])

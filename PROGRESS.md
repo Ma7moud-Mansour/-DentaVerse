@@ -618,3 +618,7 @@
   - Frontend build: `npm --prefix frontend run build` → succeeded in 6.80s (`vision_bundle-*.js` 167.03 kB, `CameraSetup-*.js` 6.36 kB, `ARView-*.js` 3.09 kB dynamically loaded; `index.html` loads only the main entry chunk).
   - Browser E2E: `npm --prefix frontend run test:e2e` → **21 passed** in 2.8m (all 17 existing tests + 4 new regression tests in `frontend/e2e/regressions.spec.js` covering voice commands, silent drag / roll preservation, ARView JPEG feed + `hand_swap`, and BrowserCamera error preservation + cross-screen persistence).
   - Remaining limits unchanged: synthetic sensor fixtures and mocked `getUserMedia` canvas streams verify software behavior only; no human/hardware rubric checkboxes in `IMPLEMENTATION_PLAN.md` were altered.
+
+## Support resumable consented studies and paired ANOVA
+
+P4-09/10. Eight targeted pytest checks passed. The labelled --example report generated successfully. Participant IDs are case-normalized and the CLI requires both protocol conditions and trials 1 and 2. Real data collection and reporting remain open.
