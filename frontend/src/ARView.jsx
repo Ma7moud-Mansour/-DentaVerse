@@ -4,17 +4,47 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
 const MODEL_URL = "/models/maxillary-first-molar-left.glb";
 
+function disposeObject(root) {
+  const geometries = new Set();
+  const materials = new Set();
+  const textures = new Set();
+  root.traverse((object) => {
+    if (object.geometry) geometries.add(object.geometry);
+    for (const material of object.material ? [object.material].flat() : []) {
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value?.isTexture) textures.add(value);
+      }
+    }
+  });
+  geometries.forEach((geometry) => geometry.dispose());
+  textures.forEach((texture) => texture.dispose());
+  materials.forEach((material) => material.dispose());
+}
+
+export function formatCameraFeedSrc(image) {
+  if (typeof image === "string" && image) return image;
+  if (image && typeof image.data === "string" && image.data) {
+    return `data:image/jpeg;base64,${image.data}`;
+  }
+  return null;
+}
+
 /** Phase IV P4-03: a markerless AR overlay. The live camera feed (already streamed to the
  * browser for PosePreview.jsx) sits behind a transparent Three.js canvas that renders the same
  * tooth model, registered onto the screen position of whatever backend/yolo.py is currently
  * tracking (pose.object) -- or screen centre when nothing is tracked. This is not SLAM or marker
  * tracking: the virtual object follows a single tracked 2D point, not full 6DOF camera pose. */
-export default function ARView({ pose }) {
+export default function ARView({ pose, specimen }) {
   const canvasRef = useRef(null);
-  const sceneRef = useRef(null);
+  const modelUrl = specimen?.model || MODEL_URL;
+  const mirrorModel = specimen?.mirror ?? true;
 
   useEffect(() => {
     const canvas = canvasRef.current;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return undefined;
+    let disposed = false;
     const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     const scene = new THREE.Scene();
@@ -24,49 +54,78 @@ export default function ARView({ pose }) {
     const key = new THREE.DirectionalLight(0xffffff, 1.4);
     key.position.set(2, 3, 4);
     scene.add(key);
+
+    const resize = () => {
+      const { width, height } = parent.getBoundingClientRect();
+      if (!width || !height) return;
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height || 1;
+      camera.updateProjectionMatrix();
+    };
+    resize();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(resize) : null;
+    observer?.observe(parent);
+    window.addEventListener("resize", resize);
+
     let model = null;
-    new GLTFLoader().load(MODEL_URL, (gltf) => {
+    new GLTFLoader().load(modelUrl, (gltf) => {
+      if (disposed) {
+        disposeObject(gltf.scene);
+        return;
+      }
+      gltf.scene.updateMatrixWorld(true);
       const bounds = new THREE.Box3().setFromObject(gltf.scene);
       const center = bounds.getCenter(new THREE.Vector3());
-      const scale = 2.4 / bounds.getSize(new THREE.Vector3()).y;
-      gltf.scene.position.sub(center);
-      gltf.scene.scale.setScalar(scale);
-      model = new THREE.Group();
-      model.add(gltf.scene);
+      const sizeY = bounds.getSize(new THREE.Vector3()).y || 1;
+      const scale = 2.4 / sizeY;
+      const surface = new THREE.Group();
+      gltf.scene.traverse((object) => {
+        if (!object.isMesh) return;
+        const geometry = object.geometry.clone();
+        geometry.applyMatrix4(object.matrixWorld);
+        geometry.translate(-center.x, -center.y, -center.z);
+        geometry.scale(scale, scale, scale);
+        const material = Array.isArray(object.material)
+          ? object.material.map((m) => m.clone())
+          : object.material.clone();
+        const mesh = new THREE.Mesh(geometry, material);
+        // Match Specimen.jsx crown orientation and mirroring for the selected specimen.
+        mesh.rotation.x = Math.PI;
+        if (mirrorModel) mesh.scale.x = -1;
+        surface.add(mesh);
+      });
+      gltf.scene.traverse((object) => {
+        object.geometry?.dispose();
+        for (const material of object.material ? [object.material].flat() : []) {
+          material.dispose();
+        }
+      });
+      model = surface;
       scene.add(model);
     });
-    let frame = 0,
-      raf;
+
+    let frame = 0;
+    let raf;
     const tick = () => {
+      if (disposed) return;
       frame += 1;
       if (model) model.rotation.y = frame * 0.01;
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
-    sceneRef.current = { renderer, camera };
+
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
+      observer?.disconnect();
+      window.removeEventListener("resize", resize);
+      disposeObject(scene);
       renderer.dispose();
-      scene.traverse((object) => object.geometry?.dispose());
     };
-  }, []);
+  }, [modelUrl, mirrorModel]);
 
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    const parent = canvas?.parentElement;
-    if (!canvas || !parent || !sceneRef.current) return;
-    const resize = () => {
-      const { width, height } = parent.getBoundingClientRect();
-      sceneRef.current.renderer.setSize(width, height, false);
-      sceneRef.current.camera.aspect = width / height || 1;
-      sceneRef.current.camera.updateProjectionMatrix();
-    };
-    resize();
-    window.addEventListener("resize", resize);
-    return () => window.removeEventListener("resize", resize);
-  }, []);
-
+  const feedSrc = formatCameraFeedSrc(pose?.image);
   const tracked = pose?.object ?? null;
   const left = tracked ? `${tracked.cx * 100}%` : "50%";
   const top = tracked ? `${tracked.cy * 100}%` : "50%";
@@ -74,7 +133,14 @@ export default function ARView({ pose }) {
 
   return (
     <div className="ar-view">
-      {pose?.image && <img className="ar-view-feed" src={pose.image} alt="Live camera feed" />}
+      {feedSrc && (
+        <img
+          className="ar-view-feed"
+          src={feedSrc}
+          alt="Live camera feed"
+          draggable={false}
+        />
+      )}
       <div
         className="ar-view-anchor"
         style={{ left, top, width: size, height: size, transform: "translate(-50%, -50%)" }}

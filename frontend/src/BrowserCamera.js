@@ -1,5 +1,4 @@
-import { useCallback, useRef, useState } from "react";
-import { FilesetResolver, HandLandmarker } from "@mediapipe/tasks-vision";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const FRAME_INTERVAL_MS = 1000 / 15;
 
@@ -65,23 +64,37 @@ function drawHandOverlay(canvas, video, result) {
 }
 
 export function useBrowserCamera() {
-  const [status, setStatus] = useState("idle"); // idle | starting | running | error | stopped
+  const [status, setStatus] = useState("idle"); // idle | starting | loading-model | running | error | stopped
   const [error, setError] = useState("");
   const stream = useRef(null);
   const socket = useRef(null);
   const landmarker = useRef(null);
-  const video = useRef(null);
-  // Rendered by the caller (CameraSetup) as the visible self-view video and
-  // its hand-skeleton overlay. If the caller never mounts a <video ref>
-  // (e.g. a test harness), start() falls back to an offscreen element so
-  // tracking still works without a self-view.
-  const videoRef = useRef(null);
+  // Persistent off-screen <video> owned by the hook so MediaPipe continues decoding
+  // across screen navigation (including on iOS Safari, which pauses detached videos).
+  const sourceVideo = useRef(null);
+  // Optional visible self-view <video> and hand-skeleton <canvas> mounted by CameraSetup.
+  const selfViewVideo = useRef(null);
   const overlayRef = useRef(null);
   const raf = useRef(null);
   const lastSent = useRef(0);
-  const detached = useRef(false);
+  const runId = useRef(0);
 
-  const stop = useCallback(() => {
+  const attachSelfView = useCallback((node) => {
+    if (selfViewVideo.current && selfViewVideo.current !== node) {
+      selfViewVideo.current.srcObject = null;
+    }
+    selfViewVideo.current = node;
+    if (node && stream.current) {
+      node.srcObject = stream.current;
+      node.muted = true;
+      node.playsInline = true;
+      node.setAttribute("playsinline", "");
+      node.play?.().catch(() => {});
+    }
+  }, []);
+
+  const cleanup = useCallback((nextStatus = "stopped") => {
+    runId.current += 1;
     if (raf.current) cancelAnimationFrame(raf.current);
     raf.current = null;
     if (socket.current) {
@@ -95,19 +108,31 @@ export function useBrowserCamera() {
     socket.current = null;
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
-    if (video.current) {
-      video.current.srcObject = null;
-      if (detached.current) video.current.remove();
+    if (selfViewVideo.current) {
+      selfViewVideo.current.srcObject = null;
     }
-    video.current = null;
-    detached.current = false;
+    if (sourceVideo.current) {
+      sourceVideo.current.srcObject = null;
+      sourceVideo.current.remove();
+      sourceVideo.current = null;
+    }
     const overlay = overlayRef.current;
-    if (overlay) overlay.getContext("2d").clearRect(0, 0, overlay.width, overlay.height);
-    setStatus("stopped");
+    if (overlay) {
+      overlay.getContext("2d")?.clearRect(0, 0, overlay.width, overlay.height);
+    }
+    setStatus(typeof nextStatus === "string" ? nextStatus : "stopped");
   }, []);
 
+  const stop = useCallback(
+    (nextStatus) => cleanup(typeof nextStatus === "string" ? nextStatus : "stopped"),
+    [cleanup],
+  );
+
+  useEffect(() => () => cleanup("stopped"), [cleanup]);
+
   const start = useCallback(async () => {
-    if (status === "starting" || status === "running") return;
+    if (["starting", "loading-model", "running"].includes(status)) return;
+    const currentRun = ++runId.current;
     setStatus("starting");
     setError("");
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -120,37 +145,50 @@ export function useBrowserCamera() {
       return;
     }
     try {
-      stream.current = await navigator.mediaDevices.getUserMedia({
+      const mediaStream = await navigator.mediaDevices.getUserMedia({
         video: { width: 640, height: 480 },
         audio: false,
       });
-      if (videoRef.current) {
-        video.current = videoRef.current;
-      } else {
-        video.current = document.createElement("video");
-        video.current.style.cssText =
-          "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;";
-        document.body.appendChild(video.current);
-        detached.current = true;
+      if (runId.current !== currentRun) {
+        mediaStream.getTracks().forEach((track) => track.stop());
+        return;
       }
-      video.current.srcObject = stream.current;
-      video.current.muted = true;
+      stream.current = mediaStream;
+
+      const hiddenVideo = document.createElement("video");
+      hiddenVideo.style.cssText =
+        "position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none;";
+      hiddenVideo.srcObject = mediaStream;
+      hiddenVideo.muted = true;
       // iOS Safari refuses to decode a detached <video>, and without
       // playsInline it tries to present the camera stream fullscreen (and
       // can reject play() outright) instead of just feeding frames to
       // MediaPipe -- both show up as "the camera won't open" on a phone.
-      video.current.playsInline = true;
-      video.current.setAttribute("playsinline", "");
-      await video.current.play();
+      hiddenVideo.playsInline = true;
+      hiddenVideo.setAttribute("playsinline", "");
+      document.body.appendChild(hiddenVideo);
+      sourceVideo.current = hiddenVideo;
+      await hiddenVideo.play();
+      if (runId.current !== currentRun) return;
+
+      if (selfViewVideo.current) {
+        selfViewVideo.current.srcObject = mediaStream;
+        selfViewVideo.current.muted = true;
+        selfViewVideo.current.playsInline = true;
+        selfViewVideo.current.setAttribute("playsinline", "");
+        selfViewVideo.current.play?.().catch(() => {});
+      }
 
       if (!landmarker.current) {
-        // These are ~20MB combined (WASM runtime + hand-landmark model) and
-        // only fetched on first use -- on a phone's mobile data this can
-        // take a long while with no sign anything is happening, which looks
-        // exactly like "the camera won't open". Give it its own status so
-        // the UI can say what it's actually waiting on.
+        // Dynamically import @mediapipe/tasks-vision so it stays out of the
+        // initial Studio bundle until the user actually starts browser camera tracking.
+        // These assets are ~20MB combined (WASM runtime + hand-landmark model) and
+        // only fetched on first use -- give it its own status so the UI explains the wait.
         setStatus("loading-model");
+        const { FilesetResolver, HandLandmarker } = await import("@mediapipe/tasks-vision");
+        if (runId.current !== currentRun) return;
         const files = await FilesetResolver.forVisionTasks("/wasm");
+        if (runId.current !== currentRun) return;
         landmarker.current = await HandLandmarker.createFromOptions(files, {
           baseOptions: { modelAssetPath: "/models/hand_landmarker.task" },
           runningMode: "VIDEO",
@@ -159,6 +197,7 @@ export function useBrowserCamera() {
           minHandPresenceConfidence: 0.65,
           minTrackingConfidence: 0.65,
         });
+        if (runId.current !== currentRun) return;
         setStatus("starting");
       }
 
@@ -170,7 +209,14 @@ export function useBrowserCamera() {
         ws.onopen = resolve;
         ws.onerror = () => reject(new Error("Could not reach the camera bridge"));
       });
-      ws.onclose = () => setStatus((current) => (current === "starting" || current === "running" ? "stopped" : current));
+      if (runId.current !== currentRun) {
+        ws.close();
+        return;
+      }
+      ws.onclose = () =>
+        setStatus((current) =>
+          ["starting", "loading-model", "running"].includes(current) ? "stopped" : current,
+        );
       ws.onmessage = ({ data }) => {
         const message = JSON.parse(data);
         if (message.type === "error" || message.status === "rejected") {
@@ -180,26 +226,37 @@ export function useBrowserCamera() {
       setStatus("running");
 
       const tick = () => {
+        if (runId.current !== currentRun) return;
         raf.current = requestAnimationFrame(tick);
         const now = performance.now();
         if (now - lastSent.current < FRAME_INTERVAL_MS || ws.readyState !== WebSocket.OPEN) return;
+        const activeVideo = sourceVideo.current;
+        if (!activeVideo || !activeVideo.videoWidth) return;
         lastSent.current = now;
-        const result = landmarker.current.detectForVideo(video.current, now);
+        const result = landmarker.current.detectForVideo(activeVideo, now);
         const detections = toDetections(result);
-        const aspect = video.current.videoWidth / video.current.videoHeight || 4 / 3;
+        const aspect = activeVideo.videoWidth / activeVideo.videoHeight || 4 / 3;
         ws.send(JSON.stringify({ type: "hand_frame", detections, aspect }));
-        drawHandOverlay(overlayRef.current, video.current, result);
+        drawHandOverlay(overlayRef.current, activeVideo, result);
       };
       raf.current = requestAnimationFrame(tick);
     } catch (exc) {
+      if (runId.current !== currentRun) return;
       // Some mobile browsers throw a DOMException with an empty .message for
       // a camera permission rejection -- fall back to .name (e.g.
       // "NotAllowedError") so the button never reverts with no visible reason.
       setError(exc.message || exc.name || "Could not start the browser camera");
-      setStatus("error");
-      stop();
+      cleanup("error");
     }
-  }, [status, stop]);
+  }, [status, cleanup]);
 
-  return { start, stop, status, error, videoRef, overlayRef };
+  return {
+    start,
+    stop,
+    status,
+    error,
+    videoRef: attachSelfView,
+    attachSelfView,
+    overlayRef,
+  };
 }

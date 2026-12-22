@@ -190,7 +190,7 @@ export function ContextBanners({ state, send, lang = "en" }) {
           )}
           {banner.kind === "emotion" && (
             <span className="banner-actions">
-              {banner.mood === "confused" && <button onClick={() => send("read_aloud")}>Read it aloud</button>}
+              {banner.mood === "confused" && <button onClick={() => send("read_aloud", { lang })}>Read it aloud</button>}
               {banner.mood === "tired" && <button onClick={() => send("dismiss_emotion", { rest: true })}>Take a break</button>}
               {banner.mood === "happy" && <button onClick={() => { send("dismiss_emotion"); send("navigate", { screen: "quiz" }); }}>Open the quiz</button>}
               <button onClick={() => send("dismiss_emotion")}>{banner.mood === "tired" ? "Keep going" : banner.mood === "happy" ? "Not now" : "I'm fine"}</button>
@@ -253,7 +253,8 @@ export function WelcomeSplash({ welcome }) {
  */
 export function useNarration(state, send, lang = "en") {
   const enabled = state?.voice?.enabled ?? true;
-  const laptop = state?.voice?.available ?? false;
+  const laptop =
+    (state?.voice?.available ?? false) && !state?.narration?.browser_fallback;
   const spoken = useRef(null);
   useEffect(() => {
     const narration = state?.narration;
@@ -262,20 +263,21 @@ export function useNarration(state, send, lang = "en") {
     const synth = window.speechSynthesis;
     if (!synth) return;
     synth.cancel();
-    const utterance = new SpeechSynthesisUtterance(pickText(narration, "text", lang));
+    const targetLang = narration.lang ?? lang;
+    const utterance = new SpeechSynthesisUtterance(pickText(narration, "text", targetLang));
     const voices = synth.getVoices();
-    const prefix = lang === "ar" ? "ar" : "en";
+    const prefix = targetLang === "ar" ? "ar" : "en";
     utterance.voice = voices.find((v) => v.lang?.startsWith(prefix) && v.localService) ?? voices.find((v) => v.lang?.startsWith(prefix)) ?? null;
-    utterance.lang = utterance.voice?.lang ?? (lang === "ar" ? "ar-SA" : "en-US");
+    utterance.lang = utterance.voice?.lang ?? (targetLang === "ar" ? "ar-SA" : "en-US");
     utterance.onend = () => send("stop_reading");
     // Chromium can drop an utterance queued in the same tick as cancel().
     setTimeout(() => synth.speak(utterance), 60);
-  }, [state?.narration?.id, laptop, enabled]);
+  }, [state?.narration?.id, state?.narration?.browser_fallback, laptop, enabled, lang]);
   return {
     enabled,
     reading: Boolean(state?.narration),
     toggle: () => send("voice", { enabled: !enabled }),
-    read: () => send("read_aloud"),
+    read: () => send("read_aloud", { lang }),
     stop: () => {
       window.speechSynthesis?.cancel();
       send("stop_reading");
@@ -322,16 +324,16 @@ export function useAutoAnnounce(state, enabled, lang = "en") {
   }, [warning?.message, warning?.violation, enabled]);
 }
 
-const VOICE_COMMANDS = [
+export const VOICE_COMMANDS = [
   // Ordered most to least specific -- Array.find takes the first match, and "help" alone
   // is common enough to otherwise shadow a more specific command in the same sentence.
   { match: /quiz/, action: (send, go) => send("navigate", { screen: "quiz" }), reply: "Opening the quiz." },
-  { match: /resume|continue|unpause/, action: (send) => send("pause", { paused: false }), reply: "Resuming." },
-  { match: /pause/, action: (send) => send("pause", { paused: true }), reply: "Pausing the session." },
+  { match: /resume|continue|unpause/, action: (send) => send("resume"), reply: "Resuming." },
+  { match: /pause/, action: (send) => send("pause"), reply: "Pausing the session." },
   { match: /journal/, action: (send) => send("navigate", { screen: "journal" }), reply: "Opening your session journal." },
   { match: /atlas|dentition/, action: (send) => send("navigate", { screen: "atlas" }), reply: "Opening the anatomy atlas." },
   { match: /mute|stop talking|quiet/, action: (send, go, voice) => voice.enabled && voice.toggle(), reply: "Voice muted." },
-  { match: /shortcut|gesture|help/, action: (send, go) => go("setup"), reply: "Opening the gesture guide." },
+  { match: /shortcut|gesture|help/, action: (send, go) => go("guide"), reply: "Opening the gesture guide." },
 ];
 
 /**

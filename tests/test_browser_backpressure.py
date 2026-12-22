@@ -91,3 +91,59 @@ def test_hand_clock_precision_tolerance_does_not_extend_stale_deadline(hub, monk
     assert not engine._hand_camera_ready()
     engine.state["vision"]["pose"]["timestamp"] = now - .81
     assert not engine._hand_camera_ready()
+
+
+async def test_pose_frames_stream_live_warning_gaze_and_distraction_state(hub):
+    from backend.warnings_engine import DANGER_ZONE
+
+    delivered = []
+
+    class Browser:
+        async def send_json(self, data):
+            delivered.append(data)
+
+    hub.browsers.add(Browser())
+    cx, cy, cz = DANGER_ZONE["center"]
+    hub.engine.state["session"].update(
+        tool="explorer",
+        tool_position={"x": cx, "y": cy, "z": cz},
+    )
+    session = hub.engine.state["session"]
+    try:
+        for i in range(22):
+            msg = Message(
+                source="vision",
+                type="POSE_FRAME",
+                session_id=session["id"],
+                timestamp=time.time() + i * 0.01,
+                payload={
+                    "landmarks": [],
+                    "hands": [],
+                    "hand_tracking": True,
+                    "control_epoch": session["gesture_epoch"],
+                    "gaze": {"x": 1.4, "y": 1.4},
+                },
+            )
+            await hub.dispatch(msg)
+        if hub.pose_task:
+            await asyncio.wait_for(hub.pose_task, 1)
+        if hub.context_task:
+            await asyncio.wait_for(hub.context_task, 2)
+    finally:
+        hub.closing = True
+        for task in list(hub.jobs):
+            task.cancel()
+        await asyncio.gather(*list(hub.jobs), return_exceptions=True)
+
+    pose_messages = [d for d in delivered if d.get("type") == "pose"]
+    state_messages = [d for d in delivered if d.get("type") == "state"]
+    assert pose_messages, "Expected at least one lightweight pose message"
+    latest_pose = pose_messages[-1]
+    assert latest_pose["warning"]["level"] == "violation"
+    assert latest_pose["warning"]["violation"] is True
+    assert latest_pose["gaze"] == {"x": 1.4, "y": 1.4}
+    assert latest_pose["gaze_heatmap"]["distracted"] is True
+    assert any(
+        any(b["kind"] == "gaze" for b in s["state"]["content"]["adapt"]["banners"])
+        for s in state_messages
+    )

@@ -30,6 +30,7 @@ import {
   Square,
 } from "lucide-react";
 import { useWorkbench } from "./useWorkbench";
+import { useBrowserCamera } from "./BrowserCamera";
 import Specimen from "./Specimen";
 import PosePreview from "./PosePreview";
 import HandControls from "./HandControls";
@@ -119,6 +120,7 @@ export default function App() {
   }, [themeOverride]);
   const [contentDraft, setContentDraft] = useState(null);
   const [arView, setArView] = useState(false);
+  const browserCamera = useBrowserCamera();
   const voice = useNarration(state, send, lang);
   useAutoAnnounce(state, voice.enabled, lang);
   const pointer = useHandPointerPreference();
@@ -314,14 +316,14 @@ export default function App() {
                 disabled={!connected}
               >
                 <Hand size={14} />
-                Gesture guide
+                {t("app.gestureGuide")}
               </Button>
               <Button
                 secondary
                 onClick={() => send("pause")}
                 disabled={!connected || s.paused}
               >
-                Pause session <Pause size={14} />
+                {t("workbench.pauseSession")} <Pause size={14} />
               </Button>
             </>
           )}
@@ -596,12 +598,12 @@ export default function App() {
                     onClick={() => setReset(true)}
                     disabled={sceneBlocked}
                   >
-                    Reset view <RotateCcw size={13} />
+                    {t("workbench.resetView")} <RotateCcw size={13} />
                   </button>
                 </div>
                 {arView ? (
                   <Suspense fallback={<div className="canvas-fallback">Loading AR view…</div>}>
-                    <ARView pose={state.vision.pose} />
+                    <ARView pose={state.vision.pose} specimen={currentSpecimen} />
                   </Suspense>
                 ) : (
                   <Specimen
@@ -618,10 +620,10 @@ export default function App() {
                     {s.tool === "hand" ? "Hand control" : `${s.tool} / active`}
                   </span>
                   <button onClick={() => setArView((v) => !v)} disabled={!state.workers.vision}>
-                    {arView ? "Exit AR view" : "AR view"}
+                    {arView ? t("workbench.exitArView") : t("workbench.arView")}
                   </button>
                   <button onClick={() => go("atlas")}>
-                    Return to dentition <ArrowRight size={15} />
+                    {t("workbench.returnDentition")} <ArrowRight size={15} />
                   </button>
                 </div>
               </section>
@@ -660,7 +662,7 @@ export default function App() {
                 </div>
                 <p className="muted">{currentSpecimen?.note || "Permanent dentition"}</p>
                 <div className="inspector-section">
-                  <Eyebrow>Current task</Eyebrow>
+                  <Eyebrow>{t("workbench.currentTask")}</Eyebrow>
                   <h3>{pickText(state.content, "title", lang)}</h3>
                   <p>{pickText(state.content, "task", lang)}</p>
                   <ol className="checkpoints">
@@ -681,9 +683,9 @@ export default function App() {
                   </ol>
                 </div>
                 <div className="inspector-section">
-                  <Eyebrow>Tissue explorer</Eyebrow>
+                  <Eyebrow>{t("workbench.tissueExplorer")}</Eyebrow>
                   <div className="segment">
-                    {LAYERS.map(([id, label]) => (
+                    {LAYERS.map(([id]) => (
                       <button
                         key={id}
                         aria-pressed={s.layer === id}
@@ -691,7 +693,7 @@ export default function App() {
                         disabled={sceneBlocked || !s.isolated}
                         onClick={() => send("layer", { layer: id })}
                       >
-                        {label}
+                        {t(`workbench.layer.${id}`)}
                       </button>
                     ))}
                   </div>
@@ -728,7 +730,7 @@ export default function App() {
                         className="text-button"
                         onClick={() => setContentDraft({ title: state.content.layer_title, body: state.content.layer_text })}
                       >
-                        Edit this content
+                        {t("workbench.editContent")}
                       </button>
                       {state.content.custom_content && (
                         <button
@@ -738,7 +740,7 @@ export default function App() {
                             if (item) send("content_delete", { id: item.id });
                           }}
                         >
-                          Reset to default
+                          {t("workbench.resetDefault")}
                         </button>
                       )}
                       {state.profile.level === "demonstrator" && (
@@ -748,7 +750,7 @@ export default function App() {
                           target="_blank"
                           rel="noreferrer"
                         >
-                          Edit history
+                          {t("workbench.editHistory")}
                         </a>
                       )}
                     </div>
@@ -772,7 +774,7 @@ export default function App() {
                 </div>
                 <details className="inspector-section fine-controls">
                   <summary>
-                    <Eyebrow>Fine view controls</Eyebrow>
+                    <Eyebrow>{t("workbench.fineViewControls")}</Eyebrow>
                   </summary>
                   <Range
                     label="Turn specimen"
@@ -821,7 +823,7 @@ export default function App() {
                   />
                 </details>
                 <div className="inspector-section">
-                  <Eyebrow>Instrument tray</Eyebrow>
+                  <Eyebrow>{t("workbench.instrumentTray")}</Eyebrow>
                   <div
                     className="segment"
                     role="group"
@@ -847,14 +849,14 @@ export default function App() {
                       onClick={() => send("cycle_tool")}
                       aria-label="Next instrument"
                     >
-                      Next instrument
+                      {t("workbench.nextInstrument")}
                     </button>
                   </div>
                   <p className="muted">
                     Click the selected instrument again to remove it.
                   </p>
                   <label className="field-label">
-                    Active tool
+                    {t("workbench.activeTool")}
                     <select
                       aria-label="Active tool"
                       value={s.tool}
@@ -941,7 +943,7 @@ export default function App() {
                   )}
                 </div>
                 <div className="inspector-section">
-                  <Eyebrow>Gesture control</Eyebrow>
+                  <Eyebrow>{t("workbench.gestureControl")}</Eyebrow>
                   {s.mode !== "hand" && (
                     <>
                       <HandControls
@@ -963,7 +965,7 @@ export default function App() {
                     </>
                   )}
                   <button className="text-button" onClick={() => go("setup")}>
-                    Camera setup
+                    {t("workbench.cameraSetup")}
                   </button>
                   {s.mode === "gesture" && (
                   <details open>
@@ -1002,10 +1004,10 @@ export default function App() {
                 </div>
                 <div className="button-row">
                   <Button onClick={() => go("review")}>
-                    Finish & review <ArrowRight size={16} />
+                    {t("workbench.finishReview")} <ArrowRight size={16} />
                   </Button>
                   <Button secondary onClick={() => go("quiz")}>
-                    Quiz <Trophy size={15} />
+                    {t("workbench.quiz")} <Trophy size={15} />
                   </Button>
                 </div>
               </aside>
@@ -1020,6 +1022,7 @@ export default function App() {
                 <CameraSetup
                   state={state}
                   send={send}
+                  browserCamera={browserCamera}
                   onContinue={() => go("atlas")}
                 />
               </Suspense>
@@ -1029,19 +1032,19 @@ export default function App() {
           )}
           {active === "review" && (
             <main className="page">
-              <Eyebrow>Session review</Eyebrow>
-              <h1>One specimen. A clearer understanding.</h1>
+              <Eyebrow>{t("review.eyebrow")}</Eyebrow>
+              <h1>{t("review.heading")}</h1>
               <p className="lede">
                 Explore the first molar / Guided exercise 01
               </p>
               <div className="review-grid">
                 <section className="review-score">
-                  <Eyebrow>Interaction checkpoints</Eyebrow>
+                  <Eyebrow>{t("review.checkpoints")}</Eyebrow>
                   <div className="score">
                     {checkpoints}
                     <span>/3</span>
                   </div>
-                  <p>checkpoints explored</p>
+                  <p>{t("review.checkpointsExplored")}</p>
                   <div className="review-specimen">
                     <Specimen compact specimen={currentSpecimen} />
                   </div>
@@ -1051,7 +1054,7 @@ export default function App() {
                   </small>
                 </section>
                 <section className="card">
-                  <Eyebrow>What you explored</Eyebrow>
+                  <Eyebrow>{t("review.whatExplored")}</Eyebrow>
                   <div className="review-tasks">
                     {TASKS.map(([id, label]) => (
                       <StatusLine
@@ -1069,7 +1072,7 @@ export default function App() {
                     ))}
                   </div>
                   <label className="field-label" htmlFor="reflection">
-                    Reflect before you move on
+                    {t("review.reflectLabel")}
                     <textarea
                       id="reflection"
                       value={note}
@@ -1078,22 +1081,22 @@ export default function App() {
                         setSavedNotice(false);
                         send("edit_note", { note: e.target.value });
                       }}
-                      placeholder="What did you notice about the specimen?"
+                      placeholder={t("review.reflectPlaceholder")}
                       maxLength={4000}
                     />
                   </label>
                   <div className="button-row">
                     <Button onClick={() => send("save_session", { note })}>
-                      Save reflection <Check size={16} />
+                      {t("review.saveReflection")} <Check size={16} />
                     </Button>
                     <Button secondary onClick={() => go("journal")}>
-                      Open journal <ArrowRight size={16} />
+                      {t("review.openJournal")} <ArrowRight size={16} />
                     </Button>
                   </div>
                   {savedNotice && (
                     <p className="saved-notice" role="status">
                       <Check size={15} />
-                      Reflection saved to this user's journal.
+                      {t("review.savedNotice")}
                     </p>
                   )}
                 </section>
@@ -1102,44 +1105,38 @@ export default function App() {
                 secondary
                 onClick={() => go(s.isolated ? "workbench" : "atlas")}
               >
-                Return to the specimen <ArrowLeft size={16} />
+                {t("review.returnSpecimen")} <ArrowLeft size={16} />
               </Button>
             </main>
           )}
           {active === "journal" && (
             <main className="page">
-              <Eyebrow>Session journal</Eyebrow>
-              <h1>Your learning, kept together.</h1>
-              <p className="lede">
-                A record of the specimens you explored and the questions worth
-                revisiting.
-              </p>
-              {state.profile.id !== "guest" && (
+              <Eyebrow>{t("journal.eyebrow")}</Eyebrow>
+              <h1>{t("journal.heading")}</h1>
+              <p className="lede">{t("journal.lede")}</p>
+              {state.profile.id !== "guest" && !adapt?.hide_private && (
                 <a
                   className="button secondary"
                   href={`/api/report/${state.profile.id}`}
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Open progress report <ArrowRight size={16} />
+                  {t("journal.openReport")} <ArrowRight size={16} />
                 </a>
               )}
               {adapt?.hide_private ? (
                 <div className="empty-state">
                   <EyeOffIcon />
-                  <h2>Hidden while others are watching.</h2>
-                  <p>
-                    DentaVerse sees more than one person, so personal notes stay
-                    private. They return when you are alone.
-                  </p>
+                  <h2>{t("journal.hiddenHeading")}</h2>
+                  <p>{t("journal.hiddenBody")}</p>
                 </div>
               ) : state.journal.length ? (
                 <div className="journal-list">
                   <input
                     type="search"
                     className="journal-search"
-                    placeholder="Search your reflections"
-                    aria-label="Search your reflections"
+                    placeholder={t("journal.searchPlaceholder")}
+                    aria-label={t("journal.searchPlaceholder")}
                     value={journalQuery}
                     onChange={(e) => setJournalQuery(e.target.value)}
                   />
@@ -1178,13 +1175,10 @@ export default function App() {
               ) : (
                 <div className="empty-state">
                   <BookOpen size={42} strokeWidth={1} />
-                  <h2>Nothing recorded yet.</h2>
-                  <p>
-                    Your completed explorations and reflections will appear
-                    here.
-                  </p>
+                  <h2>{t("journal.emptyHeading")}</h2>
+                  <p>{t("journal.emptyBody")}</p>
                   <Button onClick={() => go("atlas")}>
-                    Start your first exercise <ArrowRight size={16} />
+                    {t("journal.startFirst")} <ArrowRight size={16} />
                   </Button>
                 </div>
               )}
@@ -1514,14 +1508,11 @@ export default function App() {
             {reset ? (
               <>
                 <RotateCcw size={30} />
-                <h2 id="dialog-title">Reset this specimen?</h2>
-                <p>
-                  The view and instrument position return to their starting
-                  points. Your saved notes remain in the journal.
-                </p>
+                <h2 id="dialog-title">{t("modal.resetTitle")}</h2>
+                <p>{t("modal.resetBody")}</p>
                 <div className="button-row">
                   <Button secondary onClick={() => setReset(false)}>
-                    Keep working
+                    {t("modal.keepWorking")}
                   </Button>
                   <Button
                     onClick={() => {
@@ -1530,25 +1521,22 @@ export default function App() {
                     }}
                     disabled={!connected}
                   >
-                    Reset specimen
+                    {t("modal.resetConfirm")}
                   </Button>
                 </div>
               </>
             ) : state.pending_identity ? (
               <>
                 <Bluetooth size={30} />
-                <h2 id="dialog-title">Switch learning profiles?</h2>
-                <p>
-                  Another identity is ready. Save your current session first, or
-                  explicitly discard its unsaved progress.
-                </p>
+                <h2 id="dialog-title">{t("modal.switchTitle")}</h2>
+                <p>{t("modal.switchBody")}</p>
                 <div className="button-row">
                   <Button
                     secondary
                     onClick={() => send("cancel_identity")}
                     disabled={!connected}
                   >
-                    Keep current profile
+                    {t("modal.keepProfile")}
                   </Button>
                   <Button
                     onClick={() => {
@@ -1557,14 +1545,14 @@ export default function App() {
                     }}
                     disabled={!connected}
                   >
-                    Save & switch
+                    {t("modal.saveSwitch")}
                   </Button>
                   <Button
                     secondary
                     onClick={() => send("confirm_identity", { discard: true })}
                     disabled={!connected}
                   >
-                    Discard & switch
+                    {t("modal.discardSwitch")}
                   </Button>
                 </div>
               </>
@@ -1574,11 +1562,11 @@ export default function App() {
                 <h2 id="dialog-title">
                   {s.pause_reason === "away"
                     ? state.locked
-                      ? "Workspace locked."
-                      : "See you in a moment."
+                      ? t("modal.pauseLocked")
+                      : t("modal.pauseAway")
                     : s.pause_reason === "tracking"
-                      ? "Let’s get your hand back."
-                      : "Take a moment."}
+                      ? t("modal.pauseTracking")
+                      : t("modal.pauseManual")}
                 </h2>
                 <p>{pickText(state.content, "recovery", lang)}</p>
                 <div className="button-row">
@@ -1590,7 +1578,7 @@ export default function App() {
                     }}
                     disabled={!connected}
                   >
-                    Use manual controls
+                    {t("modal.useManual")}
                   </Button>
                   <Button
                     onClick={() => send("resume")}
@@ -1604,7 +1592,7 @@ export default function App() {
                       (s.mode === "gesture" && state.tracking !== "ready")
                     }
                   >
-                    Resume session <Play size={14} />
+                    {t("modal.resumeSession")} <Play size={14} />
                   </Button>
                 </div>
               </>

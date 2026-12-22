@@ -43,6 +43,16 @@ def _journal_rows(entries: list[dict]) -> str:
     return "\n".join(items)
 
 
+_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe_csv_cell(value):
+    """Neutralize spreadsheet formula injection on exported text cells."""
+    if isinstance(value, str) and value and value[0] in _FORMULA_PREFIXES:
+        return f"'{value}"
+    return value
+
+
 def render_leaderboard_csv(rows: list[dict]) -> str:
     """CSV of the quiz leaderboard for an instructor to open in a spreadsheet.
 
@@ -53,8 +63,13 @@ def render_leaderboard_csv(rows: list[dict]) -> str:
     writer.writerow(["learner_id", "name", "score", "total", "percent", "seconds", "taken_at"])
     for row in rows:
         writer.writerow([
-            row["user_id"], row.get("name", ""), row["score"], row["total"],
-            _pct(row["score"], row["total"]), row["seconds"], row["taken_at"],
+            _safe_csv_cell(row["user_id"]),
+            _safe_csv_cell(row.get("name", "")),
+            row["score"],
+            row["total"],
+            _pct(row["score"], row["total"]),
+            row["seconds"],
+            _safe_csv_cell(row["taken_at"]),
         ])
     return buffer.getvalue()
 

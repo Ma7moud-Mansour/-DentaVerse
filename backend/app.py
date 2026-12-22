@@ -60,10 +60,16 @@ class Hub:
         if narration["id"] == self.spoken or not self.speaker.available:
             return  # Without a laptop voice the browser speaks it instead.
         self.spoken = narration["id"]
-        if await self.speaker.say(narration["text"]):
+        lang = narration.get("lang", "en")
+        spoken_text = narration.get("text_ar") if lang == "ar" and narration.get("text_ar") else narration["text"]
+        if await self.speaker.say(spoken_text, lang=lang):
             task = asyncio.create_task(self._finish_narration(narration["id"], self.speaker.process))
             self.jobs.add(task)
             task.add_done_callback(self.jobs.discard)
+        else:
+            # No matching laptop voice (e.g., Arabic on Windows without an ar-* SAPI voice):
+            # signal the browser to fall back to Web Speech API synthesis.
+            narration["browser_fallback"] = True
 
     async def _finish_narration(self, narration_id, process):
         await process.wait()
@@ -141,7 +147,15 @@ class Hub:
             session = self.engine.state["session"]
             if session["id"] != message.session_id or self.closing:
                 return ack
-            data = {"type": "pose", "session_id": session["id"], "pose": self.engine.state["vision"]["pose"], "hand_control": self.engine.state["hand_control"]}
+            data = {
+                "type": "pose",
+                "session_id": session["id"],
+                "pose": self.engine.state["vision"]["pose"],
+                "hand_control": self.engine.state["hand_control"],
+                "warning": copy.deepcopy(self.engine.state["warning"]),
+                "gaze": self.engine.state["gaze"],
+                "gaze_heatmap": self.engine.state["gaze_heatmap"],
+            }
             if session["mode"] == "hand":
                 data["session"] = copy.deepcopy(session)
             # Camera ingestion/ACK must never wait for a slow browser. Keep one
@@ -310,7 +324,13 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
 
     @app.get("/api/report/{user_id}", response_class=HTMLResponse)
     async def report(user_id: str):
-        store = app.state.hub.engine.store
+        engine = app.state.hub.engine
+        if engine.state["context"].get("audience"):
+            raise HTTPException(
+                status_code=403,
+                detail="Private progress reports are hidden while others are watching.",
+            )
+        store = engine.store
         user = store.user(user_id)
         if user is None:
             raise HTTPException(status_code=404, detail="Unknown learner")

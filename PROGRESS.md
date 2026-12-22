@@ -594,3 +594,27 @@
   frontend build. It retains the pre-existing single-chunk size warning (~1.15 MB), with no build
   errors. The Impeccable detector reported only the intentional existing Inter/Fraunces pairing
   and existing bounce motion; the detector's feedback-card side-border finding was fixed.
+
+## 2026-12-22 Bugfix, wiring, security, and i18n audit pass
+
+- **ARView feed & specimen orientation (`frontend/src/ARView.jsx`, `frontend/src/App.jsx`):**
+  Fixed broken `<img className="ar-view-feed" src={pose.image}>` where `pose.image` is `{ data, width, height }` rather than a Data URL string (`formatCameraFeedSrc` formats `data:image/jpeg;base64,${image.data}` while also accepting plain strings). Passed `currentSpecimen` into `<ARView />`, matched `Specimen.jsx` crown orientation (`rotation.x = Math.PI`) and `mirror` flag, added `ResizeObserver` sizing, and added full Three.js geometry/material/texture disposal on unmount or specimen switch.
+- **Voice commands (`frontend/src/ContextLayer.jsx`):**
+  Fixed `/resume|continue|unpause/` to call `send("resume")` (instead of `send("pause", { paused: false })`, which always paused), simplified `/pause/` to `send("pause")`, and fixed `/shortcut|gesture|help/` to navigate to `"guide"` instead of `"setup"`.
+- **Live `POSE_FRAME` streaming (`backend/app.py`, `backend/engine.py`, `frontend/src/useWorkbench.js`):**
+  Included `warning`, `gaze`, and `gaze_heatmap` in lightweight `pose` WebSocket updates and merged them in `useWorkbench.js`. Extended `Engine.apply` context-change detection on `POSE_FRAME` to include `gaze_heatmap["distracted"]` and `warning["level"]` so distraction banners and warning state update immediately without blocking camera ingestion.
+- **BrowserCamera lifecycle & error preservation (`frontend/src/BrowserCamera.js`, `frontend/src/CameraSetup.jsx`, `frontend/src/App.jsx`):**
+  Lifted `useBrowserCamera()` to `App.jsx` with a persistent off-screen decoding `<video>` and re-attachable self-view callback ref so browser camera tracking survives screen navigation (`setup` → `atlas`/`workbench` → `setup`) and cleans up on app unmount. Switched `@mediapipe/tasks-vision` to dynamic `import()` inside `start()` so it stays out of the initial Studio bundle (`vision_bundle-*.js`, 167.03 kB). Fixed `catch` error handling so cleanup preserves `status === "error"` instead of overwriting it with `"stopped"`.
+- **Specimen direct manipulation (`frontend/src/Specimen.jsx`):**
+  Propagated `silent = true` on continuous drag/wheel/keyboard actions so `"Updating your workspace…"` no longer flashes during manipulation; preserved `rotation.roll` in keyboard arrow rotation; respected `session.hand_swap` in hand-mode viewer instructions.
+- **Arabic narration (`backend/speech.py`, `backend/engine.py`, `backend/app.py`, `frontend/src/ContextLayer.jsx`):**
+  Added optional `lang` (`"en"` default, or `"ar"`) to `read_aloud`, updated `Speaker.say(text, lang)` to select `ar-*` SAPI voices when installed on Windows, and added `browser_fallback` signaling so `useNarration` falls back cleanly to browser Web Speech API when no Arabic SAPI voice is installed.
+- **Security & export hardening (`backend/report.py`, `backend/app.py`, `frontend/src/App.jsx`, `scripts/deploy_tekers.sh`, `docs/architecture.md`, `README.md`):**
+  Added CSV formula-injection neutralization (`=`, `+`, `-`, `@`, `\t`, `\r` prefix guard) in `render_leaderboard_csv`; gated `/api/report/{user_id}` and the journal progress-report link on audience/presentation privacy mode (`403` when `audience` is active); allowed `REMOTE_HOST`, `REMOTE_APP_DIR`, and `REMOTE_DOCROOT` env overrides in `scripts/deploy_tekers.sh`; documented single-session workstation scope in `docs/architecture.md` and `README.md`.
+- **Copy, Figma link, and Arabic i18n (`frontend/src/HandControls.jsx`, `frontend/src/i18n.jsx`, `frontend/src/App.jsx`, `README.md`):**
+  Updated wave cycle copy to include `Probe` (`No instrument → Mirror → Explorer → Probe → No instrument`), aligned `README.md`'s Figma link to the canonical editable 17-frame file (`https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx`), and added Arabic translations for Workbench, Review, Journal, Modals, and HandControls while preserving all default English strings.
+- **Verification:**
+  - Backend: `.venv/Scripts/python.exe -m pytest -q` → **287 passed, 3 skipped** (3 optional vision-dependency tests skipped in the core venv; includes 6 new backend regression tests in `tests/test_browser_backpressure.py`, `tests/test_hands_only.py`, and `tests/test_report.py`).
+  - Frontend build: `npm --prefix frontend run build` → succeeded in 6.80s (`vision_bundle-*.js` 167.03 kB, `CameraSetup-*.js` 6.36 kB, `ARView-*.js` 3.09 kB dynamically loaded; `index.html` loads only the main entry chunk).
+  - Browser E2E: `npm --prefix frontend run test:e2e` → **21 passed** in 2.8m (all 17 existing tests + 4 new regression tests in `frontend/e2e/regressions.spec.js` covering voice commands, silent drag / roll preservation, ARView JPEG feed + `hand_swap`, and BrowserCamera error preservation + cross-screen persistence).
+  - Remaining limits unchanged: synthetic sensor fixtures and mocked `getUserMedia` canvas streams verify software behavior only; no human/hardware rubric checkboxes in `IMPLEMENTATION_PLAN.md` were altered.

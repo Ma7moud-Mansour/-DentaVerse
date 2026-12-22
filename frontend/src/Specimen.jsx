@@ -351,7 +351,7 @@ export default function Specimen({
     const send = (kind, payload, final = false) => {
       view.pending[kind] = { payload, at: performance.now() };
       if (final || performance.now() - view.lastSent > 45) {
-        latest.current.onAction?.(kind, payload);
+        latest.current.onAction?.(kind, payload, true);
         view.lastSent = performance.now();
       }
     };
@@ -518,7 +518,7 @@ export default function Specimen({
       tooth.rotation.set(
         degrees(rotation.pitch) + 0.15,
         degrees(rotation.yaw) - 0.4,
-        0,
+        degrees(rotation.roll || 0),
       );
       send("rotate", rotation, true);
       draw();
@@ -682,7 +682,7 @@ export default function Specimen({
               position.y = clamp(position.y + 0.1, -1, 1);
             if (event.key === "ArrowDown")
               position.y = clamp(position.y - 0.1, -1, 1);
-            onAction?.("move_tool", position);
+            onAction?.("move_tool", position, true);
           }}
         >
           <span aria-hidden="true">✥</span>
@@ -779,7 +779,9 @@ export default function Specimen({
               <>
                 {session.tool === "hand"
                   ? "Grip to rotate · Two pinches to zoom"
-                  : "Left hand: tooth · Right hand: instrument XYZ"}
+                  : session.hand_swap
+                    ? "Right hand: tooth · Left hand: instrument XYZ"
+                    : "Left hand: tooth · Right hand: instrument XYZ"}
               </>
             ) : (
               <>

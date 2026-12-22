@@ -457,7 +457,13 @@ class Engine:
                 return {"type": "ack", "event_id": message.event_id, "status": "preview_stale"}
             self.state["vision"]["pose"] = self._pose(message)
             self._last_pose_event = message.event_id
-            context_before = copy.deepcopy((self.state["context"], self.state["session"]["paused"], self.state["welcome"]))
+            context_before = copy.deepcopy((
+                self.state["context"],
+                self.state["session"]["paused"],
+                self.state["welcome"],
+                bool((self.state["gaze_heatmap"] or {}).get("distracted")),
+                self.state["warning"]["level"],
+            ))
             self._sense(self.state["vision"]["pose"], time.monotonic())
             self._apply_hand_frame(message)
             gaze = self.state["vision"]["pose"].get("gaze")
@@ -477,7 +483,13 @@ class Engine:
                             self._object_capture, self._object_capture_track_id = None, None
                     else:
                         self._object_capture, self._object_capture_track_id = None, None
-            changed = context_before != (self.state["context"], self.state["session"]["paused"], self.state["welcome"])
+            changed = context_before != (
+                self.state["context"],
+                self.state["session"]["paused"],
+                self.state["welcome"],
+                bool((self.state["gaze_heatmap"] or {}).get("distracted")),
+                self.state["warning"]["level"],
+            )
             return {"type": "ack", "event_id": message.event_id, "status": "context" if changed else "preview"}
         if message.source == "vision" and message.type == "FACE_SEEN":
             before = copy.deepcopy((self.state["face"], self.state["profile"]["id"], self.state["identity_source"],
@@ -751,9 +763,13 @@ class Engine:
                 raise ValueError("Missing content item id")
             self.store.delete_content(item_id, self.state["profile"]["id"])
         elif action == "read_aloud":
+            lang = payload.get("lang", "en")
+            if lang not in {"en", "ar"}:
+                raise ValueError("Unsupported narration language")
             content = content_for(self.state, store=self.store)
             self.state["narration"] = {
                 "id": str(uuid4()),
+                "lang": lang,
                 "text": f"{content['layer_title']}. {content['layer_text']}",
                 "text_ar": f"{content['layer_title_ar']}. {content['layer_text_ar']}",
             }
@@ -1022,6 +1038,7 @@ class Engine:
                 content = content_for(self.state, store=self.store)
                 self.state["narration"] = {
                     "id": str(uuid4()),
+                    "lang": "en",
                     "text": f"{content['layer_title']}. {content['layer_text']}",
                     "text_ar": f"{content['layer_title_ar']}. {content['layer_text_ar']}",
                 }

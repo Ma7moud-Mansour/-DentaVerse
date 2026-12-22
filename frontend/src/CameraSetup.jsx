@@ -1,13 +1,11 @@
 import { useState } from "react";
 import { ArrowRight, Camera, Check, ScanLine, Square } from "lucide-react";
 import PosePreview from "./PosePreview";
-import { useBrowserCamera } from "./BrowserCamera";
 import { useLanguage } from "./i18n.jsx";
 
-export default function CameraSetup({ state, send, onContinue }) {
+export default function CameraSetup({ state, send, onContinue, browserCamera }) {
   const { t } = useLanguage();
   const [camera, setCamera] = useState(0);
-  const browserCamera = useBrowserCamera();
   const { vision } = state;
   const supported = Boolean(state.services);
   const service = state.services?.vision ?? { status: "stopped" };

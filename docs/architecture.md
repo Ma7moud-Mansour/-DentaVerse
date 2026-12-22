@@ -45,6 +45,8 @@ detection.
 
 This is a local, single-operator coursework workstation, not an internet service or multi-tenant account system. Bind it to loopback only. Local workers are trusted processes. BLE selects an educational profile and is not an authentication system. The browser cannot impersonate a sensor source. Allowed browser WebSocket origins are the documented localhost development/production origins.
 
+Because the coordinator intentionally maintains a single shared workstation session without user authentication or RBAC, exposing it behind a public reverse proxy (via `DENTAVERSE_EXTRA_ORIGINS`) means all visitors share that live session and can reach `/api/state`, `/api/report/{user_id}` (gated only by presentation/audience privacy mode), `/api/leaderboard.csv`, and context content edits. Treat any hosted deployment strictly as a public, non-sensitive coursework demo — never store real personal or clinical data on it.
+
 The database assigns ownership from server profile state. Browser actions cannot submit their own role, checkpoints or journal owner. Context content is selected centrally, and each broadcast contains an authoritative state snapshot. The UI disables mutations after disconnect until another snapshot arrives.
 
 ## Failure handling

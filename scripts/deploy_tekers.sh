@@ -18,9 +18,12 @@
 # to also exclude "app" from that cleanup.
 set -euo pipefail
 
-REMOTE_HOST="tekers-dentaverse@187.124.165.183"
-REMOTE_APP_DIR="/home/tekers-dentaverse/htdocs/dentaverse.tekers.tech/app"
-REMOTE_DOCROOT="/home/tekers-dentaverse/htdocs/dentaverse.tekers.tech"
+# Deployment targets default to the existing demo host so CI continues working
+# until host/path values are migrated into GitHub Secrets (e.g. REMOTE_HOST,
+# REMOTE_APP_DIR, REMOTE_DOCROOT). Override them via environment variables when set.
+REMOTE_HOST="${REMOTE_HOST:-tekers-dentaverse@187.124.165.183}"
+REMOTE_APP_DIR="${REMOTE_APP_DIR:-/home/tekers-dentaverse/htdocs/dentaverse.tekers.tech/app}"
+REMOTE_DOCROOT="${REMOTE_DOCROOT:-/home/tekers-dentaverse/htdocs/dentaverse.tekers.tech}"
 SSH_OPTS=(-o StrictHostKeyChecking=accept-new)
 
 if [ ! -d frontend/dist ]; then

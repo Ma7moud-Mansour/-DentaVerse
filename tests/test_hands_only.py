@@ -265,6 +265,52 @@ def test_spoken_text_is_cleaned_and_bounded():
     assert clean_text(None) == ""
 
 
+def test_read_aloud_supports_arabic_language_and_rejects_unknown_lang(engine):
+    send(engine, "select_tooth", {"tooth": 16})
+    send(engine, "isolate")
+    send(engine, "layer", {"layer": "enamel"})
+    send(engine, "read_aloud", {"lang": "ar"})
+    assert engine.state["narration"]["lang"] == "ar"
+    assert engine.state["narration"]["text_ar"]
+    with pytest.raises(ValueError):
+        send(engine, "read_aloud", {"lang": "fr"})
+
+
+def test_speech_script_selects_voice_by_language():
+    from backend.speech import script_for
+
+    assert "en-*" in script_for("en")
+    assert "ar-*" in script_for("ar")
+
+
+async def test_hub_narrate_uses_arabic_text_and_sets_browser_fallback_when_voice_missing(tmp_path):
+    from backend.app import Hub
+
+    store = Store(tmp_path / "narrate.db")
+    try:
+        hub = Hub(Engine(store, phone_gate=False))
+        calls = []
+
+        class StubSpeaker:
+            available = True
+            process = None
+
+            async def say(self, text, lang="en"):
+                calls.append((text, lang))
+                return False  # Simulate Windows without an ar-* SAPI voice
+
+            async def stop(self):
+                pass
+
+        hub.speaker = StubSpeaker()
+        send(hub.engine, "read_aloud", {"lang": "ar"})
+        await hub.narrate()
+        assert calls == [(hub.engine.state["narration"]["text_ar"], "ar")]
+        assert hub.engine.state["narration"]["browser_fallback"] is True
+    finally:
+        store.close()
+
+
 # ---------------------------------------------------------------- workers follow the server
 
 def test_a_worker_notices_when_the_server_that_started_it_has_gone():

@@ -16,7 +16,7 @@ are, how far away you sit, who else is watching, whether you are at the desk, ho
 | Context-aware | Proxemic scaling, presentation mode for audiences, auto-pause when you leave, fatigue coach, night theme, level-based content |
 | Learning | Two-hand 3D molar control, virtual mirror and explorer, tissue layers, voice narration, molar quiz with leaderboard, per-learner journal |
 | Research | One question spec → Google Form (Apps Script), importer and charted report ([guide](docs/research/README-survey.md)) |
-| Design | [Figma file](https://www.figma.com/design/5ZXEIdJmy5PgaRRs4icpdr) imported from the running app, plus [screen exports](deliverables/figma-screens) |
+| Design | [Figma file](https://www.figma.com/design/PxDcuNeG57IsMc7UtAHxIx) (editable 17-frame file matching `design-spec.json`), plus [screen exports](deliverables/figma-screens) |
 
 ## Track implementation
 
@@ -51,7 +51,7 @@ Preferences includes **Manual profile preview** to inspect beginner, experienced
 
 ### Enable the real camera and Bluetooth workers
 
-To control the tooth directly, open a specimen and select **Enable hand controls**. Show an open palm, then grip/pinch and move to rotate. With Mirror/Explorer selected, a left fist rotates/rolls the tooth; left-hand depth does not zoom; the right hand moves the instrument in XYZ and tilts it. Both grips can work simultaneously. In every tool mode, pinch with both hands and spread to zoom in or bring them together to zoom out; this suspends both object grabs. The mirror renders an actual scene reflection; surface constraints keep instruments outside the visible tooth. Explorer highlights mesh contact and allows temporary surface marks. Movement sensitivity starts at a calmer 55% and is adjustable. Wave the open right palm side to side twice to cycle No instrument → Mirror → Explorer → No instrument through DollarPy; the selected tool button also removes that instrument. [Wave guide and reference provenance](docs/wave-control.md). Open your hand to release. The camera and feedback appear beside the tooth; mouse transforms are disabled until **Use mouse & keyboard** is selected. [Control guide and verification](docs/hand-controls.md).
+To control the tooth directly, open a specimen and select **Enable hand controls**. Show an open palm, then grip/pinch and move to rotate. With Mirror/Explorer selected, a left fist rotates/rolls the tooth; left-hand depth does not zoom; the right hand moves the instrument in XYZ and tilts it. Both grips can work simultaneously. In every tool mode, pinch with both hands and spread to zoom in or bring them together to zoom out; this suspends both object grabs. The mirror renders an actual scene reflection; surface constraints keep instruments outside the visible tooth. Explorer highlights mesh contact and allows temporary surface marks. Movement sensitivity starts at a calmer 55% and is adjustable. Wave the open right palm side to side twice to cycle No instrument → Mirror → Explorer → Probe → No instrument through DollarPy; the selected tool button also removes that instrument. [Wave guide and reference provenance](docs/wave-control.md). Open your hand to release. The camera and feedback appear beside the tooth; mouse transforms are disabled until **Use mouse & keyboard** is selected. [Control guide and verification](docs/hand-controls.md).
 
 The camera tracks both hands and all fingers using a separate Hand Landmarker: **21 points per hand**, left/right colors, open-palm/fist/pinch readouts and palm roll. Hands is the default overlay; select Body or Both for the required Pose skeleton. Hand signals appear without shoulder calibration. [Hand tracking and programmable signals](docs/hand-tracking.md). Recorded DollarPy wrist paths retain their separate calibration and command flow.
 
@@ -101,7 +101,7 @@ Browser tests use Microsoft Edge, a separate ignored SQLite database, and dedica
 - `DENTAVERSE_DB`: optional SQLite file path; default `data/dentaverse.db`.
 - `DENTAVERSE_TCP_PORT`: optional coordinator worker port; default `8766`. Pass the same `--port` to manually launched workers.
 
-Runtime databases, sensor templates, models, camera material and local review files are ignored by Git. Keep this local coursework server bound to `127.0.0.1`; BLE profile selection is not a production authentication service.
+Runtime databases, sensor templates, models, camera material and local review files are ignored by Git. Keep this local coursework server bound to `127.0.0.1`; the coordinator is a single-session local workstation without multi-tenant authentication or RBAC (BLE profile selection is not a production authentication service), so any reverse-proxied public demo shares one live workspace and must never hold sensitive personal or clinical data.
 
 ## Troubleshooting
 

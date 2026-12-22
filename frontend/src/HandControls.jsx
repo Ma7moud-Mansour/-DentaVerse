@@ -1,4 +1,5 @@
 import { Camera, Hand, MousePointer2 } from "lucide-react";
+import { useLanguage } from "./i18n.jsx";
 
 const WAVE_MESSAGES = {
   disabled: "Enable live hand controls and resume to wave.",
@@ -13,6 +14,7 @@ const WAVE_MESSAGES = {
 };
 
 export default function HandControls({ state, send, blocked, go }) {
+  const { t } = useLanguage();
   const active = state.session.mode === "hand";
   const ready = state.workers.vision && state.vision.pose?.hand_tracking;
   const wave = state.vision.pose?.wave;
@@ -21,7 +23,7 @@ export default function HandControls({ state, send, blocked, go }) {
       className={`hand-controls ${active ? "hand-controls-active" : ""}`}
       aria-label="Hand controls"
     >
-      <strong>Move it with your hands</strong>
+      <strong>{t("hand.heading")}</strong>
       {!state.workers.vision && (
         <button
           className="button secondary"
@@ -29,7 +31,7 @@ export default function HandControls({ state, send, blocked, go }) {
           onClick={() => go?.("setup")}
         >
           <Camera size={14} />
-          Start camera in Session setup
+          {t("hand.startCamera")}
         </button>
       )}
       <button
@@ -38,7 +40,7 @@ export default function HandControls({ state, send, blocked, go }) {
         onClick={() => send("set_mode", { mode: active ? "manual" : "hand" })}
       >
         {active ? <MousePointer2 size={14} /> : <Hand size={14} />}{" "}
-        {active ? "Use mouse & keyboard" : "Enable hand controls"}
+        {active ? t("hand.useMouse") : t("hand.enableHand")}
       </button>
       <p
         className="hand-control-feedback"
@@ -47,7 +49,7 @@ export default function HandControls({ state, send, blocked, go }) {
       >
         {active
           ? state.hand_control?.message
-          : "Enable, then show an open palm to take control."}
+          : t("hand.promptEnable")}
       </p>
       {active && state.warning?.available && state.warning.level !== "safe" && (
         <p
@@ -80,16 +82,16 @@ export default function HandControls({ state, send, blocked, go }) {
               : "Left fist: tooth · Right grip/pinch: instrument · Both pinches: zoom"}
           </small>
           <label className="warning-mode-picker">
-            Boundary warnings
+            {t("hand.boundaryWarnings")}
             <select
               value={state.warning?.mode || "distance"}
               onChange={(event) =>
                 send("warning_mode", { mode: event.target.value })
               }
             >
-              <option value="off">Off</option>
-              <option value="distance">Distance-based</option>
-              <option value="predictive">Predictive</option>
+              <option value="off">{t("hand.warningOff")}</option>
+              <option value="distance">{t("hand.warningDistance")}</option>
+              <option value="predictive">{t("hand.warningPredictive")}</option>
             </select>
           </label>
         </div>
@@ -100,7 +102,7 @@ export default function HandControls({ state, send, blocked, go }) {
         const toolHand = swapped ? "left" : "right";
         return (
           <details open={!active}>
-            <summary>Hand gestures</summary>
+            <summary>{t("hand.gesturesSummary")}</summary>
             <ul>
               <li>
                 <b>{rotateHand === "left" ? "Left" : "Right"} hand:</b> a fist
@@ -117,7 +119,7 @@ export default function HandControls({ state, send, blocked, go }) {
                 quickly side to side, twice, roughly chest-height and flat
                 toward the camera, without moving it closer or further away
                 mid-wave. One wave cycles No instrument → Mirror → Explorer →
-                No instrument. Hold still briefly before another wave.
+                Probe → No instrument. Hold still briefly before another wave.
               </li>
               <li>
                 <b>Zoom, with or without a tool selected:</b> pinch thumb and
@@ -166,7 +168,7 @@ export default function HandControls({ state, send, blocked, go }) {
             send("away_pause_enabled", { enabled: e.target.checked })
           }
         />
-        Pause when I step away from the camera
+        {t("hand.pauseWhenAway")}
       </label>
       {active && (
         <label className="wave-toggle">
@@ -179,7 +181,7 @@ export default function HandControls({ state, send, blocked, go }) {
               send("wave_enabled", { enabled: e.target.checked })
             }
           />
-          Right-hand wave switches instruments (DollarPy)
+          {t("hand.waveSwitches")}
         </label>
       )}
       {active && state.session.wave_enabled && (
@@ -202,7 +204,7 @@ export default function HandControls({ state, send, blocked, go }) {
       )}
       {active && (
         <label className="range-label">
-          Movement sensitivity ·{" "}
+          {t("hand.sensitivity")} ·{" "}
           {Math.round((state.session.hand_response ?? 0.55) * 100)}%
           <input
             type="range"

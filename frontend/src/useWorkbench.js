@@ -32,6 +32,16 @@ export function useWorkbench() {
                 ...previous,
                 session: message.session ?? previous.session,
                 hand_control: message.hand_control ?? previous.hand_control,
+                warning:
+                  message.warning !== undefined
+                    ? message.warning
+                    : previous.warning,
+                gaze:
+                  message.gaze !== undefined ? message.gaze : previous.gaze,
+                gaze_heatmap:
+                  message.gaze_heatmap !== undefined
+                    ? message.gaze_heatmap
+                    : previous.gaze_heatmap,
                 vision: { ...previous.vision, pose: message.pose },
               };
             });
