@@ -622,3 +622,7 @@
 ## Support resumable consented studies and paired ANOVA
 
 P4-09/10. Eight targeted pytest checks passed. The labelled --example report generated successfully. Participant IDs are case-normalized and the CLI requires both protocol conditions and trials 1 and 2. Real data collection and reporting remain open.
+
+## Integrate $1 wrist and object commands, ByteTrack and calibrated gaze
+
+P4-04/05/08. Backend pytest passed 301 with three optional skips. Kept the existing warning stream, Arabic narration, identity controls, privacy checks and CSV protection. A coarse eye-direction hint remains available before calibration. E2E object templates use temporary storage. Real camera, face matching, BLE and tracking accuracy remain unverified. Model weights remain local.

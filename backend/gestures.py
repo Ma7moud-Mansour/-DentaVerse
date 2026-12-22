@@ -1,9 +1,10 @@
-"""DollarPy wrapper. No bundled synthetic templates are passed off as captures."""
+"""$1 for skeleton/objects; $P for optional finger drawing. No bundled synthetic templates are passed off as captures."""
 import json
 import math
 from pathlib import Path
 
 from dollarpy import Point, Recognizer, Template
+from backend import dollar_one
 
 NAMES = {"V", "circle", "Z"}
 
@@ -41,6 +42,8 @@ class GestureLibrary:
         if origin not in {"live_pose", "live_hand", "live_object"}:
             raise ValueError("Unknown template origin")
         self.origin = origin
+        self.method = "$P" if origin == "live_hand" else "$1"
+        self._normalized = []
         self.path = Path(path)
         self.threshold = threshold
         self.records = []
@@ -53,6 +56,11 @@ class GestureLibrary:
                     raise ValueError("Templates must be named live captures of this library's kind")
                 validate_path(item.get("points"))
             self.records = data
+        self._refresh()
+
+    def _refresh(self):
+        if self.method == "$1":
+            self._normalized = [(r["name"], dollar_one.normalize(validate_path(r["points"]))) for r in self.records]
 
     @property
     def counts(self):
@@ -64,6 +72,8 @@ class GestureLibrary:
         if len(self.records) >= 300:
             raise ValueError("Template library is full")
         clean = validate_path(points)
+        if len(clean) < 12:
+            raise ValueError("Record at least 12 distinct motion samples")
         record = {"name": name, "origin": self.origin, "points": clean}
         records = self.records + [record]
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -71,11 +81,16 @@ class GestureLibrary:
         temporary.write_text(json.dumps(records, allow_nan=False), encoding="utf-8")
         temporary.replace(self.path)
         self.records = records
+        self._refresh()
 
     def recognize(self, points: list) -> dict:
         clean = validate_path(points)
         if not self.records:
             return {"accepted": False, "name": None, "score": 0.0, "reason": "No real templates saved. Collect V, circle and Z first."}
+        if self.method == "$1":
+            name, score = dollar_one.recognize(clean, self._normalized)
+            return {"accepted": score >= self.threshold, "name": name, "score": score, "method": "$1",
+                    "reason": None if score >= self.threshold else "Match below the configured threshold"}
         templates = [Template(r["name"], [Point(x, y, 1) for x, y in validate_path(r["points"])]) for r in self.records]
         result = Recognizer(templates).recognize([Point(x, y, 1) for x, y in clean])
         if result is None:

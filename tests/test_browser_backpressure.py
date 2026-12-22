@@ -139,6 +139,7 @@ async def test_pose_frames_stream_live_warning_gaze_and_distraction_state(hub):
     state_messages = [d for d in delivered if d.get("type") == "state"]
     assert pose_messages, "Expected at least one lightweight pose message"
     latest_pose = pose_messages[-1]
+    assert {"screen_gaze", "object_control", "object"} <= latest_pose.keys()
     assert latest_pose["warning"]["level"] == "violation"
     assert latest_pose["warning"]["violation"] is True
     assert latest_pose["gaze"] == {"x": 1.4, "y": 1.4}

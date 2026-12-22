@@ -170,7 +170,10 @@ def adaptation(state: dict) -> dict:
         banners.append({"kind": "locked",
                          "text": f"Locked: {lock['user']}'s phone moved away. Bring it back to continue.",
                          "text_ar": f"مقفل: ابتعد هاتف {lock['user']}. أعده لمتابعة العمل."})
-    heatmap = state.get("gaze_heatmap")
+    heatmap = (state.get("screen_gaze") or {}).get("heatmap")
+    if not heatmap and (state.get("gaze_heatmap") or {}).get("distracted"):
+        banners.append({"kind": "gaze", "text": "Eye direction is off center. Calibrate in Interaction lab for screen estimates.",
+                        "text_ar": "اتجاه النظر بعيد عن الوسط. عاير النظر في مختبر التفاعل لتقدير موضعه على الشاشة."})
     if heatmap and heatmap["distracted"]:
         banners.append({"kind": "gaze",
                          "text": "Your gaze has wandered from the specimen for a while. Look back at it to keep learning.",
@@ -190,6 +193,7 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         # Teacher-edited content has no Arabic variant yet; falls back to English.
         layer_title, layer_text = custom["title"], custom["body"]
         layer_title_ar, layer_text_ar = layer_title, layer_text
+    editable = {"title": layer_title, "body": layer_text}
     adapt = adaptation(state)
     # Expression adapts the depth: a confused or sad learner gets the core sentence only,
     # a surprised (curious) one gets the extra detail even as a beginner.
@@ -256,6 +260,7 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         **base,
         "prompts": prompts,
         "prompts_ar": prompts_ar,
+        "editable": editable,
         "layer_title": layer_title,
         "layer_title_ar": layer_title_ar,
         "layer_text": layer_text,

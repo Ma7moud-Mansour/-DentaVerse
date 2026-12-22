@@ -1,65 +1,53 @@
-"""Phase IV P4-04: YOLO object detection/tracking wrapper (backend/yolo.py)."""
+"""YOLO/ByteTrack integration, target continuity, mirrored overlay coordinates."""
 from pathlib import Path
-
+from types import SimpleNamespace
 import numpy as np
 import pytest
-
 from backend.yolo import ObjectDetector
 
-ROOT = Path(__file__).resolve().parents[1]
-MODEL_PATH = ROOT / "models" / "yolov8n.pt"
+MODEL_PATH = Path(__file__).resolve().parents[1]/'models/yolov8n.pt'
 
 
 def test_missing_model_raises(tmp_path):
     with pytest.raises(FileNotFoundError):
-        ObjectDetector(tmp_path / "no-such-model.pt")
+        ObjectDetector(tmp_path/'missing.pt')
 
 
-@pytest.mark.skipif(not MODEL_PATH.exists(), reason="run tools/download_yolo_model.py first")
+@pytest.mark.skipif(not MODEL_PATH.exists(), reason='YOLO model not downloaded')
 def test_blank_frame_detects_nothing():
-    """Smoke test: the real model loads and runs end to end; a blank frame has no object in it."""
-    detector = ObjectDetector(MODEL_PATH)
-    frame = np.zeros((480, 640, 3), dtype=np.uint8)
-    assert detector.detect(frame) is None
+    pytest.importorskip('ultralytics')
+    assert ObjectDetector(MODEL_PATH).detect(np.zeros((480,640,3),dtype=np.uint8)) is None
 
 
-class _FakeBoxes:
-    def __init__(self, xyxy, cls, conf):
-        self.xyxy = [np.array(xyxy, dtype=float)]
-        self.cls = [cls]
-        self.conf = [conf]
-
-    def __len__(self):
-        return 1
+def result(ids=(7,), labels=('cup',), coords=((100,100,140,140),)):
+    return SimpleNamespace(names=dict(enumerate(labels)), boxes=SimpleNamespace(id=np.array(ids),cls=np.arange(len(ids)),
+        conf=np.array([.9]*len(ids)),xyxy=np.array(coords)))
 
 
-class _FakeResult:
-    def __init__(self, box, label):
-        self.boxes = box
-        self.names = {0: label}
+def detector(r):
+    d=object.__new__(ObjectDetector)
+    d._target=None;d._misses=0
+    d._model=SimpleNamespace(track=lambda frame,**kwargs:[r])
+    return d
 
 
-def _unloaded_detector():
-    """Bypasses __init__ (and the real model load) to unit-test the track-id continuity logic in isolation."""
-    detector = object.__new__(ObjectDetector)
-    detector._next_track_id = 0
-    detector._last = None
-    return detector
+def test_byte_track_id_is_preserved_and_x_matches_mirrored_preview():
+    d=detector(result())
+    frame=np.zeros((480,640,3),dtype=np.uint8)
+    a=d.detect(frame);b=d.detect(frame)
+    assert a['track_id']==b['track_id']==7
+    assert a['cx']==pytest.approx(1-120/640,abs=1e-4)
 
 
-def test_nearby_detections_across_frames_keep_the_same_track_id():
-    detector = _unloaded_detector()
-    detector._model = type("M", (), {"predict": lambda self, frame, **kw: [_FakeResult(_FakeBoxes([100, 100, 140, 140], 0, 0.9), "cup")]})()
-    first = detector.detect(np.zeros((480, 640, 3), dtype=np.uint8))
-    detector._model.predict = lambda frame, **kw: [_FakeResult(_FakeBoxes([104, 104, 144, 144], 0, 0.9), "cup")]
-    second = detector.detect(np.zeros((480, 640, 3), dtype=np.uint8))
-    assert first["track_id"] == second["track_id"]
+def test_person_is_not_used_as_a_prop():
+    d=detector(result(labels=('person',)))
+    assert d.detect(np.zeros((480,640,3),dtype=np.uint8)) is None
 
 
-def test_a_detection_far_from_the_last_one_gets_a_new_track_id():
-    detector = _unloaded_detector()
-    detector._model = type("M", (), {"predict": lambda self, frame, **kw: [_FakeResult(_FakeBoxes([0, 0, 40, 40], 0, 0.9), "cup")]})()
-    first = detector.detect(np.zeros((480, 640, 3), dtype=np.uint8))
-    detector._model.predict = lambda frame, **kw: [_FakeResult(_FakeBoxes([600, 440, 640, 480], 0, 0.9), "cup")]
-    second = detector.detect(np.zeros((480, 640, 3), dtype=np.uint8))
-    assert first["track_id"] != second["track_id"]
+def test_occluded_target_is_not_immediately_replaced_by_a_different_prop():
+    d=detector(result())
+    frame=np.zeros((480,640,3),dtype=np.uint8)
+    assert d.detect(frame)['track_id']==7
+    d._model.track=lambda frame,**kw:[result(ids=(8,))]
+    for _ in range(5): assert d.detect(frame) is None
+    assert d.detect(frame)['track_id']==8

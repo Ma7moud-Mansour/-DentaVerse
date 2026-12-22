@@ -24,7 +24,7 @@ CONNECTIONS = [(11,12),(11,13),(13,15),(12,14),(14,16),(11,23),(12,24),(23,24),(
 # so this adds no second model load. Only two small numbers leave this process, never landmarks.
 GAZE_LEFT_EYE, GAZE_RIGHT_EYE = (33, 133), (362, 263)
 GAZE_LEFT_LID, GAZE_RIGHT_LID = (159, 145), (386, 374)
-GAZE_LEFT_IRIS, GAZE_RIGHT_IRIS = (468, 469, 470, 471), (473, 474, 475, 476)
+GAZE_LEFT_IRIS, GAZE_RIGHT_IRIS = (469, 470, 471, 472), (474, 475, 476, 477)
 
 
 def _eye_gaze(landmarks, corners, lids, iris):
@@ -117,7 +117,7 @@ async def run(args):
         await transport.emit("VISION_STATUS", {"calibrated": tracker.calibrated, "dominant_hand": tracker.hand,
             "capturing": capture.active, "capture_name": capture.template_name, "template_counts": library.counts, "draw_counts": drawn.counts,
             "calibration_progress": tracker.progress, "calibration_status": "collecting" if tracker.started is not None else "ready" if tracker.calibrated else "needs_position" if tracker.error else "idle", "error": tracker.error,
-            "face_id": face_id is not None})
+            "face_id": face_id is not None, "capabilities": {"source": "desktop", "yolo": object_detector is not None, "face_id": face_id is not None, "expression": face_landmarker is not None, "gaze": face_landmarker is not None}})
         last_status = now
 
     try:
@@ -147,7 +147,7 @@ async def run(args):
             # never the image or the underlying landmarks.
             face_landmarker = mp.tasks.vision.FaceLandmarker.create_from_options(mp.tasks.vision.FaceLandmarkerOptions(
                 base_options=mp.tasks.BaseOptions(model_asset_path=str(args.expression_model)),
-                running_mode=mp.tasks.vision.RunningMode.VIDEO, num_faces=1, output_face_blendshapes=True,
+                running_mode=mp.tasks.vision.RunningMode.VIDEO, num_faces=2, output_face_blendshapes=True,
                 min_face_detection_confidence=0.6, min_face_presence_confidence=0.6, min_tracking_confidence=0.6))
         faces = None
         with mp.tasks.vision.PoseLandmarker.create_from_options(options) as landmarker, mp.tasks.vision.HandLandmarker.create_from_options(hand_options) as hand_landmarker:
@@ -172,11 +172,18 @@ async def run(args):
                     seen = await asyncio.to_thread(face_id.embed, frame)
                     await transport.emit("FACE_SEEN", seen)
                 if object_detector is not None and frame_count % 5 == 2:
-                    detected_object = await asyncio.to_thread(object_detector.detect, frame)
+                    try:
+                        detected_object = await asyncio.to_thread(object_detector.detect, frame)
+                    except Exception as exc:
+                        logging.warning("Object tracker stopped: %s", exc)
+                        object_detector, detected_object = None, None
+                        await publish_status(now, force=True)
                 if face_landmarker is not None and frame_count % 3 == 1:
                     marks = face_landmarker.detect_for_video(camera_image, int(now * 1000) + 1)
-                    expression = summarise_expression(marks.face_blendshapes[0]) if marks.face_blendshapes else None
-                    raw_gaze = gaze_from_mesh(marks.face_landmarks[0]) if marks.face_landmarks else None
+                    expression = summarise_expression(marks.face_blendshapes[0]) if len(marks.face_blendshapes) == 1 and len(marks.face_landmarks) == 1 else None
+                    raw_gaze = gaze_from_mesh(marks.face_landmarks[0]) if marks.face_landmarks and expression and expression["eyes_closed"] < 0.55 else None
+                    if raw_gaze is not None:
+                        raw_gaze = tuple(max(-1.5, min(1.5, v)) for v in raw_gaze)
                     gaze_smooth.append(raw_gaze) if raw_gaze is not None else gaze_smooth.clear()
                     gaze = ({"x": round(sum(g[0] for g in gaze_smooth) / len(gaze_smooth), 4),
                              "y": round(sum(g[1] for g in gaze_smooth) / len(gaze_smooth), 4)}

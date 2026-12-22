@@ -19,7 +19,10 @@ def clock(monkeypatch):
 @pytest.fixture
 def engine(tmp_path):
     store = Store(":memory:")
-    yield Engine(store, object_templates=tmp_path / "object-gestures.json")
+    engine = Engine(store, object_templates=tmp_path / "object-gestures.json")
+    send(engine, "select_tooth", {"tooth": 16})
+    send(engine, "isolate")
+    yield engine
     store.close()
 
 
@@ -47,7 +50,7 @@ def test_invalid_object_payload_is_rejected(engine):
 
 
 def _trace_v_shape(engine, track_id=0):
-    """A real $1 'V' template, in the object's normalized [0, 1] coordinate space."""
+    """A real synthetic 'V' template, in the object's normalized [0, 1] coordinate space."""
     xs = [0.2 + i * 0.01 for i in range(15)] + [0.35 + i * 0.01 for i in range(15)]
     ys = [0.2 + i * 0.03 for i in range(15)] + [0.65 - i * 0.03 for i in range(15)]
     for x, y in zip(xs, ys):

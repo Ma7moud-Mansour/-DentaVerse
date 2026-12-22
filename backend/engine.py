@@ -16,6 +16,7 @@ from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
+from backend.gaze import GazeCalibration
 from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
 from backend.warnings_engine import MODES as WARNING_MODES, WarningTracker
 from backend.specimens import DEFAULT_SPECIMEN, SPECIMENS, specimen_catalog
@@ -74,6 +75,7 @@ class Engine:
         self.store = store
         self.phone_gate = phone_gate_default() if phone_gate is None else phone_gate
         self._object_library = GestureLibrary(object_templates, origin="live_object")
+        self.gaze_calibration = GazeCalibration()
         self.state = {"profile": copy.deepcopy(PROFILES["guest"]), "identity_source": "manual_guest",
             "pending_identity": None, "session": new_session(), "tracking": "offline",
             "workers": {"vision": False, "bluetooth": False},
@@ -86,7 +88,10 @@ class Engine:
                 "draw_counts": {}},
             "services": {name: {"status": "stopped", "managed": False, "error": None} for name in ("vision", "bluetooth")},
             "warning": {"mode": "distance", "level": "safe", "message": None, "violation": False, "available": False},
-            "last_gesture": None, "events": []}
+            "last_gesture": None, "events": [],
+            "capabilities": {"source": "none", "yolo": False, "face_id": False, "expression": False, "gaze": False},
+            "object_control": {"capturing": False, "name": None, "points": 0, "counts": self._object_library.counts, "error": None},
+            "screen_gaze": self.gaze_calibration.snapshot(time.monotonic())}
         self.hand_controller = HandControl()
         self._warning_tracker = WarningTracker(self.state["warning"]["mode"])
         self._warning_key = None
@@ -107,6 +112,7 @@ class Engine:
         self._object_capture: list | None = None
         self._object_capture_track_id = None
         self._object_capture_name: str | None = None
+        self._object_capture_started = None
         self._enroll: dict | None = None
         self.expression = ExpressionTracker()
         self._emotion_quiet: dict[str, float] = {}  # emotion -> time until which its suggestion stays dismissed
@@ -197,7 +203,7 @@ class Engine:
         watch = sorted(self._linked()) if presence["enabled"] else []
         return {"presence_watch": watch[:8],
                 "air_draw": s["mode"] == "hand" and not s["paused"] and s["screen"] == "workbench" and s["isolated"]
-                            and self.state["pointer"] != "ui"}
+                            and self.state["pointer"] != "ui" and self._object_capture is None and not self.gaze_calibration.active}
 
     def worker_status(self, source: str, connected: bool):
         self.state["workers"][source] = connected
@@ -216,6 +222,11 @@ class Engine:
             self._absent_since = self._present_since = self._crowd_since = self._alone_since = None
             self._distance = None
             self.state["face"] = empty_face()
+            self.gaze_calibration.reset()
+            self._clear_object_capture("Camera stopped; capture cancelled")
+            self.state["object"] = self.state["gaze"] = self.state["gaze_heatmap"] = None
+            self.state["capabilities"] = {"source": "none", "yolo": False, "face_id": False, "expression": False, "gaze": False}
+            self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
             self.expression.reset()
             self._enroll = None
             self._face_streak = (None, 0)
@@ -238,6 +249,7 @@ class Engine:
     def _pause(self, reason: str):
         if self.state["session"]["paused"] and self.state["session"]["pause_reason"] == reason:
             return
+        self._clear_object_capture()
         self.state["session"].update(paused=True, pause_reason=reason)
         self.state["session"]["gesture_epoch"] += 1
         self.state["vision"]["capturing"] = False
@@ -272,6 +284,10 @@ class Engine:
             self._reset_hand_control("paused", "Scene paused · resume, then open your hand")
         elif s["screen"] != "workbench" or not s["isolated"]:
             self._reset_hand_control("waiting", "Open a specimen to use hand controls")
+        elif self.gaze_calibration.active:
+            self._reset_hand_control("waiting", "Finish gaze calibration before controlling the scene")
+        elif self._object_capture is not None:
+            self._reset_hand_control("waiting", "Finish the object gesture before moving the scene with your hands")
         elif self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
             self._reset_hand_control("waiting", "Finish the gesture recording before controlling the scene")
         elif self.state["pointer"] == "ui":
@@ -428,6 +444,10 @@ class Engine:
         self.state["locked"] = None
         self.state["session"] = new_session()
         self._gaze_history.clear()
+        self.gaze_calibration.reset()
+        self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
+        self.state["gaze"] = None
+        self._clear_object_capture()
         self.state["gaze_heatmap"] = None
         if source in {"bluetooth", "face"}:
             self._welcome("hello")
@@ -466,24 +486,33 @@ class Engine:
             ))
             self._sense(self.state["vision"]["pose"], time.monotonic())
             self._apply_hand_frame(message)
-            gaze = self.state["vision"]["pose"].get("gaze")
+            pose = self.state["vision"]["pose"]
+            attention_before = (self.state["screen_gaze"]["ready"], bool((self.state["screen_gaze"].get("heatmap") or {}).get("distracted")))
+            gaze = pose.get("gaze")
+            self.state["gaze"] = gaze
+            self.gaze_calibration.update(gaze, time.monotonic())
+            self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
             if gaze is not None:
-                self.state["gaze"] = gaze
                 self._gaze_history.append(gaze)
                 self.state["gaze_heatmap"] = gaze_heatmap(list(self._gaze_history))
                 if self.state["profile"]["id"] != "guest":
                     self.store.log_gaze(self.state["profile"]["id"], gaze["x"], gaze["y"], time.time())
-            if self.state["vision"]["pose"].get("object_sensing"):
-                obj = self.state["vision"]["pose"].get("object")
+            else:
+                self._gaze_history.clear()
+                self.state["gaze_heatmap"] = None
+            if pose.get("object_sensing"):
+                obj = pose.get("object")
                 self.state["object"] = obj
                 if self._object_capture is not None:
                     if obj is not None and obj["track_id"] == self._object_capture_track_id:
                         self._object_capture.append((obj["cx"], obj["cy"]))
-                        if len(self._object_capture) > 1000:
-                            self._object_capture, self._object_capture_track_id = None, None
+                        self.state["object_control"]["points"] = len(self._object_capture)
+                        if len(self._object_capture) > 1000 or time.monotonic()-self._object_capture_started > 12:
+                            self._clear_object_capture("Capture exceeded 12 seconds; try a shorter stroke")
                     else:
-                        self._object_capture, self._object_capture_track_id = None, None
-            changed = context_before != (
+                        self._clear_object_capture("Object lost or changed; capture cancelled")
+            attention_after = (self.state["screen_gaze"]["ready"], bool((self.state["screen_gaze"].get("heatmap") or {}).get("distracted")))
+            changed = attention_before != attention_after or context_before != (
                 self.state["context"],
                 self.state["session"]["paused"],
                 self.state["welcome"],
@@ -514,6 +543,11 @@ class Engine:
         try:
             if message.source == "ui":
                 self._action(message.type, message.payload)
+                if message.type in {"navigate", "select_tooth", "isolate", "layer", "tool", "toggle_tool", "cycle_tool", "reset", "new_session", "sign_out", "set_mode", "preview_profile", "vision_stop"}:
+                    self._clear_object_capture()
+                if message.type in {"new_session", "sign_out"}:
+                    self.gaze_calibration.reset()
+                    self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
             elif message.source == "vision":
                 self._vision(message)
             elif message.source == "bluetooth":
@@ -898,39 +932,91 @@ class Engine:
                 if self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
                     raise ValueError("Finish or cancel the current recording first")
                 self.state["vision"]["pending_capture"] = True
+        elif action.startswith("gaze_"):
+            if action == "gaze_calibration_start":
+                if not self.state["capabilities"].get("gaze"):
+                    raise ValueError("Start the desktop camera with the gaze model first")
+                self.gaze_calibration.start()
+            elif action == "gaze_calibration_collect":
+                self.gaze_calibration.collect(time.monotonic())
+            elif action in {"gaze_calibration_cancel", "gaze_calibration_reset"}:
+                self.gaze_calibration.reset()
+            elif action == "gaze_region":
+                r = {k: number(payload.get(k), 0, 1) for k in ("left", "top", "right", "bottom")}
+                if r["left"] >= r["right"] or r["top"] >= r["bottom"]:
+                    raise ValueError("Invalid specimen region")
+                self.gaze_calibration.region = r
+            else:
+                raise ValueError("Unknown gaze action")
+            self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
         elif action in {"object_capture_start", "object_capture_stop", "object_capture_cancel", "object_template_record"}:
             if action == "object_capture_cancel":
-                self._object_capture, self._object_capture_track_id = None, None
+                self._clear_object_capture()
                 return
             if action in {"object_capture_start", "object_template_record"}:
-                if self.state["object"] is None:
-                    raise ValueError("No tracked object to record a path from")
+                pose = self.state["vision"]["pose"]
+                if self.state["object"] is None or pose is None or time.time()-pose["timestamp"] > 1.5:
+                    raise ValueError("No fresh tracked object; show a cup, bottle or book to the desktop camera")
                 if action == "object_template_record" and payload.get("name") not in {"V", "circle", "Z"}:
                     raise ValueError("Choose V, circle or Z for the template")
+                if action == "object_capture_start" and (s["screen"] != "workbench" or s["selected_tooth"] is None or s["paused"]):
+                    raise ValueError("Open a specimen and resume before controlling it with an object")
                 if self._object_capture is not None:
                     raise ValueError("Finish or cancel the current recording first")
                 self._object_capture = [(self.state["object"]["cx"], self.state["object"]["cy"])]
                 self._object_capture_track_id = self.state["object"]["track_id"]
-                if action == "object_template_record":
-                    self._object_capture_name = payload.get("name")
-                else:
-                    self._object_capture_name = None
-            else:  # object_capture_stop
+                self._object_capture_name = payload.get("name") if action == "object_template_record" else None
+                self._object_capture_started = time.monotonic()
+                self.state["object_control"].update(capturing=True, name=self._object_capture_name, points=1, error=None)
+            else:
                 if self._object_capture is None:
                     raise ValueError("Start a recording before recognizing or saving")
+                pose = self.state["vision"]["pose"]
+                if pose is None or time.time()-pose["timestamp"] > 1.5:
+                    self._clear_object_capture("Camera stream is stale; record again after reconnecting")
+                    return
                 path, name = self._object_capture, self._object_capture_name
-                self._object_capture, self._object_capture_track_id, self._object_capture_name = None, None, None
+                self._clear_object_capture()
                 try:
                     if name:
                         self._object_library.add(name, path)
-                        self.state["last_gesture"] = {"name": name, "score": 1.0, "reason": None, "source": "object"}
+                        self.state["object_control"]["counts"] = self._object_library.counts
+                        self.state["last_gesture"] = {"name": name, "score": 1.0, "reason": None, "source": "object", "method": "$1", "effect": "Template saved"}
                     else:
                         match = self._object_library.recognize(path)
-                        self.state["last_gesture"] = {**match, "source": "object"}
+                        if match["accepted"]:
+                            if s["screen"] != "workbench" or s["paused"] or self.state["locked"]:
+                                raise ValueError("Open and resume your specimen before applying this gesture")
+                            effect = self._shape_command(match["name"])
+                            match["effect"] = effect
+                        self.state["last_gesture"] = {**match, "source": "object", "method": "$1"}
                 except ValueError as exc:
-                    self.state["last_gesture"] = {"name": None, "score": 0.0, "reason": str(exc)[:200], "source": "object"}
+                    self.state["object_control"]["error"] = str(exc)[:200]
+                    self.state["last_gesture"] = {"name": None, "score": 0.0, "reason": str(exc)[:200], "source": "object", "method": "$1"}
         else:
             raise ValueError("Unknown action")
+
+    def _clear_object_capture(self, error=None):
+        self._object_capture = self._object_capture_track_id = self._object_capture_name = None
+        self._object_capture_started = None
+        self.state["object_control"].update(capturing=False, name=None, points=0, error=error)
+
+    def _shape_command(self, name):
+        s = self.state["session"]
+        if name == "circle":
+            self._action("layer", {"layer": LAYER_ORDER[(LAYER_ORDER.index(s["layer"])+1) % len(LAYER_ORDER)]})
+            return "Next tissue layer"
+        if name == "V":
+            if not s["isolated"]:
+                self._action("isolate", {})
+                return "Specimen isolated"
+            if s["tool"] == "mirror":
+                self._action("place_tool", {})
+                return "Mirror placement confirmed"
+            self._action("read_aloud", {})
+            return "Reading this layer aloud"
+        self._pause("manual")
+        return "Session paused"
 
     def _vision(self, message: Message):
         p, kind, s = message.payload, message.type, self.state["session"]
@@ -958,6 +1044,12 @@ class Engine:
                 self.state["vision"]["calibration_status"] = p["calibration_status"]
             if "error" in p:
                 self.state["vision"]["error"] = str(p.get("error") or "")[:300] or None
+            if isinstance(p.get("capabilities"), dict):
+                self.state["capabilities"] = {k: (str(p["capabilities"].get(k, "desktop"))[:20] if k == "source" else p["capabilities"].get(k) is True) for k in ("source", "yolo", "face_id", "expression", "gaze")}
+                if not self.state["capabilities"]["yolo"]:
+                    self.state["object"] = None
+                    if self._object_capture is not None:
+                        self._clear_object_capture("Object tracker unavailable; restart the desktop camera")
             if "face_id" in p:
                 self.state["face"]["available"] = p["face_id"] is True
             if isinstance(p.get("template_counts"), dict):
@@ -979,6 +1071,8 @@ class Engine:
                 self._air_draw(p)
                 return
             if p.get("name") == "wave":
+                if self._object_capture is not None or self.gaze_calibration.active:
+                    raise ValueError("Finish the active capture or calibration before wave commands")
                 if s["mode"] != "hand" or s["paused"] or s["screen"] != "workbench" or not s["isolated"] or not s["wave_enabled"] or not self._hand_camera_ready() or self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
                     raise ValueError("Automatic wave control is not currently active")
                 score=number(p.get("score"),0,1)
@@ -1001,25 +1095,16 @@ class Engine:
             score = number(p.get("score"), 0, 1)
             if name not in {"V", "circle", "Z"}:
                 raise ValueError("Unknown gesture")
-            if name == "V":
-                if not s["isolated"]:
-                    self._action("isolate", {})
-                elif s["tool"] == "mirror":
-                    self._action("place_tool", {})
-                else:
-                    raise ValueError("Select a tooth or mirror before confirming")
-            elif name == "circle":
-                self._action("layer", {"layer": "enamel"})
-            else:
-                self._pause("manual")
-            self.state["last_gesture"] = {"name": name, "score": score, "reason": None}
+            effect = self._shape_command(name)
+            self.state["last_gesture"] = {"name": name, "score": score, "reason": None, "method": "$1", "effect": effect}
+
         else:
             raise ValueError("Unsupported vision event")
 
     def _air_draw(self, p: dict):
         """Apply a shape drawn in the air with the index finger and recognised by DollarPy."""
         s = self.state["session"]
-        if s["mode"] != "hand" or s["paused"] or s["screen"] != "workbench" or not s["isolated"] or not self._hand_camera_ready():
+        if self._object_capture is not None or self.gaze_calibration.active or s["mode"] != "hand" or s["paused"] or s["screen"] != "workbench" or not s["isolated"] or not self._hand_camera_ready():
             raise ValueError("Air drawing works in Live hand controls on an open specimen")
         name, score = p.get("name"), number(p.get("score"), 0, 1)
         if name not in DRAW_NAMES or p.get("method") != "DollarPy" or p.get("template_origin") not in {"authored_reference", "user_taught"}:

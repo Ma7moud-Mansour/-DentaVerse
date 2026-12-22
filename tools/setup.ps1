@@ -21,6 +21,8 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Face identification model download failed.' }
         & '.\.venv\Scripts\python.exe' tools/download_expression_model.py
         if ($LASTEXITCODE -ne 0) { throw 'Expression model download failed.' }
+        & '.\.venv\Scripts\python.exe' tools/download_yolo_model.py
+        if ($LASTEXITCODE -ne 0) { throw 'YOLO model download failed.' }
     }
     Push-Location -LiteralPath frontend
     try {
@@ -33,5 +35,6 @@ try {
         npm.cmd run build
         if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
     } finally { $env:NODE_USE_SYSTEM_CA = $previousSystemCa; Pop-Location }
+    if ($WithVision) { Set-Content -LiteralPath '.venv\dentaverse-ready' -Value 'release-2' }
     Write-Host 'Setup complete. Run: powershell -File tools/run.ps1'
 } finally { Pop-Location }

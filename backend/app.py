@@ -156,6 +156,8 @@ class Hub:
                 "gaze": self.engine.state["gaze"],
                 "gaze_heatmap": self.engine.state["gaze_heatmap"],
             }
+            for key in ("screen_gaze", "object", "object_control"):
+                data[key] = copy.deepcopy(self.engine.state[key])
             if session["mode"] == "hand":
                 data["session"] = copy.deepcopy(session)
             # Camera ingestion/ACK must never wait for a slow browser. Keep one
@@ -283,7 +285,8 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         store = Store(db_path or os.environ.get("DENTAVERSE_DB", ROOT / "data" / "dentaverse.db"))
-        app.state.hub = Hub(Engine(store))
+        templates = os.environ.get("DENTAVERSE_OBJECT_TEMPLATES")
+        app.state.hub = Hub(Engine(store, object_templates=templates) if templates else Engine(store))
         server = await asyncio.start_server(app.state.hub.handle_worker, "127.0.0.1", tcp_port if tcp_port is not None else int(os.environ.get("DENTAVERSE_TCP_PORT", "8766")))
         app.state.tcp_port = server.sockets[0].getsockname()[1]
         app.state.hub.supervisor.port = app.state.tcp_port
@@ -335,6 +338,10 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
         if user is None:
             raise HTTPException(status_code=404, detail="Unknown learner")
         return render_progress_report(user, store.quiz_history(user_id), store.journal(user_id))
+
+    @app.get("/api/demo-guide", response_class=HTMLResponse)
+    async def demo_guide():
+        return HTMLResponse((ROOT / "docs" / "demo-guide.html").read_text(encoding="utf-8"))
 
     @app.get("/api/content-history/{context}/{layer}")
     async def content_history(context: str, layer: str):
