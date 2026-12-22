@@ -190,6 +190,7 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         # Teacher-edited content has no Arabic variant yet; falls back to English.
         layer_title, layer_text = custom["title"], custom["body"]
         layer_title_ar, layer_text_ar = layer_title, layer_text
+    layer_body = layer_text  # What the content editor loads: the stored text without the depth added below.
     adapt = adaptation(state)
     # Expression adapts the depth: a confused or sad learner gets the core sentence only,
     # a surprised (curious) one gets the extra detail even as a beginner.
@@ -259,6 +260,7 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
         "layer_title": layer_title,
         "layer_title_ar": layer_title_ar,
         "layer_text": layer_text,
+        "layer_body": layer_body,
         "layer_text_ar": layer_text_ar,
         "custom_content": custom is not None,
         "hint": hint,

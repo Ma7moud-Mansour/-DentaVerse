@@ -291,3 +291,35 @@ test("browser camera preserves error state and persists across screen navigation
     page.getByRole("button", { name: "Use this device's camera", exact: true }),
   ).toBeEnabled();
 });
+
+test("saving layer content without changes does not repeat the extra detail", async ({
+  page,
+  request,
+}) => {
+  const content = async () =>
+    (await (await request.get("http://127.0.0.1:8001/api/state")).json()).content;
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "Preferences", exact: true }).click();
+  await page.getByLabel("Demo profile").selectOption("DV-STUDENT-02");
+  const discard = page.getByRole("button", { name: "Discard & switch" });
+  const user = page.locator(".user strong");
+  await expect
+    .poll(async () => (await discard.isVisible()) || (await user.textContent()) === "Experienced learner")
+    .toBeTruthy();
+  if (await discard.isVisible()) await discard.click();
+  await expect(user).toHaveText("Experienced learner");
+  await page.getByRole("button", { name: "Anatomy atlas", exact: true }).click();
+  await page.getByRole("button", { name: "Inspect specimen" }).click();
+  await page.getByRole("button", { name: "Enamel", exact: true }).click();
+  await expect.poll(async () => (await content()).layer_title).toBe("Enamel");
+  const before = (await content()).layer_text;
+
+  await page.getByRole("button", { name: "Edit this content" }).click();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  const restore = page.getByRole("button", { name: "Reset to default" });
+  await expect(restore).toBeVisible();
+  const after = (await content()).layer_text;
+  await restore.click();
+  await expect(restore).toBeHidden();
+  expect(after).toBe(before);
+});

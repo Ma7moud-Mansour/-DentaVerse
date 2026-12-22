@@ -728,7 +728,7 @@ export default function App() {
                     <div className="button-row">
                       <button
                         className="text-button"
-                        onClick={() => setContentDraft({ title: state.content.layer_title, body: state.content.layer_text })}
+                        onClick={() => setContentDraft({ title: state.content.layer_title, body: state.content.layer_body })}
                       >
                         {t("workbench.editContent")}
                       </button>
