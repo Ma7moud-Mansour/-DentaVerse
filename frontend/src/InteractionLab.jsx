@@ -19,10 +19,15 @@ export default function InteractionLab({
   send,
   connected,
   lang = "en",
+  onOpenChange,
 }) {
   const ar = lang === "ar";
   const [open, setOpen] = useState(false),
     [heat, setHeat] = useState(false);
+  useEffect(() => {
+    onOpenChange?.(open);
+  }, [open, onOpenChange]);
+  useEffect(() => () => onOpenChange?.(false), [onOpenChange]);
   const c = state.capabilities || {},
     capture = state.object_control || {},
     gaze = state.screen_gaze || {};

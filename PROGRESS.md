@@ -672,3 +672,8 @@ Raised the stroke limit from 4 to 10 seconds without changing release timing or 
 
 Studio now supports teacher assignments, individual learner answers, peer feedback, examiner scoring and coordinator release. Existing learner levels map to student, peer mentor and teacher. Examiner and coordinator use experienced guidance. A guest has no coursework. SQLite retains submissions. Server actions check the active role and workflow order. The shared local demo allows profile switching and self-selected enrollment roles, so this is for classroom simulation only. No institutional authentication or independent concurrent user sessions.
 Verification passed 348 pytest cases, 7 UI checks, production build and the targeted five-profile Chromium flow. Linked role mapping was tested with simulated identification only.
+
+## Automatic object circles in web AR
+
+A single tracked prop moving in a clockwise or counterclockwise loop advances the tissue layer in AR view. No teaching or manual capture required. The detector uses at most ten seconds of center positions, clears on track loss, and suspends during capture, calibration, pause and Interaction Lab. The AR overlay shares workbench tissue rendering and labels illustrative internal views on the Dundee models.
+Production build passed with the large chunk warning, 348 backend tests and 9 UI tests passed. Three targeted Chromium flows passed for automatic circles and exit, manual template teaching and AR tracking, and FDI 36 tissue selection and instruments. Synthetic paths only. Physical prop accuracy and Unity marker gestures were not tested.

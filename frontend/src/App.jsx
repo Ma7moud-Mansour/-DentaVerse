@@ -130,6 +130,7 @@ export default function App() {
   const [contentDraft, setContentDraft] = useState(null);
   const [deletedContent, setDeletedContent] = useState(null);
   const [arView, setArView] = useState(false);
+  const [labOpen, setLabOpen] = useState(false);
   useEffect(() => {
     setContentDraft(null);
     setDeletedContent(null);
@@ -217,6 +218,14 @@ export default function App() {
   const workbench = active === "workbench";
   const checkpoints = s.checkpoints.length;
   const sceneBlocked = !connected || s.paused;
+  const allowCircle = arView && s.isolated && !sceneBlocked && !reset && !labOpen &&
+    !state.pending_identity && !state.locked && state.workers.vision &&
+    !state.screen_gaze?.active && !state.object_control?.capturing &&
+    !state.vision.capturing && !state.vision.pending_capture;
+  function nextLayer() {
+    const index = LAYERS.findIndex(([id]) => id === s.layer);
+    send("layer", { layer: LAYERS[(index + 1) % LAYERS.length][0] });
+  }
   const nav = [
     ["studio", Home, t("app.studio")],
     ["atlas", Layers, t("app.atlas")],
@@ -336,7 +345,7 @@ export default function App() {
             pointer={pointer}
             available={state.workers.vision}
           />
-          <InteractionLab state={state} send={send} connected={connected} lang={lang} />
+          <InteractionLab onOpenChange={setLabOpen} state={state} send={send} connected={connected} lang={lang} />
           <VoiceToggle voice={voice} />
           <VoiceCommandButton send={send} go={go} voice={voice} />
           <div className="header-status">
@@ -657,7 +666,15 @@ export default function App() {
                 </div>
                 {arView ? (
                   <Suspense fallback={<div className="canvas-fallback">Loading AR view…</div>}>
-                    <ARView layer={s.layer} pose={state.vision.pose} specimen={currentSpecimen} />
+                    <ARView
+                      key={s.id + ":" + s.selected_tooth}
+                      layer={s.layer}
+                      layerLabel={t(`workbench.layer.${s.layer}`)}
+                      lang={lang}
+                      onCircle={allowCircle ? nextLayer : null}
+                      pose={state.vision.pose}
+                      specimen={currentSpecimen}
+                    />
                   </Suspense>
                 ) : (
                   <Specimen

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { prepareTissues, showTissues } from "./tissues";
+import { prepareModel, prepareTissues, selectLayer } from "./tissues";
+import { ObjectCircle } from "./objectCircle";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
@@ -30,7 +31,14 @@ export function formatCameraFeedSrc(image) {
 }
 
 /** Video overlay AR: a tracked 2D prop anchor, not SLAM/world tracking. */
-export default function ARView({ pose, specimen, layer = "surface" }) {
+export default function ARView({
+  pose,
+  specimen,
+  layer = "surface",
+  layerLabel,
+  onCircle,
+  lang,
+}) {
   const canvasRef = useRef(null),
     host = useRef(null),
     live = useRef(pose);
@@ -80,22 +88,17 @@ export default function ARView({ pose, specimen, layer = "surface" }) {
           disposeObject(gltf.scene);
           return;
         }
-        const normalized = new THREE.Group();
-        if (specimen?.layered) {
-          normalized.add(prepareTissues(gltf.scene, 1));
-        } else {
-          const bounds = new THREE.Box3().setFromObject(gltf.scene);
-          const center = bounds.getCenter(new THREE.Vector3());
-          const scale =
-            1 / Math.max(bounds.getSize(new THREE.Vector3()).y, 0.001);
-          gltf.scene.position.copy(center).multiplyScalar(-scale);
-          gltf.scene.scale.setScalar(scale);
-          normalized.add(gltf.scene);
-          normalized.rotation.x = Math.PI;
-          normalized.scale.x = (specimen?.mirror ?? true) ? -1 : 1;
-        }
         model = new THREE.Group();
-        model.add(normalized);
+        if (specimen?.layered) {
+          model.add(prepareTissues(gltf.scene, 1));
+        } else {
+          const illustration = prepareModel(
+            gltf.scene,
+            specimen?.mirror ?? true,
+          );
+          illustration.scale.setScalar(1 / 3);
+          model.add(illustration);
+        }
         scene.add(model);
         setStatus("Ready");
       },
@@ -117,9 +120,9 @@ export default function ARView({ pose, specimen, layer = "surface" }) {
       const p = live.current;
       const fresh = p && Date.now() / 1000 - p.timestamp < 1.8;
       if (model) {
-        if (specimen?.layered && model.userData.layer !== activeLayer.current) {
+        if (model.userData.layer !== activeLayer.current) {
           model.userData.layer = activeLayer.current;
-          showTissues(model, activeLayer.current);
+          selectLayer(model, specimen?.layered, activeLayer.current);
         }
         const size = renderer.getSize(new THREE.Vector2());
         const vw = p?.image?.width || 640,
@@ -172,10 +175,27 @@ export default function ARView({ pose, specimen, layer = "surface" }) {
     expired !== pose.timestamp &&
     Date.now() / 1000 - pose.timestamp < 1.8;
   const feed = fresh && formatCameraFeedSrc(pose.image);
+  const [circle] = useState(() => new ObjectCircle());
+  const [detectedAt, setDetectedAt] = useState(null);
+  useEffect(() => {
+    if (detectedAt === null) return;
+    const timer = setTimeout(() => setDetectedAt(null), 1600);
+    return () => clearTimeout(timer);
+  }, [detectedAt]);
+  const enabled = Boolean(feed && onCircle && status === "Ready");
+  useEffect(() => {
+    if (circle.update(enabled && !document.hidden ? pose : null)) {
+      setDetectedAt(pose.timestamp);
+      onCircle();
+    }
+  }, [circle, pose, enabled, onCircle]);
+  const illustrated = !specimen?.layered && ["dentin", "pulp"].includes(layer);
+
   return (
     <div
       className="ar-view"
       ref={host}
+      data-layer={layer}
       data-model-state={status === "Ready" ? "ready" : "loading"}
     >
       {feed && (
@@ -194,7 +214,21 @@ export default function ARView({ pose, specimen, layer = "surface" }) {
               : "No target · Show a cup, bottle or book to anchor the tooth"}
         </strong>
         <br />
-        {status} · 2D tracked anchor · {specimen?.label || "Dental specimen"}
+        {status} · 2D tracked anchor · {specimen?.label || "Dental specimen"} ·{" "}
+        <b aria-live="polite">{layerLabel || layer}</b>
+        {illustrated && (lang === "ar" ? " (رسم توضيحي)" : " (illustration)")}
+        {enabled && pose.object && (
+          <>
+            <br />
+            {detectedAt !== null
+              ? lang === "ar"
+                ? "تم رصد دائرة"
+                : "Circle detected"
+              : lang === "ar"
+                ? "حرّك الجسم في دائرة للانتقال للطبقة التالية"
+                : "Move the object in a circle for the next layer"}
+          </>
+        )}
       </div>
       <button
         className="ar-spin"

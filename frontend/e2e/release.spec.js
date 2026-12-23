@@ -136,6 +136,33 @@ test("interaction lab explains unavailable sensors and fits a phone viewport", a
   ).toBe(true);
 });
 
+test("AR circles advance once per loop without teaching, in either direction", async ({page}) => {
+  const source = await sensor();
+  try {
+    await openSpecimen(page, 36);
+    await page.getByRole("button", {name:"Surface",exact:true}).click();
+    await page.getByRole("button", {name:"AR view",exact:true}).click();
+    const view=page.locator(".ar-view");
+    await expect(view).toContainText("Move the object in a circle", {timeout:15000});
+    const trace=async (direction)=>{
+      for(let i=0;i<=24;i++){
+        const a=direction*i*Math.PI/12;
+        source.data.object.cx=0.5+0.15*Math.cos(a);
+        source.data.object.cy=0.5+0.2*Math.sin(a);
+        await page.waitForTimeout(135);
+      }
+    };
+    await trace(1);
+    await expect(view).toHaveAttribute("data-layer","enamel");
+    await trace(-1);
+    await expect(view).toHaveAttribute("data-layer","dentin");
+    await expect(page.getByRole("button",{name:"Dentin",exact:true})).toHaveAttribute("aria-pressed","true");
+    await page.getByRole("button",{name:"Exit AR view",exact:true}).click();
+    await trace(1);
+    await expect(page.getByRole("button",{name:"Dentin",exact:true})).toHaveAttribute("aria-pressed","true");
+  } finally { source.close(); }
+});
+
 test("object teaching recognizes a $1 command and the AR background is a valid JPEG", async ({
   page,
 }) => {

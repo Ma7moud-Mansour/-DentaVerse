@@ -248,3 +248,39 @@ test("FacePanel distinguishes browser camera, startup loading, missing desktop m
   assert.match(blockedHtml, /already enrolled as Mahmoud/);
   assert.ok(!blockedHtml.includes("face-progress"));
 });
+
+import { ObjectCircle } from "../src/objectCircle.js";
+
+function circleFrames(count, seconds, direction=1) {
+  return Array.from({ length:count+1 }, (_,i) => {
+    const angle=0.8+direction*2*Math.PI*i/count;
+    return {
+      image:{width:640,height:480}, timestamp:i*seconds/count,
+      object:{track_id:3, cx:0.5+0.12*Math.cos(angle), cy:0.5+0.16*Math.sin(angle)},
+    };
+  });
+}
+
+function matches(frames) {
+  const detector=new ObjectCircle();
+  return frames.filter(pose=>detector.update(pose)).length;
+}
+
+test("object circles work clockwise or anticlockwise with sparse repeated detections",()=>{
+  for(const direction of [1,-1]){
+    const frames=circleFrames(12,9.6,direction);
+    assert.equal(matches(frames.flatMap(p=>[p,{...p,timestamp:p.timestamp+0.05}])),1);
+    assert.equal(matches(circleFrames(80,8,direction)),1);
+  }
+});
+
+test("a partial arc, jitter, line, or an interrupted object track cannot advance a layer",()=>{
+  const frames=circleFrames(32,4);
+  assert.equal(matches(frames.slice(0,26)),0);
+  assert.equal(matches(frames.map(p=>({...p,object:{...p.object,cy:0.5}}))),0);
+  assert.equal(matches(frames.map(p=>({...p,object:{...p.object,cx:p.object.cx/5,cy:p.object.cy/5}}))),0);
+  assert.equal(matches(frames.map((p,i)=>i===15?null:p)),0);
+  assert.equal(matches(frames.map((p,i)=>i<15?p:{...p,object:{...p.object,track_id:4}})),0);
+  assert.equal(matches(frames.map((p,i)=>i<15?p:{...p,timestamp:p.timestamp+2})),0);
+  assert.equal(matches(circleFrames(48,13)),0);
+});
