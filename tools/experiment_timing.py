@@ -1,4 +1,4 @@
-"""Synthetic 5-user timing experiment: object-manipulation vs. MediaPipe-gesture task completion.
+"""Synthetic 7-user timing experiment: object-manipulation vs. MediaPipe-gesture task completion.
 
 Per AGENTS.md: "Synthetic sensor events are not live camera or BLE evidence." This script does
 NOT measure real human performance. It drives backend.engine.Engine directly, twice per synthetic
@@ -9,7 +9,11 @@ which must first pass through real engine-side calibration before any gesture ac
 human interaction time, not a measurement -- it exists only so the two conditions produce different,
 reproducible numbers to log in the same shape a real study's CSV would use.
 
-Usage: .venv/Scripts/python.exe tools/experiment_timing.py [--users 5] [--trials 2] [--seed 0]
+Defaults to 7 synthetic users -- the planned user-study size -- as a full placeholder walkthrough
+of the pipeline (data, ANOVA, report) while the real 5+ participants from the user study protocol
+are still being recruited and run.
+
+Usage: .venv/Scripts/python.exe tools/experiment_timing.py [--users 7] [--trials 2] [--seed 0]
 Writes data/examples/synthetic_timing.csv and prints a summary table.
 """
 import argparse
@@ -86,7 +90,7 @@ def new_engine():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--users", type=int, default=5)
+    parser.add_argument("--users", type=int, default=7)
     parser.add_argument("--trials", type=int, default=2)
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--out", default=str(ROOT / "data" / "examples" / "synthetic_timing.csv"))

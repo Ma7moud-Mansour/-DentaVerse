@@ -75,9 +75,17 @@ def summarize(rows):
     }
 
 
+# A full-size synthetic walkthrough (7 participants -- the planned study size), standing in
+# until the real 5+ participants from the user study protocol are run. Every number here is
+# invented for the demo, not measured.
 EXAMPLE_ROWS = [
     {"user": "P1", "phase": "pre", "score": 2, "total": 6}, {"user": "P1", "phase": "post", "score": 5, "total": 6},
     {"user": "P2", "phase": "pre", "score": 3, "total": 6}, {"user": "P2", "phase": "post", "score": 4, "total": 6},
+    {"user": "P3", "phase": "pre", "score": 2, "total": 6}, {"user": "P3", "phase": "post", "score": 6, "total": 6},
+    {"user": "P4", "phase": "pre", "score": 4, "total": 6}, {"user": "P4", "phase": "post", "score": 5, "total": 6},
+    {"user": "P5", "phase": "pre", "score": 1, "total": 6}, {"user": "P5", "phase": "post", "score": 4, "total": 6},
+    {"user": "P6", "phase": "pre", "score": 3, "total": 6}, {"user": "P6", "phase": "post", "score": 3, "total": 6},
+    {"user": "P7", "phase": "pre", "score": 2, "total": 6}, {"user": "P7", "phase": "post", "score": 5, "total": 6},
 ]
 
 

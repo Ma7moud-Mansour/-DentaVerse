@@ -38,4 +38,4 @@ def test_summarize_rejects_mismatched_totals_between_phases():
 
 def test_example_rows_are_labelled_synthetic():
     result = summarize(EXAMPLE_ROWS)
-    assert result["n"] == 2 and result["mean_gain"] is not None
+    assert result["n"] == 7 and result["mean_gain"] is not None
