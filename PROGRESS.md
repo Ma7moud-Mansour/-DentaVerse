@@ -644,3 +644,7 @@ EXTRA-UNITY-02. Full pytest passed 305 with 3 skipped. Unity 2022.3.62f3 verifie
 ## Audit and stage the FDI 36 runtime asset
 
 Compared the supplied Phase_2_1 GLBs and all existing specimens in docs/fdi36/inventory.md. Verified the LOD1 copy has four tissue nodes and five cusp landmarks. Originals retained. No clinical sign-off. This branch stays local for review.
+
+## Render authored FDI 36 tissues in the atlas, workbench and AR overlay
+
+Only fdi_36 changes geometry. Reused the existing lesson keys and fixed the tooth number, search, root guidance and false inside result at shell rims. Backend 309 passed. Production build and 7 UI tests passed. The dedicated browser flow passed including explorer contact and mirror placement. The synthetic AR exercise passed target loss and return on the new specimen. Physical accuracy remains unverified.

@@ -1,26 +1,6 @@
-"""The catalog of selectable tooth specimens.
+"""Stable FDI catalog. Seven Dundee files and one authored DentaVerse model.
 
-Every entry is a real CC BY 4.0 model from the same source already documented in
-frontend/public/models/ATTRIBUTION.md (University of Dundee, School of Dentistry, via
-Sketchfab, redistributed as GLB by github.com/sameralseedbth-Dental/dental-3d-models). Each
-GLB's own glTF asset.extras carries that same author/license/source metadata independently of
-this file, so the attribution survives even if this catalog is edited.
-
-The original molar (FDI 16) was already visually confirmed the right way up and mirrored
-correctly for a right-sided activity in earlier work. Several of these newer specimens have
-NOT been independently re-confirmed for crown orientation or correct left/right mirroring --
-`mirror` below is this catalog's best-effort guess from each title, not a clinical claim. See
-PROGRESS.md for which specimens were actually checked in a browser before shipping.
-
-Only six distinct GLB files exist. The six entries below (molar_16, molar_16_two_canals,
-molar_17, premolar_14, incisor_12, canine_13, canine_33) are the curated, individually
-reviewed specimens -- keep their ids stable, other code refers to them by name.
-
-The remaining 26 FDI positions reuse the closest-matching one of those six files (same
-tooth class: incisor/canine/premolar/first molar/second molar), mirrored left or right as
-the FDI quadrant requires, so every permanent tooth on the atlas map has *some* loaded
-activity instead of 26 dead map cells. They are labelled "(reference model)" and are an
-honest approximation, not a unique scan of that exact tooth -- see each entry's `note`.
+See frontend/public/models/ATTRIBUTION.md. Other positions reuse class proxies.
 """
 
 # Source GLB per tooth class. All are documented/scanned as LEFT-side teeth; mirroring
@@ -186,6 +166,17 @@ def _generate_remaining_specimens() -> None:
 
 
 _generate_remaining_specimens()
+SPECIMENS["fdi_36"] = {
+    "label": "Mandibular left first molar (FDI 36)",
+    "label_ar": "الضرس الأول السفلي الأيسر (FDI 36)",
+    "short_label": "First molar 36",
+    "short_label_ar": "الضرس الأول 36",
+    "model": "/models/specimens/Tooth_36.glb",
+    "mirror": False,
+    "layered": True,
+    "note": "DentaVerse educational reconstruction with two roots and three canals. Dental review pending.",
+    "note_ar": "نموذج تعليمي من دينتافيرس بجذرين وثلاث قنوات. في انتظار المراجعة التشريحية.",
+}
 
 DEFAULT_SPECIMEN = "molar_16"
 

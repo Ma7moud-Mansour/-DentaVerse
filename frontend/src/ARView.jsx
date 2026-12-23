@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { prepareTissues, showTissues } from "./tissues";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 
@@ -29,12 +30,16 @@ export function formatCameraFeedSrc(image) {
 }
 
 /** Video overlay AR: a tracked 2D prop anchor, not SLAM/world tracking. */
-export default function ARView({ pose, specimen }) {
+export default function ARView({ pose, specimen, layer = "surface" }) {
   const canvasRef = useRef(null),
     host = useRef(null),
     live = useRef(pose);
   const [status, setStatus] = useState("Loading specimen…");
   const [spinning, setSpinning] = useState(false);
+  const activeLayer = useRef(layer);
+  useEffect(() => {
+    activeLayer.current = layer;
+  }, [layer]);
   const spin = useRef(false);
   useEffect(() => {
     live.current = pose;
@@ -75,16 +80,20 @@ export default function ARView({ pose, specimen }) {
           disposeObject(gltf.scene);
           return;
         }
-        const bounds = new THREE.Box3().setFromObject(gltf.scene);
-        const center = bounds.getCenter(new THREE.Vector3());
-        const scale =
-          1 / Math.max(bounds.getSize(new THREE.Vector3()).y, 0.001);
-        gltf.scene.position.copy(center).multiplyScalar(-scale);
-        gltf.scene.scale.setScalar(scale);
         const normalized = new THREE.Group();
-        normalized.add(gltf.scene);
-        normalized.rotation.x = Math.PI;
-        normalized.scale.x = (specimen?.mirror ?? true) ? -1 : 1;
+        if (specimen?.layered) {
+          normalized.add(prepareTissues(gltf.scene, 1));
+        } else {
+          const bounds = new THREE.Box3().setFromObject(gltf.scene);
+          const center = bounds.getCenter(new THREE.Vector3());
+          const scale =
+            1 / Math.max(bounds.getSize(new THREE.Vector3()).y, 0.001);
+          gltf.scene.position.copy(center).multiplyScalar(-scale);
+          gltf.scene.scale.setScalar(scale);
+          normalized.add(gltf.scene);
+          normalized.rotation.x = Math.PI;
+          normalized.scale.x = (specimen?.mirror ?? true) ? -1 : 1;
+        }
         model = new THREE.Group();
         model.add(normalized);
         scene.add(model);
@@ -108,6 +117,10 @@ export default function ARView({ pose, specimen }) {
       const p = live.current;
       const fresh = p && Date.now() / 1000 - p.timestamp < 1.8;
       if (model) {
+        if (specimen?.layered && model.userData.layer !== activeLayer.current) {
+          model.userData.layer = activeLayer.current;
+          showTissues(model, activeLayer.current);
+        }
         const size = renderer.getSize(new THREE.Vector2());
         const vw = p?.image?.width || 640,
           vh = p?.image?.height || 480;

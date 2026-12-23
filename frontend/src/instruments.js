@@ -49,7 +49,7 @@ export function nearestSurface(tooth, worldPoint) {
   let result = null;
   for (const mesh of visibleSurfaces(tooth)) {
     const geometry = mesh.geometry;
-    geometry.boundsTree ??= new MeshBVH(geometry, { maxLeafSize: 10 });
+    geometry.boundsTree ??= new MeshBVH(geometry, { targetLeafSize: 10 });
     const local = mesh.worldToLocal(worldPoint.clone());
     const hit = geometry.boundsTree.closestPointToPoint(local);
     if (!hit) continue;
@@ -60,7 +60,13 @@ export function nearestSurface(tooth, worldPoint) {
     const point = mesh.localToWorld(hit.point.clone());
     const delta = worldPoint.clone().sub(point),
       distance = delta.length();
-    const signed = delta.dot(normal) < 0 ? -distance : distance;
+    // At a thin shell rim the nearest face normal can point inward relative
+    // to a distant probe. A point outside the mesh bounds cannot be inside.
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const signed =
+      geometry.boundingBox.containsPoint(local) && delta.dot(normal) < 0
+        ? -distance
+        : distance;
     const candidate = { point, normal, distance, signed };
     if (
       !result ||

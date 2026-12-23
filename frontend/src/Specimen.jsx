@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { prepareTissues, showTissues } from "./tissues";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
@@ -118,6 +119,7 @@ export default function Specimen({
   autoRotate = false,
   onAction,
 }) {
+  const layered = !!specimen?.layered;
   const modelUrl = specimen?.model || MODEL_URL;
   const mirrorModel = specimen?.mirror ?? true;
   const instrumentHandle = useRef(null);
@@ -145,7 +147,9 @@ export default function Specimen({
       return;
     }
     let disposed = false;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, compact ? 1.5 : 2));
+    renderer.setPixelRatio(
+      Math.min(window.devicePixelRatio, compact ? 1.5 : 2),
+    );
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -228,7 +232,11 @@ export default function Specimen({
       const probingTool = ["explorer", "probe"].includes(
         latest.current.session?.tool,
       );
-      if (view.ready && probingTool && performance.now() - view.lastProbe > 90) {
+      if (
+        view.ready &&
+        probingTool &&
+        performance.now() - view.lastProbe > 90
+      ) {
         view.lastProbe = performance.now();
         const result = probeSurface(tooth, tool);
         view.probe = result;
@@ -549,12 +557,17 @@ export default function Specimen({
           disposeObject(gltf.scene);
           return;
         }
-        tooth.add(prepareModel(gltf.scene, mirrorModel));
+        if (layered) {
+          tooth.add(prepareTissues(gltf.scene, 3));
+          showTissues(tooth, latest.current.session?.layer ?? "surface");
+        } else {
+          tooth.add(prepareModel(gltf.scene, mirrorModel));
+          gltf.scene.traverse((object) => {
+            object.geometry?.dispose();
+            object.material?.dispose();
+          });
+        }
         view.ready = true;
-        gltf.scene.traverse((object) => {
-          object.geometry?.dispose();
-          object.material?.dispose();
-        });
         setLoadState("ready");
         draw();
       },
@@ -580,7 +593,7 @@ export default function Specimen({
       canvas.remove();
       sceneRef.current = null;
     };
-  }, [compact, modelUrl, mirrorModel]);
+  }, [compact, modelUrl, mirrorModel, layered]);
 
   useEffect(() => {
     const view = sceneRef.current;
@@ -630,11 +643,13 @@ export default function Specimen({
     }
 
     const layer = session?.layer ?? "surface";
-    tooth.traverse((object) => {
-      if (["surface", "dentin", "pulp"].includes(object.name))
-        object.visible =
-          object.name === (layer === "enamel" ? "surface" : layer);
-    });
+    if (layered) showTissues(tooth, layer);
+    else
+      tooth.traverse((object) => {
+        if (["surface", "dentin", "pulp"].includes(object.name))
+          object.visible =
+            object.name === (layer === "enamel" ? "surface" : layer);
+      });
     if (session?.mode !== "hand" || snap) {
       view.displayedTool = null;
       view.updateTransforms();
@@ -790,29 +805,36 @@ export default function Specimen({
               </>
             )}
           </div>
-          <div className="model-credit">
-            <a
-              href="https://sketchfab.com/3d-models/maxillary-first-molar-e719a474ef7e4bd7abec508f85f1e984"
-              target="_blank"
-              rel="noreferrer"
-            >
-              University of Dundee
-            </a>{" "}
-            ·{" "}
-            <a
-              href="https://creativecommons.org/licenses/by/4.0/"
-              target="_blank"
-              rel="noreferrer"
-            >
-              CC BY 4.0
-            </a>
-            <span>
-              {internal
-                ? "Illustrative internal layer · review pending"
-                : "Mirrored educational model · anatomy review pending"}
-            </span>
-          </div>
-          {!internal && (
+          {layered ? (
+            <div className="model-credit">
+              DentaVerse · FDI 36
+              <span>Modeled tissues · anatomy review pending</span>
+            </div>
+          ) : (
+            <div className="model-credit">
+              <a
+                href="https://sketchfab.com/3d-models/maxillary-first-molar-e719a474ef7e4bd7abec508f85f1e984"
+                target="_blank"
+                rel="noreferrer"
+              >
+                University of Dundee
+              </a>{" "}
+              ·{" "}
+              <a
+                href="https://creativecommons.org/licenses/by/4.0/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY 4.0
+              </a>
+              <span>
+                {internal
+                  ? "Illustrative internal layer · review pending"
+                  : "Mirrored educational model · anatomy review pending"}
+              </span>
+            </div>
+          )}
+          {!internal && !(layered && session?.layer === "enamel") && (
             <>
               <span className="anatomy-label crown-label">Crown</span>
               <span className="anatomy-label root-label">Roots</span>

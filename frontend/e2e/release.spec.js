@@ -102,11 +102,15 @@ async function sensor() {
     },
   };
 }
-async function openSpecimen(page) {
+async function openSpecimen(page, tooth) {
   await page.goto("/");
   await page
     .getByRole("button", { name: "Anatomy atlas", exact: true })
     .click();
+  if (tooth) {
+    await page.getByRole("button", {name: "Tooth " + tooth + ", available in this activity"}).click();
+    await expect(page.locator(".specimen-card h3")).toContainText("FDI " + tooth);
+  }
   await page.getByRole("button", { name: "Inspect specimen" }).click();
 }
 
@@ -137,7 +141,7 @@ test("object teaching recognizes a $1 command and the AR background is a valid J
 }) => {
   const source = await sensor();
   try {
-    await openSpecimen(page);
+    await openSpecimen(page, 36);
     const surface = page.getByRole("button", {name: "Surface", exact: true});
     await surface.click();
     await expect(surface).toHaveAttribute("aria-pressed", "true");

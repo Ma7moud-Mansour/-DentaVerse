@@ -81,8 +81,8 @@ const PROFILES = [
   ["DV-STUDENT-02", "Experienced learner"],
   ["DV-TEACHER-01", "Teaching demonstrator"],
 ];
-const TASKS = [
-  ["located", "Locate tooth 16"],
+const tasksFor = (fdi) => [
+  ["located", "Locate tooth " + fdi],
   ["inspected", "Inspect the specimen"],
   ["mirror_placed", "Position the mirror"],
 ];
@@ -139,6 +139,7 @@ export default function App() {
   const currentSpecimen = state?.specimens?.find(
     (sp) => sp.id === s?.selected_tooth,
   );
+  const fdi = FDI_BY_SPECIMEN[s?.selected_tooth] ?? s?.selected_tooth?.toString().match(/^fdi_(\d+)$/)?.[1] ?? 16;
   // Hands-only start: with the phone gate on, bring up Bluetooth (sign-in) and the camera
   // (hand pointer) as soon as the workspace opens, without any click.
   useEffect(() => {
@@ -499,7 +500,7 @@ export default function App() {
                 <span>Upper &amp; lower arches</span>
               </div>
               {!query ||
-              /16|17|14|13|12|33|molar|premolar|incisor|canine|upper|right|lower|left/i.test(
+              /16|17|14|13|12|33|36|mandibular|molar|premolar|incisor|canine|upper|right|lower|left/i.test(
                 query,
               ) ? (
                 <div className="atlas-grid">
@@ -526,8 +527,8 @@ export default function App() {
                       className="tooth-map-availability"
                       id="tooth-map-availability"
                     >
-                      6 teeth (12, 13, 14, 16, 17, 33) have their own
-                      individually reviewed specimen. The rest reuse the closest
+                      Seven positions (12, 13, 14, 16, 17, 33, 36) have dedicated
+                      specimens. FDI 36 is a modeled reconstruction. The rest reuse the closest
                       matching tooth-class model, mirrored for their side of the
                       arch, so every tooth on the map now opens something.
                     </p>
@@ -537,7 +538,7 @@ export default function App() {
                     <div className="section-heading">
                       <div>
                         <h3>{currentSpecimen?.label || "16 / First molar"}</h3>
-                        <small>Upper right · Permanent</small>
+                        <small>{currentSpecimen?.layered ? "Lower left · Permanent" : "Permanent"}</small>
                       </div>
                       <span className="tag">Study specimen</span>
                     </div>
@@ -555,8 +556,7 @@ export default function App() {
                     <Eyebrow>More specimens</Eyebrow>
                     <h2>Compare tooth types.</h2>
                     <p>
-                      Real CC BY 4.0 University of Dundee models — same source
-                      as the molar above. Crown orientation for these hasn't all
+                      University of Dundee models (CC BY 4.0). Crown orientation for these hasn't all
                       been independently re-confirmed yet; report anything that
                       looks upside down or mirrored wrong.
                     </p>
@@ -651,7 +651,7 @@ export default function App() {
                 </div>
                 {arView ? (
                   <Suspense fallback={<div className="canvas-fallback">Loading AR view…</div>}>
-                    <ARView pose={state.vision.pose} specimen={currentSpecimen} />
+                    <ARView layer={s.layer} pose={state.vision.pose} specimen={currentSpecimen} />
                   </Suspense>
                 ) : (
                   <Specimen
@@ -716,7 +716,7 @@ export default function App() {
                   <h3>{pickText(state.content, "title", lang)}</h3>
                   <p>{pickText(state.content, "task", lang)}</p>
                   <ol className="checkpoints">
-                    {TASKS.map(([id, label], i) => (
+                    {tasksFor(fdi).map(([id, label], i) => (
                       <li key={id}>
                         <span
                           className={s.checkpoints.includes(id) ? "done" : ""}
@@ -1202,14 +1202,14 @@ export default function App() {
                 <section className="card">
                   <Eyebrow>{t("review.whatExplored")}</Eyebrow>
                   <div className="review-tasks">
-                    {TASKS.map(([id, label]) => (
+                    {tasksFor(fdi).map(([id, label]) => (
                       <StatusLine
                         key={id}
                         checked={s.checkpoints.includes(id)}
                         title={label}
                         text={
                           id === "located"
-                            ? "Selected and isolated tooth 16."
+                            ? "Selected and isolated tooth " + fdi + "."
                             : id === "inspected"
                               ? "Changed the specimen viewing angle."
                               : "Confirmed the virtual mirror position."
@@ -1833,9 +1833,9 @@ function StatusLine({ checked, title, text }) {
     </div>
   );
 }
-// The curated, individually reviewed teeth. Every other FDI position is also
+// Positions with dedicated models. Every other FDI position is also
 // clickable (backend/specimens.py fills in a same-tooth-class reference model
-// for it), but these six get their real catalog id instead of an "fdi_NN" one.
+// for it), with the same stable ids used by saved sessions.
 const CURATED_FDI_SPECIMENS = {
   12: "incisor_12",
   13: "canine_13",
@@ -1843,6 +1843,7 @@ const CURATED_FDI_SPECIMENS = {
   16: "molar_16",
   17: "molar_17",
   33: "canine_33",
+  36: "fdi_36",
 };
 function specimenIdForTooth(fdi) {
   return CURATED_FDI_SPECIMENS[fdi] || `fdi_${fdi}`;

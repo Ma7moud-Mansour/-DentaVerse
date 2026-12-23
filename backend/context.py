@@ -188,6 +188,18 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     base = GUIDANCE[level]
     session = state["session"]
     layer_title, layer_text, layer_title_ar, layer_text_ar = LAYERS[session["layer"]]
+    lower_molar = session["selected_tooth"] == "fdi_36"
+    if lower_molar:
+        base = {
+            **base,
+            "description": "Inspect the modeled lower left first molar (FDI 36).",
+            "description_ar": "افحص نموذج الضرس الأول السفلي الأيسر (FDI 36).",
+            "prompts": ["Compare the two roots of FDI 36.", "Isolate enamel, dentin and pulp in turn."],
+            "prompts_ar": ["قارن بين جذري الضرس 36.", "اعزل المينا والعاج واللب بالتتابع."],
+        }
+        if session["layer"] == "pulp":
+            layer_text = "Follow the modeled pulp chamber into three canals. Vessels and nerves are omitted."
+            layer_text_ar = "تتبّع حجرة اللب في النموذج حتى القنوات الثلاث. لا يعرض النموذج الأوعية أو الأعصاب."
     custom = store.content_for(level, session["layer"]) if store is not None else None
     if custom is not None:
         # Teacher-edited content has no Arabic variant yet; falls back to English.
@@ -198,10 +210,17 @@ def content_for(state: dict, now: datetime | None = None, store=None) -> dict:
     # Expression adapts the depth: a confused or sad learner gets the core sentence only,
     # a surprised (curious) one gets the extra detail even as a beginner.
     if adapt["more_detail"] or level != "beginner" and not adapt["simplify"]:
-        layer_text = f"{layer_text} {LAYER_DEPTH[session['layer']]}"
-        layer_text_ar = f"{layer_text_ar} {LAYER_DEPTH_AR[session['layer']]}"
+        if lower_molar and session["layer"] == "surface":
+            layer_text += " Compare the mesial and distal roots of this model."
+            layer_text_ar += " قارن بين الجذر الأنسي والجذر البعيد في هذا النموذج."
+        else:
+            layer_text = f"{layer_text} {LAYER_DEPTH[session['layer']]}"
+            layer_text_ar = f"{layer_text_ar} {LAYER_DEPTH_AR[session['layer']]}"
     hint = LAYER_HINTS[session["layer"]] if adapt["simplify"] else None
     hint_ar = LAYER_HINTS_AR[session["layer"]] if adapt["simplify"] else None
+    if lower_molar and session["layer"] == "surface" and hint:
+        hint = "Find the crown above the two roots."
+        hint_ar = "حدّد التاج فوق الجذرين."
     recovery = None
     recovery_ar = None
     if session["paused"]:
