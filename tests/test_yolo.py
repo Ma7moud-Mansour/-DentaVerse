@@ -59,6 +59,19 @@ def test_no_marker_in_box_leaves_angle_none():
     assert d.detect(np.zeros((480, 640, 3), dtype=np.uint8))['angle'] is None
 
 
+def test_read_angle_false_skips_aruco_detection(monkeypatch):
+    from backend import aruco
+    called = False
+    def fail(*_args, **_kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("aruco.detect_angle must not run when read_angle=False")
+    monkeypatch.setattr(aruco, "detect_angle", fail)
+    d = detector(result())
+    out = d.detect(np.zeros((480, 640, 3), dtype=np.uint8), read_angle=False)
+    assert out['angle'] is None and not called
+
+
 def test_occluded_target_is_not_immediately_replaced_by_a_different_prop():
     d=detector(result())
     frame=np.zeros((480,640,3),dtype=np.uint8)

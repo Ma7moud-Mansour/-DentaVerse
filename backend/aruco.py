@@ -8,6 +8,7 @@ own rotation in the image plane and use that as the object's heading.
 import math
 
 DICTIONARY = None  # Built lazily: constructing it touches cv2.aruco, kept out of import time.
+DETECTOR = None
 
 
 def _dictionary():
@@ -18,6 +19,14 @@ def _dictionary():
     return DICTIONARY
 
 
+def _detector():
+    global DETECTOR
+    if DETECTOR is None:
+        import cv2
+        DETECTOR = cv2.aruco.ArucoDetector(_dictionary(), cv2.aruco.DetectorParameters())
+    return DETECTOR
+
+
 def detect_angle(frame, bbox=None):
     """frame: a BGR image (or a crop of one). bbox, if given, is (x1, y1, x2, y2) in frame pixels
     -- only a marker whose center falls inside it counts, so a marker elsewhere in view (on a
@@ -26,14 +35,28 @@ def detect_angle(frame, bbox=None):
     is visible. The absolute angle is only meaningful relative to itself over time (a rotation
     delta), not to any real-world compass direction."""
     import cv2
-    detector = cv2.aruco.ArucoDetector(_dictionary(), cv2.aruco.DetectorParameters())
-    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
-    corners, ids, _ = detector.detectMarkers(gray)
+    ox, oy = 0, 0
+    region = frame
+    if bbox is not None:
+        height, width = frame.shape[:2]
+        x1, y1, x2, y2 = bbox
+        # Pad the crop so markers whose center is inside the YOLO box stay fully visible.
+        pad = 32
+        cx1 = max(0, int(math.floor(x1)) - pad)
+        cy1 = max(0, int(math.floor(y1)) - pad)
+        cx2 = min(width, int(math.ceil(x2)) + pad)
+        cy2 = min(height, int(math.ceil(y2)) + pad)
+        if cx2 <= cx1 or cy2 <= cy1:
+            return None
+        ox, oy = cx1, cy1
+        region = frame[cy1:cy2, cx1:cx2]
+    gray = cv2.cvtColor(region, cv2.COLOR_BGR2GRAY) if region.ndim == 3 else region
+    corners, ids, _ = _detector().detectMarkers(gray)
     if ids is None or len(ids) == 0:
         return None
     for marker in corners:
         points = marker[0]
-        cx, cy = points[:, 0].mean(), points[:, 1].mean()
+        cx, cy = points[:, 0].mean() + ox, points[:, 1].mean() + oy
         if bbox is not None:
             x1, y1, x2, y2 = bbox
             if not (x1 <= cx <= x2 and y1 <= cy <= y2):

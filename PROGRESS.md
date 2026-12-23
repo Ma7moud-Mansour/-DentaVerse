@@ -656,3 +656,10 @@ Unity 2022.3.62f3 compiled in a test copy with local Vuforia 10.19.3. All eight 
 ## Document measured FDI 36 performance and verify cusp retention
 
 Final pytest 310 passed and UI 7 passed. Browser suite 25 passed plus the corrected FDI 36 flow passed on rerun. Edge on RTX 3050 Ti averaged 59.96 FPS in the model benchmark, including concurrent real webcam inference. No eligible live object track or printed marker. See docs/fdi36/README.md for measurements, screenshots, caveats, file list and rollback.
+
+## Decouple YOLO, ArUco, and Face ID from the main vision camera loop
+
+- Fixed camera and hand-pointer stutter introduced when commit `51e7563` ran full-frame ArUco detection (~55–280 ms on noisy/textured frames) synchronously inside `ObjectDetector.detect` on every YOLO pass (~67 ms), alongside synchronous Face ID embedding (~33+ ms) and a 10 ms per-frame sleep (15.6 ms timer tick on Windows).
+- `backend/aruco.py` now reuses a cached `ArucoDetector` and crops around `bbox` (+32 px margin) before `detectMarkers`. `backend/yolo.py` accepts `read_angle` (default `True`), and `backend/engine.py` / `backend/workers/vision.py` enable ArUco only while `session.mode == "object"`.
+- `backend/workers/vision.py` now runs `object_detector.detect` and `face_id.embed` in non-blocking background `asyncio` tasks on copied frames (cancelling cleanly on shutdown) and yields with `asyncio.sleep(0)` so Pose, Hand Landmarker, and the hand pointer stream smoothly without stalls.
+- Verification: `py_compile` clean and `.venv/Scripts/python.exe -m pytest -q` passed **344/344** (including `tests/test_aruco.py`, `tests/test_object_rotation.py`, and new `test_read_angle_false_skips_aruco_detection` in `tests/test_yolo.py`). Live webcam feel and pointer smoothness remain for the user to verify after restarting `Start_Demo.bat`.

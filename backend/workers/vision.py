@@ -104,11 +104,30 @@ async def run(args):
     last_face_id = 0.0
     object_detector = None
     detected_object = None
+    face_id_task = None
+    yolo_task = None
     if Path(args.yolo_model).is_file():
         try:
             object_detector = ObjectDetector(args.yolo_model)
         except Exception as exc:  # A missing/broken torch install must not stop the camera.
             logging.warning("Object detection unavailable: %s", exc)
+
+    async def _run_face_id(snapshot):
+        try:
+            seen = await asyncio.to_thread(face_id.embed, snapshot)
+            if transport.connected.is_set():
+                await transport.emit("FACE_SEEN", seen)
+        except Exception as exc:
+            logging.warning("Face identification frame skipped: %s", exc)
+
+    async def _run_yolo(snapshot, read_angle):
+        nonlocal object_detector, detected_object
+        try:
+            detected_object = await asyncio.to_thread(object_detector.detect, snapshot, read_angle)
+        except Exception as exc:
+            logging.warning("Object tracker stopped: %s", exc)
+            object_detector, detected_object = None, None
+            await publish_status(time.monotonic(), force=True)
 
     async def publish_status(now, force=False):
         nonlocal last_status
@@ -167,20 +186,15 @@ async def run(args):
                     width = frame.shape[1]
                     faces = {"count": min(10, len(found)),
                              "largest": round(max((d.bounding_box.width / width for d in found), default=0.0), 4)}
-                if face_id is not None and transport.connected.is_set() and now - last_face_id >= args.face_id_interval:
+                if (face_id is not None and transport.connected.is_set()
+                        and now - last_face_id >= args.face_id_interval
+                        and (face_id_task is None or face_id_task.done())):
                     last_face_id = now
-                    try:
-                        seen = await asyncio.to_thread(face_id.embed, frame)
-                        await transport.emit("FACE_SEEN", seen)
-                    except Exception as exc:
-                        logging.warning("Face identification frame skipped: %s", exc)
-                if object_detector is not None and frame_count % 5 == 2:
-                    try:
-                        detected_object = await asyncio.to_thread(object_detector.detect, frame)
-                    except Exception as exc:
-                        logging.warning("Object tracker stopped: %s", exc)
-                        object_detector, detected_object = None, None
-                        await publish_status(now, force=True)
+                    face_id_task = asyncio.create_task(_run_face_id(frame.copy()))
+                if (object_detector is not None and frame_count % 5 == 2
+                        and (yolo_task is None or yolo_task.done())):
+                    read_angle = transport.context.get("object_rotate") is True
+                    yolo_task = asyncio.create_task(_run_yolo(frame.copy(), read_angle))
                 if face_landmarker is not None and frame_count % 3 == 1:
                     marks = face_landmarker.detect_for_video(camera_image, int(now * 1000) + 1)
                     expression = summarise_expression(marks.face_blendshapes[0]) if len(marks.face_blendshapes) == 1 and len(marks.face_landmarks) == 1 else None
@@ -352,8 +366,14 @@ async def run(args):
                 frame_count += 1
                 if args.max_frames and frame_count >= args.max_frames:
                     break
-                await asyncio.sleep(0.01)
+                await asyncio.sleep(0)
     finally:
+        for task in (face_id_task, yolo_task):
+            if task is not None and not task.done():
+                task.cancel()
+        pending = [t for t in (face_id_task, yolo_task) if t is not None]
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
         if transport.connected.is_set():
             try:
                 await transport.emit("TRACKING_STATUS", {"status": "offline"})

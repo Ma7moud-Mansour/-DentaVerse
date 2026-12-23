@@ -16,7 +16,7 @@ class ObjectDetector:
         self._target = None
         self._misses = 0
 
-    def detect(self, frame):
+    def detect(self, frame, read_angle: bool = True):
         height, width = frame.shape[:2]
         result = self._model.track(frame, persist=True, tracker='bytetrack.yaml', verbose=False,
                                    conf=CONFIDENCE_THRESHOLD, max_det=20)[0]
@@ -48,5 +48,5 @@ class ObjectDetector:
         if current is None:
             current, box = max(choices, key=lambda pair: pair[0]['confidence'])
         self._target, self._misses = current['track_id'], 0
-        current['angle'] = aruco.detect_angle(frame, box)
+        current['angle'] = aruco.detect_angle(frame, box) if read_angle else None
         return current

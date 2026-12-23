@@ -219,7 +219,8 @@ class Engine:
         watch = sorted(self._linked()) if presence["enabled"] else []
         return {"presence_watch": watch[:8],
                 "air_draw": s["mode"] == "hand" and not s["paused"] and s["screen"] == "workbench" and s["isolated"]
-                            and self.state["pointer"] != "ui" and self._object_capture is None and not self.gaze_calibration.active}
+                            and self.state["pointer"] != "ui" and self._object_capture is None and not self.gaze_calibration.active,
+                "object_rotate": s["mode"] == "object"}
 
     def worker_status(self, source: str, connected: bool):
         self.state["workers"][source] = connected
