@@ -141,3 +141,15 @@ def test_each_class_is_scored_and_the_margin_is_reported():
 
 def test_names_are_the_documented_commands():
     assert set(DRAW_NAMES) == {"circle", "V", "Z"}
+
+
+def test_slow_air_letter_and_timeout():
+    path = polyline([(.35, .3), (.65, .3), (.35, .6), (.65, .6)])
+    events, _ = drive(AirDraw(), path, dt=.18)
+    assert len(events) == 1 and events[0]["accepted"] and events[0]["name"] == "Z"
+    draw = AirDraw()
+    for i in range(103):
+        result = draw.update([hand((.5, .5))], i / 10, ("s", 1))
+    assert draw.down and result is None
+    assert not draw.update([hand((.5, .5))], 10.3, ("s", 1))["accepted"]
+    assert draw.feedback["result"] == "too_long"

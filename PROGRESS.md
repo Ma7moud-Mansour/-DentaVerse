@@ -663,3 +663,7 @@ Final pytest 310 passed and UI 7 passed. Browser suite 25 passed plus the correc
 - `backend/aruco.py` now reuses a cached `ArucoDetector` and crops around `bbox` (+32 px margin) before `detectMarkers`. `backend/yolo.py` accepts `read_angle` (default `True`), and `backend/engine.py` / `backend/workers/vision.py` enable ArUco only while `session.mode == "object"`.
 - `backend/workers/vision.py` now runs `object_detector.detect` and `face_id.embed` in non-blocking background `asyncio` tasks on copied frames (cancelling cleanly on shutdown) and yields with `asyncio.sleep(0)` so Pose, Hand Landmarker, and the hand pointer stream smoothly without stalls.
 - Verification: `py_compile` clean and `.venv/Scripts/python.exe -m pytest -q` passed **344/344** (including `tests/test_aruco.py`, `tests/test_object_rotation.py`, and new `test_read_angle_false_skips_aruco_detection` in `tests/test_yolo.py`). Live webcam feel and pointer smoothness remain for the user to verify after restarting `Start_Demo.bat`.
+
+## Extend index-finger drawing time
+
+Raised the stroke limit from 4 to 10 seconds without changing release timing or pointer filtering. Backend pytest passed 345 tests including a slow Z and timeout boundary. Synthetic timing only.

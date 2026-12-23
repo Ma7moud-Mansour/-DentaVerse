@@ -108,7 +108,7 @@ class AirDraw:
     # stroke early with only the arc drawn so far; this gives real noise room to self-correct
     # before the stroke is cut off.
     UP_DELAY = 0.35
-    MAX_STROKE = 4.0
+    MAX_STROKE = 10.0
 
     def __init__(self, threshold: float | None = None):
         self.threshold = self.THRESHOLD if threshold is None else threshold
@@ -215,7 +215,7 @@ class AirDraw:
                 self._reset_stroke()
                 self.last_fire = now
                 self._status("rejected", "too_long", now=now)
-                return {"accepted": False, "reason": "Stroke took too long. Draw one quick shape, then relax your hand."}
+                return {"accepted": False, "reason": f"Draw one shape within {self.MAX_STROKE:g} seconds, then relax your hand."}
             self._status("recording" if self.record_name else "drawing")
             return None
         if self.release_since is None:
