@@ -1,0 +1,36 @@
+.coursework {
+  margin-block: 1.5rem;
+  padding: clamp(16px, 3vw, 32px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.coursework :is(h2, h3, p) {
+  margin: 0;
+}
+.coursework form {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 10px;
+}
+.coursework :is(input, select) {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 210px;
+  padding: 12px;
+  border: 1px solid #829889;
+  border-radius: 10px;
+  background: #fffdf8;
+  color: #173a30;
+}
+.coursework article {
+  width: 100%;
+  padding-block: 14px;
+  border-top: 1px solid #82988966;
+}
+.coursework article > * + * {
+  margin-block-start: 10px;
+}

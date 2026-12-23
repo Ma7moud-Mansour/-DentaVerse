@@ -14,7 +14,7 @@ import Keyboard from "./Keyboard";
 import FacePanel from "./FacePanel";
 import { useLanguage } from "./i18n.jsx";
 
-export const LEVELS = ["beginner", "experienced", "demonstrator"];
+export const LEVELS = ["beginner", "experienced", "demonstrator", "examiner", "coordinator"];
 
 /** "Mahmoud's iPhone" → "Mahmoud"; generic names give an empty suggestion. */
 export function suggestName(deviceName = "") {

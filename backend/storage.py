@@ -10,8 +10,10 @@ PROFILES = {
     "DV-STUDENT-01": {"id": "DV-STUDENT-01", "name": "Beginning learner", "level": "beginner"},
     "DV-STUDENT-02": {"id": "DV-STUDENT-02", "name": "Experienced learner", "level": "experienced"},
     "DV-TEACHER-01": {"id": "DV-TEACHER-01", "name": "Teaching demonstrator", "level": "demonstrator"},
+    "DV-EXAMINER-01": {"id": "DV-EXAMINER-01", "name": "Examiner", "level": "experienced", "role": "examiner"},
+    "DV-COORD-01": {"id": "DV-COORD-01", "name": "Course coordinator", "level": "experienced", "role": "coordinator"},
 }
-LEVELS = ("beginner", "experienced", "demonstrator")
+LEVELS = ("beginner", "experienced", "demonstrator", "examiner", "coordinator")
 ADDRESS = re.compile(r"^[0-9A-F]{2}(:[0-9A-F]{2}){5}$")
 UNSAFE = re.compile(r"[\x00-\x1f\x7f<>]")
 
@@ -64,6 +66,12 @@ class Store:
             id TEXT PRIMARY KEY, name TEXT NOT NULL, level TEXT NOT NULL, device TEXT UNIQUE,
             device_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         self._allow_learners_without_phone()
+        self.db.execute("""CREATE TABLE IF NOT EXISTS exercises (
+            id INTEGER PRIMARY KEY, tooth TEXT NOT NULL, question TEXT NOT NULL, teacher TEXT NOT NULL)""")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS submissions (
+            id INTEGER PRIMARY KEY, exercise INTEGER NOT NULL REFERENCES exercises(id),
+            learner TEXT NOT NULL, answer TEXT NOT NULL, feedback TEXT, mentor TEXT,
+            score INTEGER, examiner TEXT, publisher TEXT, UNIQUE(exercise, learner))""")
         # One averaged face embedding per learner (128 numbers). Never a face image.
         self.db.execute("""CREATE TABLE IF NOT EXISTS faces (
             user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE, embedding TEXT NOT NULL,
@@ -113,7 +121,7 @@ class Store:
     def create_learner(self, name: str, level: str) -> dict:
         """A learner without a phone, identified by their face."""
         if level not in LEVELS:
-            raise ValueError("Choose beginner, experienced or demonstrator")
+            raise ValueError("Choose a valid course role")
         user = {"id": face_user_id(), "name": clean_person_name(name), "level": level}
         self.db.execute("INSERT INTO users(id,name,level,device,device_name) VALUES(:id,:name,:level,NULL,'')", user)
         self.db.commit()
@@ -165,7 +173,7 @@ class Store:
         if not isinstance(address, str) or not ADDRESS.match(address):
             raise ValueError("Invalid Bluetooth address")
         if level not in LEVELS:
-            raise ValueError("Choose beginner, experienced or demonstrator")
+            raise ValueError("Choose a valid course role")
         user = {"id": user_id_for(address), "name": clean_person_name(name), "level": level, "device": address,
                 "device_name": UNSAFE.sub("", str(device_name or ""))[:60]}
         self.db.execute("""INSERT INTO users(id,name,level,device,device_name) VALUES(:id,:name,:level,:device,:device_name)

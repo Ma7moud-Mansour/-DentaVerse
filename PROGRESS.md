@@ -667,3 +667,8 @@ Final pytest 310 passed and UI 7 passed. Browser suite 25 passed plus the correc
 ## Extend index-finger drawing time
 
 Raised the stroke limit from 4 to 10 seconds without changing release timing or pointer filtering. Backend pytest passed 345 tests including a slow Z and timeout boundary. Synthetic timing only.
+
+## Five coursework roles
+
+Studio now supports teacher assignments, individual learner answers, peer feedback, examiner scoring and coordinator release. Existing learner levels map to student, peer mentor and teacher. Examiner and coordinator use experienced guidance. A guest has no coursework. SQLite retains submissions. Server actions check the active role and workflow order. The shared local demo allows profile switching and self-selected enrollment roles, so this is for classroom simulation only. No institutional authentication or independent concurrent user sessions.
+Verification passed 348 pytest cases, 7 UI checks, production build and the targeted five-profile Chromium flow. Linked role mapping was tested with simulated identification only.

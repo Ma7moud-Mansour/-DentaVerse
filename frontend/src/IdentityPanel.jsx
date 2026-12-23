@@ -18,6 +18,8 @@ const LEVELS = [
   ["beginner", "Beginner"],
   ["experienced", "Experienced"],
   ["demonstrator", "Demonstrator"],
+  ["examiner", "Examiner"],
+  ["coordinator", "Course coordinator"],
 ];
 
 function Signal({ rssi }) {

@@ -76,10 +76,14 @@ const LAYERS = [
   ["dentin", "Dentin"],
   ["pulp", "Pulp"],
 ];
+import Coursework from "./Coursework";
+
 const PROFILES = [
   ["DV-STUDENT-01", "Beginning learner"],
   ["DV-STUDENT-02", "Experienced learner"],
   ["DV-TEACHER-01", "Teaching demonstrator"],
+  ["DV-EXAMINER-01", "Examiner"],
+  ["DV-COORD-01", "Course coordinator"],
 ];
 const tasksFor = (fdi) => [
   ["located", "Locate tooth " + fdi],
@@ -429,6 +433,8 @@ export default function App() {
                   </div>
                 </div>
               </div>
+              {state.course && <Coursework key={state.profile.id} course={state.course}
+                specimens={state.specimens} send={send} lang={lang} />}
               <section className="continue-section">
                 <div className="section-heading">
                   <h2>{t("studio.continuePractice")}</h2>
@@ -1474,7 +1480,7 @@ export default function App() {
                     <div>
                       <h3>Demo profiles</h3>
                       <p>
-                        Switch learning level without a phone, for example
+                        Switch course roles without a phone, for example
                         during a presentation.
                       </p>
                     </div>

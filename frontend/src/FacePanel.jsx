@@ -6,6 +6,8 @@ const LEVELS = [
   ["beginner", "Beginner", "2nd–3rd year"],
   ["experienced", "Experienced", "Final year"],
   ["demonstrator", "Demonstrator", "Teaching staff"],
+  ["examiner", "Examiner", "Grade submissions"],
+  ["coordinator", "Course coordinator", "Release results"],
 ];
 
 /** What the camera currently understands about the face in view. */

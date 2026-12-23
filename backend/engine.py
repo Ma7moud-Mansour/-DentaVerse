@@ -15,6 +15,7 @@ from backend.preview import validate_camera_image
 from backend.hands import validate_hands
 from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
+from backend import coursework
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
 from backend import learning_test
@@ -192,7 +193,7 @@ class Engine:
 
     def profiles(self) -> dict:
         """Built-in demo profiles plus learners linked to a Bluetooth device."""
-        linked = {u["id"]: {"id": u["id"], "name": u["name"], "level": u["level"], "device_name": u["device_name"],
+        linked = {u["id"]: {"id": u["id"], "name": u["name"], **coursework.profile(u["level"]), "device_name": u["device_name"],
                             "device": u["device"]} for u in self.store.users()}
         return {**PROFILES, **linked}
 
@@ -210,7 +211,7 @@ class Engine:
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
         state["learning_test"]["gain"] = self.store.learning_test_gain(self.state["profile"]["id"]) if self.state["profile"]["id"] != "guest" else None
-        return {**state, "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
+        return {**state, "course": coursework.view(self.store.db, state), "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
                 "users": users, "leaderboard": board, "content_items": self.store.content_items(), "specimens": specimen_catalog()}
 
     def worker_context(self) -> dict:
@@ -643,7 +644,9 @@ class Engine:
         manipulation = {"select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool"}
         if action in manipulation and s["paused"]:
             raise ValueError("Resume the retained scene before manipulating it")
-        if action == "navigate":
+        if action.startswith("course_"):
+            coursework.apply(self.store.db, self.state, action, payload)
+        elif action == "navigate":
             screen = payload.get("screen")
             if screen not in SCREENS:
                 raise ValueError("Unknown screen")
@@ -760,7 +763,7 @@ class Engine:
             if device is None:
                 raise ValueError("Choose a device from the latest Bluetooth discovery")
             if payload.get("level") not in LEVELS:
-                raise ValueError("Choose beginner, experienced or demonstrator")
+                raise ValueError("Choose a valid course role")
             user = self.store.link_device(device["id"], device["name"], payload.get("name"), payload["level"])
             device["user"] = {"id": user["id"], "name": user["name"], "level": user["level"]}
             if self.state["profile"]["id"] == user["id"]:
@@ -814,7 +817,7 @@ class Engine:
                 new, name, level = None, user["name"], user["level"]
             else:
                 if payload.get("level") not in LEVELS:
-                    raise ValueError("Choose beginner, experienced or demonstrator")
+                    raise ValueError("Choose a valid course role")
                 name, level = clean_person_name(payload.get("name")), payload["level"]
                 new = {"name": name, "level": level}
             save_photo = payload.get("save_photo") is True  # Explicit opt-in; absent/falsy never saves one.
