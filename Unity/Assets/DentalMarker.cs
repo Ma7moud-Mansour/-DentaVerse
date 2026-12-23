@@ -12,6 +12,7 @@ public sealed class DentalMarker : MonoBehaviour
 
     void Awake()
     {
+        if (!FindObjectOfType<VuforiaBehaviour>()) return; // Desktop preview has no ARCamera.
         display = GetComponent<DentalDisplay>();
         display.UseMarker(transform, false);
         VuforiaApplication.Instance.OnVuforiaStarted += CreateTarget;
@@ -33,6 +34,7 @@ public sealed class DentalMarker : MonoBehaviour
 
     void OnDestroy()
     {
+        if (!display) return;
         VuforiaApplication.Instance.OnVuforiaStarted -= CreateTarget;
         if (target) target.OnTargetStatusChanged -= Changed;
     }

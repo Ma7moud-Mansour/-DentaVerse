@@ -290,7 +290,8 @@ def unity_view(state: dict) -> dict:
         return {"visible": False}
     tooth = SPECIMENS[s["selected_tooth"]]
     return {"visible": True, "model": Path(tooth["model"]).stem, "mirror": tooth["mirror"],
-            "label": tooth["short_label"], "zoom": s["zoom"], **s["rotation"]}
+            "label": tooth["short_label"], "zoom": s["zoom"], **s["rotation"],
+            "layer": s["layer"] if tooth.get("layered") else "surface"}
 
 
 def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -> FastAPI:

@@ -87,7 +87,7 @@ public static class DentalSetup
     public static void Verify()
     {
         var models=Resources.LoadAll<GameObject>("Teeth");
-        if (models.Length!=7) throw new Exception($"Expected seven specimens, found {models.Length}");
+        if (models.Length!=8) throw new Exception($"Expected eight specimens, found {models.Length}");
         foreach (var model in models)
         {
             var root=DentalDisplay.Prepare(model);
@@ -101,6 +101,17 @@ public static class DentalSetup
             }
             if (Mathf.Abs(bounds.size.y-1f)>.001f || bounds.center.magnitude>.001f)
                 throw new Exception("Bad normalization on "+model.name);
+            if (model.name == "Tooth_36")
+            {
+                foreach (var layer in new[] { "enamel", "dentin", "pulp", "surface" })
+                {
+                    DentalDisplay.ApplyLayer(parts, layer);
+                    if (Array.FindAll(parts, r => r.enabled).Length != (layer == "surface" ? 2 : 1))
+                        throw new Exception("Missing tissue for " + layer);
+                }
+                if (Array.Find(parts, r => r.name == "T36_Enamel").bounds.center.y <= 0)
+                    throw new Exception("Inverted molar");
+            }
             Debug.Log("Checked specimen "+model.name+" "+bounds);
             UnityEngine.Object.DestroyImmediate(root);
         }

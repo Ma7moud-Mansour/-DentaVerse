@@ -21,7 +21,10 @@ from backend.protocol import Message
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("editor", type=Path)
-    editor = parser.parse_args().editor.resolve(strict=True)
+    parser.add_argument("--project", type=Path, default=ROOT/"Unity")
+    parser.add_argument("--render", action="store_true")
+    args = parser.parse_args()
+    editor = args.editor.resolve(strict=True)
     log = ROOT / ".review" / "unity-check.log"
     log.parent.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -38,7 +41,7 @@ def main():
                 time.sleep(.1)
             with connect("ws://127.0.0.1:8029/ws", origin="http://127.0.0.1:5174") as ws:
                 session = json.loads(ws.recv(timeout=5))["state"]["session"]["id"]
-                for action, payload in [("select_tooth", {"tooth": "canine_13"}), ("isolate", {}), ("zoom", {"value": 1.25})]:
+                for action, payload in [("select_tooth", {"tooth": "fdi_36"}), ("isolate", {}), ("zoom", {"value": 1.25})]:
                     event = Message(source="ui", type=action, session_id=session, payload=payload)
                     ws.send(event.model_dump_json())
                     while True:
@@ -47,12 +50,12 @@ def main():
                             raise RuntimeError(response)
                         if response.get("event_id") == str(event.event_id):
                             break
-            subprocess.run([str(editor), "-batchmode", "-nographics", "-projectPath", str(ROOT/"Unity"),
+            subprocess.run([str(editor), "-batchmode", *([] if args.render else ["-nographics"]), "-projectPath", str(args.project.resolve()),
                             "-executeMethod", "DentalPlayCheck.Run", "-logFile", str(log)],
-                           env=dict(os.environ, DV_UNITY_CHECK="1"), timeout=180, check=True)
+                           env=dict(os.environ, DV_UNITY_CHECK="1"), timeout=420, check=True)
             if "DENTAVERSE_PLAY_OK" not in log.read_text(encoding="utf8", errors="replace"):
                 raise RuntimeError("Missing Unity verification marker")
-            print("Unity Play Mode received the selected canine, mirror and zoom.")
+            print("Unity Play Mode received the left molar, tissues and zoom.")
         finally:
             server.should_exit = True
             thread.join(5)

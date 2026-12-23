@@ -12,8 +12,12 @@ def test_unity_projection_only_shares_visible_geometry():
         for tooth in SPECIMENS:
             state["session"].update(screen="workbench", isolated=True, selected_tooth=tooth)
             view = unity_view(state)
-            assert set(view) == {"visible", "model", "mirror", "label", "pitch", "yaw", "roll", "zoom"}
+            assert set(view) == {"visible", "model", "mirror", "label", "pitch", "yaw", "roll", "zoom", "layer"}
             assert view["visible"] and "/" not in view["model"]
+            state["session"]["layer"] = "pulp"
+            assert unity_view(state)["layer"] == ("pulp" if tooth == "fdi_36" else "surface")
+            if tooth == "fdi_36":
+                assert view["model"] == "Tooth_36" and not view["mirror"]
         state["gate"]["enabled"] = True
         assert not unity_view(state)["visible"]
         state["identity_source"] = "face"

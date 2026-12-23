@@ -648,3 +648,7 @@ Compared the supplied Phase_2_1 GLBs and all existing specimens in docs/fdi36/in
 ## Render authored FDI 36 tissues in the atlas, workbench and AR overlay
 
 Only fdi_36 changes geometry. Reused the existing lesson keys and fixed the tooth number, search, root guidance and false inside result at shell rims. Backend 309 passed. Production build and 7 UI tests passed. The dedicated browser flow passed including explorer contact and mirror placement. The synthetic AR exercise passed target loss and return on the new specimen. Physical accuracy remains unverified.
+
+## Synchronize FDI 36 layers with Unity and keep preview independent of ARCamera
+
+Unity 2022.3.62f3 compiled in a test copy with local Vuforia 10.19.3. All eight import checks passed. Play Mode received FDI 36 and 1.25 zoom, with a synthetic marker visibility pass. The local AR scene started Vuforia with a webcam and created DentaTarget. No printed target was presented. Physical pose and recovery remain open under EXTRA-UNITY-03. Existing local package, scene and license files remain uncommitted.

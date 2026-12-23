@@ -38,8 +38,33 @@ public static class DentalPlayCheck
         var pivot = GameObject.Find("DentaVerse/Specimen");
         if (!pivot || !pivot.GetComponentInChildren<Renderer>()) return;
         var t = pivot.transform;
-        if (!Mathf.Approximately(t.localScale.y, 1.25f) || t.localScale.x >= 0) return;
-        if (!t.GetChild(0).GetChild(0).name.StartsWith("maxillary_canine")) return;
+        if (!Mathf.Approximately(t.localScale.y, 1.25f) || t.localScale.x <= 0) return;
+        if (!t.GetChild(0).GetChild(0).name.StartsWith("Tooth_36")) return;
+        var parts = pivot.GetComponentsInChildren<Renderer>();
+        if (System.Array.FindAll(parts, r => r.enabled).Length != 2) return;
+        var folder = System.Environment.GetEnvironmentVariable("DV_SHOT");
+        if (!string.IsNullOrEmpty(folder))
+        {
+            var cam = Camera.main;
+            var target = RenderTexture.GetTemporary(800, 800, 24);
+            var previous = RenderTexture.active;
+            cam.targetTexture = target;
+            foreach (var layer in new[] { "surface", "pulp" })
+            {
+                DentalDisplay.ApplyLayer(parts, layer);
+                cam.Render();
+                RenderTexture.active = target;
+                var shot = new Texture2D(800, 800, TextureFormat.RGB24, false);
+                shot.ReadPixels(new Rect(0, 0, 800, 800), 0, 0);
+                shot.Apply();
+                System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, "unity-" + layer + ".png"), shot.EncodeToPNG());
+                Object.Destroy(shot);
+            }
+            DentalDisplay.ApplyLayer(parts, "surface");
+            cam.targetTexture = null;
+            RenderTexture.active = previous;
+            RenderTexture.ReleaseTemporary(target);
+        }
         var display = pivot.GetComponentInParent<DentalDisplay>();
         var marker = new GameObject("Synthetic marker").transform;
         display.UseMarker(marker, false);
@@ -55,7 +80,7 @@ public static class DentalPlayCheck
         }
         Debug.Log("Synthetic marker loss and recovery passed");
         SessionState.SetBool(Flag, false);
-        Debug.Log("DENTAVERSE_PLAY_OK selected canine, mirror and zoom received");
+        Debug.Log("DENTAVERSE_PLAY_OK left molar, tissues and zoom received");
         EditorApplication.Exit(0);
     }
 }

@@ -10,7 +10,7 @@ public sealed class DentalDisplay : MonoBehaviour
     public class View
     {
         public bool visible, mirror;
-        public string model, label;
+        public string model, label, layer;
         public float pitch, yaw, roll, zoom;
     }
 
@@ -24,7 +24,17 @@ public sealed class DentalDisplay : MonoBehaviour
         }
     }
     Transform pivot;
-    string current;
+    string current, activeLayer;
+    Renderer[] tissues;
+
+    public static void ApplyLayer(Renderer[] parts, string layer)
+    {
+        foreach (var part in parts)
+            part.enabled = layer == "surface"
+                ? part.name == "T36_Enamel" || part.name == "T36_Cementum"
+                : string.Equals(part.name, "T36_" + layer, StringComparison.OrdinalIgnoreCase);
+    }
+
     string message = "Connecting to DentaVerse";
     bool tracking, visible;
     public bool MarkerMode { get; private set; }
@@ -78,7 +88,7 @@ public sealed class DentalDisplay : MonoBehaviour
         var root = new GameObject("Crown aligned");
         var mesh = Instantiate(asset, root.transform, false);
         // glTFast converts handedness. Match the web viewer's crown-up rotation.
-        mesh.transform.localRotation = Quaternion.Euler(180, 180, 0) * mesh.transform.localRotation;
+        mesh.transform.localRotation = Quaternion.Euler(asset.name == "Tooth_36" ? 0 : 180, 180, 0) * mesh.transform.localRotation;
         var parts = root.GetComponentsInChildren<Renderer>();
         if (parts.Length == 0) throw new InvalidOperationException("Empty model");
         var bounds = parts[0].bounds;
@@ -100,6 +110,14 @@ public sealed class DentalDisplay : MonoBehaviour
             foreach (Transform child in pivot) Destroy(child.gameObject);
             next.transform.SetParent(pivot, false);
             current = view.model;
+            tissues = current == "Tooth_36" ? next.GetComponentsInChildren<Renderer>() : null;
+            activeLayer = null;
+        }
+        var layer = view.layer ?? "surface";
+        if (tissues != null && activeLayer != layer)
+        {
+            ApplyLayer(tissues, layer);
+            activeLayer = layer;
         }
         var size = Mathf.Clamp(view.zoom, .6f, 1.8f) * (MarkerMode ? .08f : 1f);
         pivot.localScale = new Vector3(view.mirror ? -size : size, size, size);
@@ -107,13 +125,13 @@ public sealed class DentalDisplay : MonoBehaviour
             * Quaternion.AngleAxis(-view.yaw, Vector3.up) * Quaternion.AngleAxis(view.roll, Vector3.forward);
         visible = true;
         pivot.gameObject.SetActive(!MarkerMode || tracking);
-        message = view.label + " / external surface";
+        message = view.label + " / " + (activeLayer ?? "external surface");
     }
 
     void OnGUI()
     {
         GUI.Box(new Rect(10,10,Mathf.Min(Screen.width - 20,540),62),
             (MarkerMode ? (tracking ? "Image tracked" : "Show printed target") : "Unity preview / no marker tracking")
-            + "\n" + message + "\nUniversity of Dundee, School of Dentistry · CC BY 4.0 · Anatomy review pending");
+            + "\n" + message + (tissues == null ? "\nUniversity of Dundee, School of Dentistry · CC BY 4.0" : "\nDentaVerse modeled tissues") + " · Anatomy review pending");
     }
 }
