@@ -28,6 +28,18 @@
 .face-status small {
   opacity: 0.7;
 }
+.face-photo-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.85rem;
+  opacity: 0.85;
+  margin: 8px 0;
+}
+.face-photo-consent input {
+  margin-top: 3px;
+  flex: none;
+}
 .face-enrol {
   display: grid;
   gap: 10px;

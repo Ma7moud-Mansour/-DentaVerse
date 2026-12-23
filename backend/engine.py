@@ -1,3 +1,4 @@
+import base64
 import copy
 import math
 import os
@@ -768,9 +769,10 @@ class Engine:
                     raise ValueError("Choose beginner, experienced or demonstrator")
                 name, level = clean_person_name(payload.get("name")), payload["level"]
                 new = {"name": name, "level": level}
-            self._enroll = {"user_id": user_id, "new": new, "samples": [], "last": -math.inf}
+            save_photo = payload.get("save_photo") is True  # Explicit opt-in; absent/falsy never saves one.
+            self._enroll = {"user_id": user_id, "new": new, "samples": [], "last": -math.inf, "save_photo": save_photo}
             self.state["face"]["enroll"] = {"user_id": user_id, "name": name, "level": level, "samples": 0,
-                                            "target": faceid.ENROLL_SAMPLES, "message": "Look at the camera"}
+                                            "target": faceid.ENROLL_SAMPLES, "message": "Look at the camera", "save_photo": save_photo}
             self.state["face"]["enrolled"] = None
         elif action == "face_cancel":
             self._enroll = None
@@ -1236,12 +1238,25 @@ class Engine:
         if enroll["new"] is not None:
             user_id = self.store.create_learner(enroll["new"]["name"], enroll["new"]["level"])["id"]
         self.store.save_face(user_id, mean, len(samples))
+        if enroll.get("save_photo"):
+            self._save_enrollment_photo(user_id)
         self._enroll = None
         self.state["face"]["enroll"] = None
-        self.state["face"]["enrolled"] = {"user_id": user_id, "name": view["name"]}
+        self.state["face"]["enrolled"] = {"user_id": user_id, "name": view["name"], "has_photo": self.store.has_enrollment_photo(user_id)}
         self._face_signed_out = None
         self._face_streak = (user_id, faceid.CONFIRMATIONS)
         self._face_sign_in(user_id)
+
+    def _save_enrollment_photo(self, user_id: str):
+        """Best-effort: a missing or stale frame (desktop worker; no browser preview open) just
+        means no photo gets saved -- face sign-in itself never depends on one existing.
+        pose["timestamp"] is wall-clock (set from the message), unlike the monotonic clock _face()
+        uses for its own timing, so freshness here is checked against time.time()."""
+        pose = self.state["vision"]["pose"]
+        image = pose.get("image") if pose else None
+        if not image or time.time() - pose["timestamp"] > 2.0:
+            return
+        self.store.save_enrollment_photo(user_id, base64.b64decode(image["data"]))
 
     def _face_sign_in(self, user_id: str):
         source = self.state["identity_source"]

@@ -70,6 +70,7 @@ export default function FacePanel({ state, send, connected = true, gate = false 
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [level, setLevel] = useState("beginner");
+  const [savePhoto, setSavePhoto] = useState(false);
   const ready = connected && state.workers.vision && face.available;
   const enroll = face.enroll;
   const current = users.find((u) => u.id === state.profile.id);
@@ -77,10 +78,18 @@ export default function FacePanel({ state, send, connected = true, gate = false 
 
   const start = () => {
     if (!name.trim()) return;
-    send("face_enroll", { name: name.trim(), level });
+    send("face_enroll", { name: name.trim(), level, save_photo: savePhoto });
     setAdding(false);
     setName("");
   };
+
+  const consentCheckbox = (
+    <label className="face-photo-consent">
+      <input type="checkbox" checked={savePhoto} onChange={(e) => setSavePhoto(e.target.checked)} />
+      Also save one snapshot from this enrolment to my profile (optional; face sign-in works the
+      same either way, from the face signature alone)
+    </label>
+  );
 
   return (
     <section className={`card face-panel ${gate ? "gate-face" : ""}`} aria-label="Face identification">
@@ -91,7 +100,8 @@ export default function FacePanel({ state, send, connected = true, gate = false 
           {!gate && (
             <p>
               Enrol once; afterwards the camera recognises you and opens your own workspace. Only a 128-number
-              face signature is stored on this laptop, never a picture.
+              face signature is stored by default, never a picture -- you can optionally keep one enrolment
+              snapshot too, and remove it at any time by forgetting your face.
             </p>
           )}
         </div>
@@ -114,7 +124,11 @@ export default function FacePanel({ state, send, connected = true, gate = false 
       ) : (
         <>
           <FaceStatus state={state} send={send} />
-          {face.enrolled && <p className="face-status ok">Face enrolled for {face.enrolled.name}.</p>}
+          {face.enrolled && (
+            <p className="face-status ok">
+              Face enrolled for {face.enrolled.name}.{face.enrolled.has_photo && " A snapshot was also saved to their profile."}
+            </p>
+          )}
           {adding ? (
             <div className="face-new">
               <label className="gate-field">
@@ -146,6 +160,7 @@ export default function FacePanel({ state, send, connected = true, gate = false 
                   </button>
                 ))}
               </div>
+              {consentCheckbox}
               <div className="button-row">
                 <button className="button gate-primary" onClick={start} disabled={!ready || !name.trim()}>
                   <ScanFace size={16} /> Look at the camera &amp; enrol
@@ -158,9 +173,12 @@ export default function FacePanel({ state, send, connected = true, gate = false 
           ) : (
             <div className="button-row">
               {current && !current.face && (
-                <button className="button" onClick={() => send("face_enroll", { user_id: current.id })} disabled={!ready}>
-                  <ScanFace size={16} /> Enrol my face
-                </button>
+                <>
+                  {consentCheckbox}
+                  <button className="button" onClick={() => send("face_enroll", { user_id: current.id, save_photo: savePhoto })} disabled={!ready}>
+                    <ScanFace size={16} /> Enrol my face
+                  </button>
+                </>
               )}
               <button className="button secondary" onClick={() => setAdding(true)} disabled={!ready}>
                 <UserPlus size={16} /> New learner? Register a face

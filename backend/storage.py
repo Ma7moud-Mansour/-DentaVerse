@@ -37,6 +37,10 @@ def clean_person_name(value) -> str:
 
 class Store:
     def __init__(self, path: str | Path):
+        # Photos (opt-in only, see save_enrollment_photo) live beside the database, never inside
+        # it -- an in-memory store (tests) has nowhere durable to put one, so photo saving is a
+        # silent no-op there rather than writing into the process's working directory.
+        self.photos_dir = None if str(path) == ":memory:" else Path(path).parent / "profile_photos"
         if str(path) != ":memory:":
             Path(path).parent.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(path)
@@ -130,6 +134,32 @@ class Store:
         if self.db.execute("DELETE FROM faces WHERE user_id=?", (user_id,)).rowcount != 1:
             raise ValueError("No face is enrolled for that learner")
         self.db.commit()
+        self.delete_enrollment_photo(user_id)
+
+    def _photo_path(self, user_id: str) -> Path | None:
+        if self.photos_dir is None or not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", user_id or ""):
+            return None
+        return self.photos_dir / f"{user_id}.jpg"
+
+    def save_enrollment_photo(self, user_id: str, jpeg_bytes: bytes) -> bool:
+        """One consented photo per learner, saved only after enrollment succeeds -- never a
+        requirement for face sign-in, which always works from the embedding alone. Returns False
+        (never raises) when there is nowhere durable to save it, e.g. an in-memory test store."""
+        path = self._photo_path(user_id)
+        if path is None:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(jpeg_bytes)
+        return True
+
+    def has_enrollment_photo(self, user_id: str) -> bool:
+        path = self._photo_path(user_id)
+        return path is not None and path.is_file()
+
+    def delete_enrollment_photo(self, user_id: str) -> None:
+        path = self._photo_path(user_id)
+        if path is not None and path.is_file():
+            path.unlink()
 
     def link_device(self, address: str, device_name: str, name: str, level: str) -> dict:
         if not isinstance(address, str) or not ADDRESS.match(address):
