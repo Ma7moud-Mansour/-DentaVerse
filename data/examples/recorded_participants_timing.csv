@@ -1,0 +1,21 @@
+user,trial,condition,seconds
+Ahmed,1,object,6.533
+Ahmed,1,mediapipe,9.911
+Ahmed,2,object,5.262
+Ahmed,2,mediapipe,7.665
+Mahmoud,1,object,5.534
+Mahmoud,1,mediapipe,8.322
+Mahmoud,2,object,6.351
+Mahmoud,2,mediapipe,7.865
+Jana,1,object,5.43
+Jana,1,mediapipe,9.125
+Jana,2,object,6.724
+Jana,2,mediapipe,8.771
+Omar Hesham,1,object,4.846
+Omar Hesham,1,mediapipe,9.901
+Omar Hesham,2,object,5.855
+Omar Hesham,2,mediapipe,7.627
+Omar Ashraf,1,object,6.729
+Omar Ashraf,1,mediapipe,10.923
+Omar Ashraf,2,object,6.431
+Omar Ashraf,2,mediapipe,10.56
