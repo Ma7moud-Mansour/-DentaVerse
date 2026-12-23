@@ -1,6 +1,8 @@
 """Local YOLOv8 + ByteTrack; publish a stable, mirrored object target for AR and $1."""
 from pathlib import Path
 
+from backend import aruco
+
 CONFIDENCE_THRESHOLD = 0.4
 
 
@@ -30,18 +32,21 @@ class ObjectDetector:
             if label == 'person':
                 continue
             x1, y1, x2, y2 = (float(v) for v in boxes.xyxy[i].tolist())
-            choices.append({'label': label, 'confidence': round(float(boxes.conf[i]), 3),
+            choices.append(({'label': label, 'confidence': round(float(boxes.conf[i]), 3),
                             'cx': round(1-(x1+x2)/2/width, 4), 'cy': round((y1+y2)/2/height, 4),
-                            'w': round((x2-x1)/width, 4), 'h': round((y2-y1)/height, 4), 'track_id': int(raw_id)})
+                            'w': round((x2-x1)/width, 4), 'h': round((y2-y1)/height, 4), 'track_id': int(raw_id)},
+                            (x1, y1, x2, y2)))
         if not choices:
             self._misses += 1
             if self._misses >= 5:
                 self._target = None
             return None
-        current = next((c for c in choices if c['track_id'] == self._target), None)
+        current, box = next(((c, b) for c, b in choices if c['track_id'] == self._target), (None, None))
         if current is None and self._target is not None and self._misses < 5:
             self._misses += 1
             return None
-        current = current or max(choices, key=lambda c: c['confidence'])
+        if current is None:
+            current, box = max(choices, key=lambda pair: pair[0]['confidence'])
         self._target, self._misses = current['track_id'], 0
+        current['angle'] = aruco.detect_angle(frame, box)
         return current

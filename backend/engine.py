@@ -94,7 +94,9 @@ class Engine:
             "capabilities": {"source": "none", "yolo": False, "face_id": False, "expression": False, "gaze": False},
             "object_control": {"capturing": False, "name": None, "points": 0, "counts": self._object_library.counts, "error": None},
             "screen_gaze": self.gaze_calibration.snapshot(time.monotonic()),
-            "learning_test": {"questions": learning_test.public_questions(), "pre": None, "post": None}}
+            "learning_test": {"questions": learning_test.public_questions(), "pre": None, "post": None},
+            "object_rotate": {"phase": "off", "message": "Switch to Object mode to rotate the specimen by turning the tracked prop"}}
+        self._object_rotate_last_angle = None
         self.hand_controller = HandControl()
         self._warning_tracker = WarningTracker(self.state["warning"]["mode"])
         self._warning_key = None
@@ -162,7 +164,7 @@ class Engine:
             s["hand_response"] = number(s["hand_response"], .25, 1.25)
             s["tool_position"] = {k: number(s["tool_position"].get(k, 0), -1, 1) for k in ("x", "y", "z")}
             s["tool_rotation"] = {k: number(s["tool_rotation"].get(k, 0), -180, 180) for k in ("yaw", "pitch", "roll")}
-            if s["layer"] not in LAYERS or s["tool"] not in TOOL_KINDS or s["mode"] not in {"manual", "gesture", "hand"}:
+            if s["layer"] not in LAYERS or s["tool"] not in TOOL_KINDS or s["mode"] not in {"manual", "gesture", "hand", "object"}:
                 raise ValueError("Invalid saved controls")
             if not isinstance(s["checkpoints"], list) or len(s["checkpoints"]) > 3 or any(p not in {"located", "inspected", "mirror_placed"} for p in s["checkpoints"]):
                 raise ValueError("Invalid saved checkpoints")
@@ -280,6 +282,43 @@ class Engine:
         # A few milliseconds ahead is not a camera outage; larger clock errors
         # remain invalid, and the stale-frame deadline stays at 0.8 seconds.
         return self.state["workers"]["vision"] and pose and pose["hand_tracking"] and pose["control_epoch"] is not None and -0.05 <= time.time() - pose["timestamp"] <= 0.8
+
+    def _object_camera_ready(self):
+        pose = self.state["vision"]["pose"]
+        return self.state["workers"]["vision"] and bool(pose) and bool(pose.get("object_sensing")) and -0.05 <= time.time() - pose["timestamp"] <= 0.8
+
+    def _apply_object_rotation(self, obj):
+        """Mode 'object': turning the tracked physical prop rotates the specimen the same way a
+        hand pinch-rotate does, using the prop's own ArUco-marker heading (see backend/aruco.py)
+        rather than its position. Guards mirror _apply_hand_frame's: paused/wrong screen/gaze
+        calibration/an in-progress $1 capture all take priority, same reasons as for hands."""
+        s = self.state["session"]
+        if s["mode"] != "object":
+            self.state["object_rotate"] = {"phase": "off", "message": "Switch to Object mode to rotate the specimen by turning the tracked prop"}
+            self._object_rotate_last_angle = None
+        elif s["paused"]:
+            self.state["object_rotate"] = {"phase": "paused", "message": "Scene paused · resume to continue"}
+            self._object_rotate_last_angle = None
+        elif s["screen"] != "workbench" or not s["isolated"]:
+            self.state["object_rotate"] = {"phase": "waiting", "message": "Open a specimen to rotate it with the tracked prop"}
+            self._object_rotate_last_angle = None
+        elif self.gaze_calibration.active:
+            self.state["object_rotate"] = {"phase": "waiting", "message": "Finish gaze calibration before controlling the scene"}
+            self._object_rotate_last_angle = None
+        elif self._object_capture is not None:
+            self.state["object_rotate"] = {"phase": "waiting", "message": "Finish the object gesture before rotating the scene with the prop"}
+            self._object_rotate_last_angle = None
+        elif obj is None or obj.get("angle") is None:
+            self.state["object_rotate"] = {"phase": "waiting", "message": "Show the marked side of the prop to the camera"}
+            self._object_rotate_last_angle = None
+        else:
+            angle = obj["angle"]
+            if self._object_rotate_last_angle is not None:
+                # Shortest signed angular path, so crossing the 0/360 wrap never causes a 359-degree jump.
+                delta = (angle - self._object_rotate_last_angle + 180) % 360 - 180
+                s["rotation"]["yaw"] = ((s["rotation"]["yaw"] + delta + 180) % 360) - 180
+            self._object_rotate_last_angle = angle
+            self.state["object_rotate"] = {"phase": "active", "message": "Turning the prop rotates the specimen"}
 
     def expire_hand_tracking(self):
         s = self.state["session"]
@@ -531,6 +570,12 @@ class Engine:
                             self._clear_object_capture("Capture exceeded 12 seconds; try a shorter stroke")
                     else:
                         self._clear_object_capture("Object lost or changed; capture cancelled")
+            else:
+                obj = None
+            # Called every frame (not only while object_sensing is true), same as _apply_hand_frame,
+            # so a dropped or never-loaded YOLO detector resets object_rotate's own status instead
+            # of leaving it stuck on whatever it last showed.
+            self._apply_object_rotation(obj)
             attention_after = (self.state["screen_gaze"]["ready"], bool((self.state["screen_gaze"].get("heatmap") or {}).get("distracted")))
             changed = attention_before != attention_after or context_before != (
                 self.state["context"],
@@ -676,12 +721,14 @@ class Engine:
             s["gesture_epoch"] += 1
         elif action == "set_mode":
             mode = payload.get("mode")
-            if mode not in {"manual", "gesture", "hand"}:
+            if mode not in {"manual", "gesture", "hand", "object"}:
                 raise ValueError("Unknown input mode")
             if mode == "hand" and not self._hand_camera_ready():
                 raise ValueError("Start the camera and wait for live hand tracking first")
             if mode == "gesture" and (self.state["tracking"] != "ready" or not self.state["vision"]["calibrated"] or not self.state["workers"]["vision"]):
                 raise ValueError("Connect the camera worker and complete calibration first")
+            if mode == "object" and not self._object_camera_ready():
+                raise ValueError("Connect a camera worker whose YOLO object detector is loaded first")
             s["mode"] = mode
             s["gesture_epoch"] += 1
         elif action == "warning_mode":
@@ -1324,7 +1371,10 @@ class Engine:
                 raise ValueError("Invalid detected-object summary")
             obj = {"label": obj["label"][:40], "confidence": number(obj.get("confidence"), 0, 1),
                 "cx": number(obj.get("cx"), 0, 1), "cy": number(obj.get("cy"), 0, 1),
-                "w": number(obj.get("w"), 0, 1), "h": number(obj.get("h"), 0, 1), "track_id": obj["track_id"]}
+                "w": number(obj.get("w"), 0, 1), "h": number(obj.get("h"), 0, 1), "track_id": obj["track_id"],
+                # Heading from an ArUco marker on the prop (backend/aruco.py); None when no marker
+                # is visible this frame -- YOLO's axis-aligned box alone carries no rotation.
+                "angle": None if obj.get("angle") is None else number(obj["angle"], 0, 360)}
         return {"wave": wave, "draw": draw, "faces": faces, "expression": expression, "expression_sensing": "expression" in p,
             "gaze": gaze, "object": obj, "object_sensing": "object" in p, "landmarks": landmarks, "trail": path, "capture_points": count,
             "capture_elapsed": number(p.get("capture_elapsed", 0), 0, 9), "timestamp": message.timestamp,

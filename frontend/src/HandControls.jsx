@@ -1,4 +1,4 @@
-import { Camera, Hand, MousePointer2 } from "lucide-react";
+import { Camera, Hand, MousePointer2, RotateCw } from "lucide-react";
 import { useLanguage } from "./i18n.jsx";
 
 const WAVE_MESSAGES = {
@@ -17,6 +17,8 @@ export default function HandControls({ state, send, blocked, go }) {
   const { t } = useLanguage();
   const active = state.session.mode === "hand";
   const ready = state.workers.vision && state.vision.pose?.hand_tracking;
+  const objectActive = state.session.mode === "object";
+  const objectReady = state.workers.vision && state.vision.pose?.object_sensing;
   const wave = state.vision.pose?.wave;
   return (
     <section
@@ -42,6 +44,27 @@ export default function HandControls({ state, send, blocked, go }) {
         {active ? <MousePointer2 size={14} /> : <Hand size={14} />}{" "}
         {active ? t("hand.useMouse") : t("hand.enableHand")}
       </button>
+      <button
+        className="button secondary"
+        disabled={blocked || !state.vision.pose || (!objectActive && !objectReady)}
+        onClick={() =>
+          send("set_mode", { mode: objectActive ? "manual" : "object" })
+        }
+      >
+        {objectActive ? <MousePointer2 size={14} /> : <RotateCw size={14} />}{" "}
+        {objectActive
+          ? "Use mouse/hand instead"
+          : "Rotate with a tracked physical object"}
+      </button>
+      {objectActive && (
+        <p
+          className="hand-control-feedback"
+          role="status"
+          aria-label="Object rotation feedback"
+        >
+          {state.object_rotate?.message}
+        </p>
+      )}
       <p
         className="hand-control-feedback"
         role="status"

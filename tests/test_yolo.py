@@ -44,6 +44,21 @@ def test_person_is_not_used_as_a_prop():
     assert d.detect(np.zeros((480,640,3),dtype=np.uint8)) is None
 
 
+def test_detected_box_gets_an_aruco_angle_when_a_marker_is_inside_it():
+    from test_aruco import marker_frame
+    frame = marker_frame(angle_deg=90, canvas=640)
+    # The box must be in (width=640, height=640) pixel space, matching the real frame; the result()
+    # helper's coords are only used to build boxes.xyxy, independent of the actual frame contents.
+    d = detector(result(coords=((140, 140, 340, 340),)))
+    out = d.detect(frame)
+    assert out['angle'] is not None and min(abs(out['angle'] - 90), 360 - abs(out['angle'] - 90)) < 5
+
+
+def test_no_marker_in_box_leaves_angle_none():
+    d = detector(result())
+    assert d.detect(np.zeros((480, 640, 3), dtype=np.uint8))['angle'] is None
+
+
 def test_occluded_target_is_not_immediately_replaced_by_a_different_prop():
     d=detector(result())
     frame=np.zeros((480,640,3),dtype=np.uint8)
