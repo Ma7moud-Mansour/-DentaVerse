@@ -16,6 +16,7 @@ from backend.hand_control import HandControl
 from backend.wave import RightWave, WAVE_PHASES, open_wave_palm
 from backend.storage import LEVELS, PROFILES, Store, clean_person_name
 from backend import faceid
+from backend import learning_test
 from backend.gaze import GazeCalibration
 from backend.expression import EMOTIONS, ExpressionTracker, validate as validate_expression
 from backend.warnings_engine import MODES as WARNING_MODES, WarningTracker
@@ -91,7 +92,8 @@ class Engine:
             "last_gesture": None, "events": [],
             "capabilities": {"source": "none", "yolo": False, "face_id": False, "expression": False, "gaze": False},
             "object_control": {"capturing": False, "name": None, "points": 0, "counts": self._object_library.counts, "error": None},
-            "screen_gaze": self.gaze_calibration.snapshot(time.monotonic())}
+            "screen_gaze": self.gaze_calibration.snapshot(time.monotonic()),
+            "learning_test": {"questions": learning_test.public_questions(), "pre": None, "post": None}}
         self.hand_controller = HandControl()
         self._warning_tracker = WarningTracker(self.state["warning"]["mode"])
         self._warning_key = None
@@ -204,6 +206,7 @@ class Engine:
         board = [{**row, "name": profiles.get(row["user_id"], {"name": "Former learner"})["name"]} for row in self.store.leaderboard()]
         state = copy.deepcopy(self.state)
         state["profile"].pop("device", None)
+        state["learning_test"]["gain"] = self.store.learning_test_gain(self.state["profile"]["id"]) if self.state["profile"]["id"] != "guest" else None
         return {**state, "content": content_for(self.state, store=self.store), "journal": self.store.journal(self.state["profile"]["id"]),
                 "users": users, "leaderboard": board, "content_items": self.store.content_items(), "specimens": specimen_catalog()}
 
@@ -873,6 +876,18 @@ class Engine:
             if self.state["profile"]["id"] == "guest":
                 raise ValueError("Identify a learner to keep quiz results")
             self.store.save_quiz(self.state["profile"]["id"], score, total, seconds, self.state["profile"]["level"])
+        elif action == "learning_test_submit":
+            # Graded here, server-side, from the fixed question bank -- a client cannot edit its
+            # own score before it is recorded. Kept in its own CSV, separate from task-timing data,
+            # per the study protocol: speed and learning outcomes are not the same measurement.
+            phase = payload.get("phase")
+            if phase not in {"pre", "post"}:
+                raise ValueError("phase must be 'pre' or 'post'")
+            if self.state["profile"]["id"] == "guest":
+                raise ValueError("Identify a learner to keep a learning-test result")
+            result = learning_test.grade(payload.get("answers"))
+            self.store.save_learning_test(self.state["profile"]["id"], phase, result["score"], result["total"])
+            self.state["learning_test"][phase] = result
         elif action == "narrate_done":
             self.state["narration"] = None
         elif action in {"draw_record", "draw_cancel"}:

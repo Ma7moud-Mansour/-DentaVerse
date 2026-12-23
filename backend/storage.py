@@ -67,6 +67,12 @@ class Store:
         self.db.execute("""CREATE TABLE IF NOT EXISTS quiz_results (
             id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL,
             seconds REAL NOT NULL, level TEXT NOT NULL, taken_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        # Server-graded learning pre/post test results -- kept apart from quiz_results (a timed,
+        # client-reported practice score) and from the study's task-timing CSV, since task speed
+        # and learning gain are different measurements.
+        self.db.execute("""CREATE TABLE IF NOT EXISTS learning_test_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, phase TEXT NOT NULL CHECK(phase IN ('pre','post')),
+            score INTEGER NOT NULL, total INTEGER NOT NULL, taken_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
         # Editable content for a (context, layer) pair; overrides backend/context.py's built-in text when present.
         self.db.execute("""CREATE TABLE IF NOT EXISTS content_items (
             id INTEGER PRIMARY KEY AUTOINCREMENT, context TEXT NOT NULL, layer TEXT NOT NULL,
@@ -147,6 +153,23 @@ class Store:
         self.db.execute("INSERT INTO quiz_results(user_id,score,total,seconds,level) VALUES(?,?,?,?,?)",
                         (user_id, score, total, round(seconds, 1), level))
         self.db.commit()
+
+    def save_learning_test(self, user_id: str, phase: str, score: int, total: int) -> None:
+        self.db.execute("INSERT INTO learning_test_results(user_id,phase,score,total) VALUES(?,?,?,?)",
+                        (user_id, phase, score, total))
+        self.db.commit()
+
+    def learning_test_gain(self, user_id: str) -> dict | None:
+        """This learner's most recent pre and post scores and the gain between them, or None if
+        either phase is still missing."""
+        rows = {r["phase"]: r for r in self.db.execute(
+            """SELECT phase, score, total FROM learning_test_results WHERE user_id=? AND id IN (
+                SELECT MAX(id) FROM learning_test_results WHERE user_id=? GROUP BY phase)""",
+            (user_id, user_id)).fetchall()}
+        if "pre" not in rows or "post" not in rows:
+            return None
+        return {"pre": rows["pre"]["score"], "post": rows["post"]["score"], "total": rows["pre"]["total"],
+                "gain": rows["post"]["score"] - rows["pre"]["score"]}
 
     def quiz_history(self, user_id: str, limit: int = 50) -> list[dict]:
         """Every quiz attempt for one learner, most recent first."""
