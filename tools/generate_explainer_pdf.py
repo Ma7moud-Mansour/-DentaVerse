@@ -82,11 +82,11 @@ PHASE_IV = [
      "A 3x3 grid built from the last 60 gaze samples; a banner appears if the learner's gaze drifts off the specimen.",
      "Heatmap is session-local (last 60 samples), not a persisted long-term map -- say so if asked."),
     ("P4-09 Record Experiments, 5 users (1) -- NOT DONE", "docs/user-study-protocol.md, tools/run_user_study.py", "OUT = data/user_study.csv",
-     "Protocol + a real stopwatch script are ready; actual data from 5 real participants has not been collected yet. No automated substitute is acceptable here.",
-     "Be direct: infrastructure done, humans not yet run. The --example runs (ANOVA and the learning test) are a labelled 7-participant software walkthrough, not a substitute."),
+     "Protocol + a real stopwatch script are ready; real data from 5 real people has not been collected into data/user_study.csv yet. No automated substitute is acceptable here.",
+     "Be direct: infrastructure done, nobody run yet. The --example flag (ANOVA and the learning test) only runs a numeric dry run of the pipeline from invented placeholder numbers in data/examples/ -- it never touches data/user_study.csv, so once real sessions land there this placeholder run stops being relevant, it does not get relabelled."),
     ("P4-10 Results via ANOVA (2)", "tools/analyze_experiment.py", "repeated-measures ANOVA (F = paired t squared)",
-     "A real repeated-measures ANOVA across the two within-participant conditions, run on synthetic timing data until P4-09 lands, clearly labelled as not real human data.",
-     "Pipeline is proven correct; only the input data is currently synthetic (now 7 synthetic participants, matching the planned study size, via --example)."),
+     "A real repeated-measures ANOVA across the two within-participant conditions. Run with --csv data/user_study.csv once that file holds real sessions; run with --example only as a pipeline dry run on invented numbers from data/examples/synthetic_timing.csv.",
+     "Pipeline is proven correct on real numbers either way; only today's --example input is placeholder, and it lives in a separate file from where real data will go, so adding real data never overwrites or gets mixed with it."),
     ("P4-11 Heuristic Evaluation (1)", "docs/heuristic-evaluation.md", "-",
      "A real walkthrough of the actual shipped UI against Nielsen's 10 usability heuristics, each finding rated by severity.",
      "Pick 1-2 findings from the doc to discuss as self-critique."),
@@ -111,6 +111,38 @@ ANTICIPATED = [
     ("ByteTrack object tracking", "backend/yolo.py:21 (tracker='bytetrack.yaml')",
      "A real ByteTrack tracker, not just nearest-centroid matching, keeps one stable track_id on the prop across brief occlusions.",
      "If asked why tracking survived occlusion better than a naive version would: ByteTrack, not nearest-centroid matching."),
+]
+
+# Results the dean would want to see that are NOT visible on the live website itself -- where to
+# find each one in the repo, and why it is worth opening.
+WHERE_RESULTS = [
+    ("Rubric self-scorecard", "deliverables/rubric-scorecard.pdf",
+     "A generated PDF that cross-checks every rubric line against real test runs and real code paths -- not a memory-based estimate.",
+     "Hand this over first; it is the one-page version of everything in this explainer."),
+    ("ANOVA timing report", "data/exports/experiment_report.html (real data) or data/exports/SYNTHETIC_EXAMPLE.html (--example)",
+     "Printable HTML report from tools/analyze_experiment.py: per-participant table, bar chart, F/p/eta-squared, confidence interval.",
+     "Open it live and print to PDF in front of the dean -- it is generated, not hand-written, and regenerates the moment real data lands in data/user_study.csv."),
+    ("Pre/post learning-test gain", "tools/learning_results.py --example (or --csv data/learning_results.csv)",
+     "Per-participant pre/post scores and the mean learning gain, printed to the terminal; not yet a saved file since no real sessions exist.",
+     "Run it live if asked how learning itself (not just speed) is measured."),
+    ("Heuristic evaluation", "docs/heuristic-evaluation.md",
+     "A written expert walkthrough of the shipped UI against Nielsen's 10 heuristics, each finding rated by severity.",
+     "Pick 1-2 findings to discuss as self-critique -- proves real reflection, not a rubber stamp."),
+    ("User study protocol", "docs/user-study-protocol.md, tools/run_user_study.py",
+     "The exact steps, timing script and consent language planned for the real 5-person study.",
+     "Shows the study is designed and ready, even though it has not been run yet."),
+    ("Requirements coverage map", "docs/REQUIREMENTS_COVERAGE.md",
+     "A living checklist mapping every requirement from the team's own spec to the code and test that proves it.",
+     "The most detailed, most current source -- newer than this PDF if the two ever disagree."),
+    ("PACT analysis, scenarios, survey", "docs/requirements.md, docs/scenarios.md, docs/research/",
+     "The Phase II design documents: People/Activities/Contexts/Technologies, written user journeys, and the 12-question survey instrument.",
+     "Needed if asked to trace a design decision back to its original justification."),
+    ("Editable Figma file", "the Figma link in deliverables/.../design-spec.json",
+     "A real, separately-editable Figma file (17 frames) built to match the shipped frontend exactly.",
+     "Open it live in a browser tab to show it is not a flat image export."),
+    ("ArUco marker setup", "docs/aruco-marker-setup.md",
+     "How to print and place the physical marker, and what the software does and does not yet verify about it.",
+     "If asked about the physical-object rotation feature's hardware side specifically."),
 ]
 
 
@@ -167,11 +199,11 @@ PHASE_IV_AR = [
      "شبكة 3x3 مبنية من آخر 60 عينة نظر؛ بانر بيظهر لو نظر المتعلم شرد عن العينة فترة طويلة.",
      "وضح ده لو اتسأل -- الـ heatmap محلية للجلسة (آخر 60 عينة بس) مش خريطة طويلة المدى."),
     ("P4-09 Record Experiments, 5 users (1) -- ناقص", "docs/user-study-protocol.md, tools/run_user_study.py", "OUT = data/user_study.csv",
-     "البروتوكول وسكربت التوقيت الحقيقي جاهزين؛ بس البيانات الفعلية من 5 أشخاص حقيقيين لسه ما اتجمعتش. مفيش بديل آلي مقبول هنا.",
-     "كن صريح: البنية التحتية خلصت، الناس لسه ما جربوش. تشغيل --example (الـ ANOVA واختبار التعلم) simulation كامل بـ 7 مشاركين وهميين، مش بديل."),
+     "البروتوكول وسكربت التوقيت الحقيقي جاهزين؛ بس البيانات الفعلية من 5 أشخاص حقيقيين لسه ما اتسجلتش في data/user_study.csv. مفيش بديل آلي مقبول هنا.",
+     "كن صريح: البنية التحتية خلصت، حد لسه ما جربش. خيار --example بيشغل أرقام تجريبية مُختَرَعة من data/examples/ لاختبار الـ pipeline بس -- مابيلمسش data/user_study.csv خالص، فلما الجلسات الحقيقية تتسجل هناك، التشغيل التجريبي ده يبقى مش متعلق بالموضوع، مش إنه بيتسمى حقيقي."),
     ("P4-10 Results via ANOVA (2)", "tools/analyze_experiment.py", "repeated-measures ANOVA (F = paired t تربيع)",
-     "ANOVA حقيقي بتصميم repeated-measures عبر الحالتين، بيشتغل على بيانات توقيت صناعية لحد ما P4-09 يخلص، موسوم بوضوح إنها مش بيانات بشرية حقيقية.",
-     "الـ pipeline مثبت وصحيح؛ البيانات بس هي اللي صناعية حاليا (7 مشاركين وهميين دلوقتي، بنفس حجم الدراسة المخطط لها، عن طريق --example)."),
+     "ANOVA حقيقي بتصميم repeated-measures عبر الحالتين. يتشغل بـ --csv data/user_study.csv لما الملف ده يبقى فيه جلسات حقيقية، أو بـ --example كتجربة أرقام مُختَرَعة من data/examples/synthetic_timing.csv بس.",
+     "الـ pipeline مثبت وصحيح على أي أرقام حقيقية؛ المدخل التجريبي النهاردة بس هو اللي مُختَرَع، وعايش في ملف منفصل تماما عن مكان البيانات الحقيقية، فإضافة بيانات حقيقية مش هتختلط بيه خالص."),
     ("P4-11 Heuristic Evaluation (1)", "docs/heuristic-evaluation.md", "-",
      "مراجعة حقيقية للواجهة الفعلية المنفذة مقابل معايير نيلسن العشرة، كل ملاحظة ليها درجة خطورة.",
      "اختار ملاحظة أو اتنين من الملف للنقاش كنقد ذاتي."),
@@ -198,6 +230,36 @@ ANTICIPATED_AR = [
      "لو اتسأل ليه التتبع فضل شغال مع الحجب المؤقت: ByteTrack، مش مطابقة أقرب مركز."),
 ]
 
+WHERE_RESULTS_AR = [
+    ("كشف درجات الروبريك الذاتي", "deliverables/rubric-scorecard.pdf",
+     "PDF مولد بيتأكد من كل بند في الروبريك مقابل تشغيل اختبارات حقيقي وكود حقيقي -- مش تقدير من الذاكرة.",
+     "وريه الأول؛ ده النسخة من صفحة واحدة لكل اللي في الملف ده."),
+    ("تقرير ANOVA للتوقيت", "data/exports/experiment_report.html (بيانات حقيقية) أو data/exports/SYNTHETIC_EXAMPLE.html (‏--example)",
+     "تقرير HTML قابل للطباعة من tools/analyze_experiment.py: جدول لكل مشارك، رسم أعمدة، F وp وeta-squared، ومجال ثقة.",
+     "افتحه لايف واطبعه PDF قدام الدكتور -- ده متولد مش مكتوب يدوي، وبيتجدد لحظة ما بيانات حقيقية تتسجل في data/user_study.csv."),
+    ("فرق اختبار التعلم قبل/بعد", "tools/learning_results.py --example (أو --csv data/learning_results.csv)",
+     "درجات قبل/بعد لكل مشارك ومتوسط الفرق، بيتطبع في التيرمينال؛ لسه مافيش ملف محفوظ لأن مفيش جلسات حقيقية.",
+     "شغله لايف لو اتسأل إزاي بنقيس التعلم نفسه مش مجرد السرعة."),
+    ("التقييم الاستكشافي (Heuristic)", "docs/heuristic-evaluation.md",
+     "مراجعة خبير مكتوبة للواجهة الفعلية المنفذة مقابل معايير نيلسن العشرة، كل ملاحظة ليها درجة خطورة.",
+     "اختار ملاحظة أو اتنين للنقاش كنقد ذاتي -- بيوضح تفكير حقيقي مش ختم موافقة."),
+    ("بروتوكول دراسة المستخدمين", "docs/user-study-protocol.md, tools/run_user_study.py",
+     "الخطوات بالظبط وسكربت التوقيت ونص الموافقة المخطط لهم لدراسة الـ 5 أشخاص الحقيقية.",
+     "بيوضح إن الدراسة مصممة وجاهزة، حتى لو لسه ما اتعملتش."),
+    ("خريطة تغطية المتطلبات", "docs/REQUIREMENTS_COVERAGE.md",
+     "قايمة حية بتربط كل متطلب من سبيك الفريق بالكود والاختبار اللي بيثبته.",
+     "أكتر مصدر تفصيلي ومحدّث -- أحدث من الملف ده لو الاتنين اختلفوا يوما."),
+    ("تحليل PACT والسيناريوهات والاستبيان", "docs/requirements.md, docs/scenarios.md, docs/research/",
+     "مستندات تصميم Phase II: تحليل People/Activities/Contexts/Technologies، رحلات مستخدم مكتوبة، واستبيان الـ 12 سؤال.",
+     "محتاجها لو اتسأل تتبع قرار تصميمي لسببه الأصلي."),
+    ("ملف Figma قابل للتعديل", "رابط Figma في deliverables/.../design-spec.json",
+     "ملف Figma حقيقي قابل للتعديل لوحده (17 إطار) مبني يطابق الموقع المنفذ تماما.",
+     "افتحه لايف في تاب متصفح عشان تورّي إنه مش صورة مسطحة مُصدَّرة."),
+    ("إعداد علامة ArUco", "docs/aruco-marker-setup.md",
+     "إزاي تطبع وتحط العلامة الفيزيائية، وإيه اللي البرنامج أكده وإيه اللي لسه ما أكدهوش عنها.",
+     "لو اتسأل عن الجانب الهاردوير لميزة دوران الجسم الفيزيائي تحديدا."),
+]
+
 
 def shape(text, rtl):
     return get_display(arabic_reshaper.reshape(text)) if rtl else text
@@ -207,18 +269,26 @@ def cell_style(font, rtl):
     return ParagraphStyle("c", fontName=font, fontSize=8, leading=10, alignment=2 if rtl else 0)
 
 
-def make_table(data, col_widths, font, rtl):
+def header_style(font, rtl):
+    return ParagraphStyle("hc", fontName=font, fontSize=8, leading=10, alignment=2 if rtl else 0,
+                           textColor=colors.white)
+
+
+def make_table(data, col_widths, font, rtl, column_headers):
     style = cell_style(font, rtl)
-    rows = [[Paragraph(shape(c, rtl), style) for c in row] for row in data]
-    t = Table(rows, colWidths=col_widths, repeatRows=0)
+    hstyle = header_style(font, rtl)
+    rows = [[Paragraph(shape(c, rtl), hstyle) for c in column_headers]]
+    rows += [[Paragraph(shape(c, rtl), style) for c in row] for row in data]
+    t = Table(rows, colWidths=col_widths, repeatRows=1)
     table_style = [
         ("GRID", (0, 0), (-1, -1), 0.5, colors.HexColor("#CCCCCC")),
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("ROWBACKGROUNDS", (0, 0), (-1, -1), [colors.white, ROW_BG]),
+        ("BACKGROUND", (0, 0), (-1, 0), HEAD_COLOR),
+        ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, ROW_BG]),
         ("LEFTPADDING", (0, 0), (-1, -1), 5), ("RIGHTPADDING", (0, 0), (-1, -1), 5),
         ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
     ]
-    for i, row in enumerate(data):
+    for i, row in enumerate(data, start=1):
         if "NOT DONE" in row[0] or "\u0646\u0627\u0642\u0635" in row[0]:
             table_style.append(("BACKGROUND", (0, i), (-1, i), NOTDONE_BG))
     t.setStyle(TableStyle(table_style))
@@ -235,18 +305,37 @@ def body(text, font, rtl, size=9):
                                                         alignment=2 if rtl else 0, spaceAfter=10))
 
 
-def build(path, title, intro, headings, score_line, font, rtl, tables):
+WIDTHS_5COL = [40 * mm, 50 * mm, 32 * mm, 80 * mm, 65 * mm]
+WIDTHS_4COL = [48 * mm, 70 * mm, 76 * mm, 73 * mm]
+
+
+def build(path, title, intro, sections, score_line, font, rtl):
+    """sections: list of (heading_text, column_headers, rows)."""
     doc = SimpleDocTemplate(str(path), pagesize=landscape(A4), leftMargin=14 * mm, rightMargin=14 * mm,
                              topMargin=12 * mm, bottomMargin=12 * mm)
-    # Landscape A4 is 297mm wide; with 14mm margins each side that leaves ~269mm of usable width.
-    widths = [40 * mm, 50 * mm, 32 * mm, 80 * mm, 65 * mm]
     story = [heading(title, font, rtl, 17), body(intro, font, rtl)]
-    for section_heading, data in zip(headings, tables):
+    for section_heading, column_headers, data in sections:
+        widths = WIDTHS_5COL if len(column_headers) == 5 else WIDTHS_4COL
         story.append(heading(section_heading, font, rtl, 12))
-        story.append(make_table(data, widths, font, rtl))
+        story.append(make_table(data, widths, font, rtl, column_headers))
         story.append(Spacer(1, 10))
     story.append(body(score_line, font, rtl))
     doc.build(story)
+
+
+RUBRIC_HEADERS_EN = ("Item", "File : line", "Key function", "What it does / why we built it", "Discussion point")
+RUBRIC_HEADERS_AR = ("\u0627\u0644\u0628\u0646\u062f", "\u0627\u0644\u0645\u0644\u0641 : \u0627\u0644\u0633\u0637\u0631",
+                      "\u0627\u0644\u062f\u0627\u0644\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629",
+                      "\u0628\u064a\u0639\u0645\u0644 \u0625\u064a\u0647 \u0648\u0644\u064a\u0629 \u0639\u0645\u0644\u0646\u0627\u0647",
+                      "\u0646\u0642\u0637\u0629 \u0646\u0642\u0627\u0634")
+ANTICIPATED_HEADERS_EN = ("Topic", "Where it lives", "What it is", "What to say if asked")
+ANTICIPATED_HEADERS_AR = ("\u0627\u0644\u0645\u0648\u0636\u0648\u0639", "\u0641\u064a\u0646 \u0645\u0648\u062c\u0648\u062f",
+                           "\u0639\u0628\u0627\u0631\u0629 \u0639\u0646 \u0625\u064a\u0647",
+                           "\u062a\u0642\u0648\u0644 \u0625\u064a\u0647 \u0644\u0648 \u0627\u062a\u0633\u0623\u0644")
+RESULTS_HEADERS_EN = ("Result", "Where it lives (not the live site)", "Format / how to get it", "Why check it")
+RESULTS_HEADERS_AR = ("\u0627\u0644\u0646\u062a\u064a\u062c\u0629", "\u0641\u064a\u0646 \u0645\u0648\u062c\u0648\u062f\u0629 (\u0645\u0634 \u0641\u064a \u0627\u0644\u0645\u0648\u0642\u0639 \u0627\u0644\u062d\u064a)",
+                       "\u0627\u0644\u0634\u0643\u0644 / \u0625\u0632\u0627\u064a \u062a\u062c\u064a\u0628\u0647",
+                       "\u0644\u064a\u0629 \u062a\u0634\u0648\u0641 \u0639\u0644\u064a\u0647")
 
 
 def main():
@@ -257,14 +346,17 @@ def main():
         "DentaVerse -- Rubric Items Explained",
         "Every graded requirement, where it lives in the code, what it does, and why we built it. "
         "For quick reading before the discussion with the dean.",
-        ("Phase II -- Original Rubric (9 points)",
-         "Phase IV -- Official Rubric (15 points, updated 2026-12-18)",
-         "Beyond the rubric -- expect \"where is X\" questions on these"),
+        [
+            ("Phase II -- Original Rubric (9 points)", RUBRIC_HEADERS_EN, PHASE_II),
+            ("Phase IV -- Official Rubric (15 points, updated 2026-12-18)", RUBRIC_HEADERS_EN, PHASE_IV),
+            ("Beyond the rubric: likely \"where is X\" questions", ANTICIPATED_HEADERS_EN, ANTICIPATED),
+            ("Results not shown on the live site: where to find them in the files", RESULTS_HEADERS_EN, WHERE_RESULTS),
+        ],
         "Score so far: Phase II -- 7/9 fully evidenced (survey distribution still open). "
         "Phase IV -- 14/15 (only P4-09's real 5-user study remains; it needs people, not code). "
         "Unity, ArUco object rotation, per-user workspaces, the pre/post learning test, enrollment-photo "
         "consent and real ByteTrack tracking are all real, tested, deployed work beyond either rubric's point count.",
-        "ArialUnicode", rtl=False, tables=(PHASE_II, PHASE_IV, ANTICIPATED),
+        "ArialUnicode", rtl=False,
     )
 
     build(
@@ -273,16 +365,19 @@ def main():
         "\u0643\u0644 \u0628\u0646\u062f \u0645\u062a\u0642\u064a\u0645: \u0641\u064a\u0646 \u0641\u064a \u0627\u0644\u0643\u0648\u062f\u060c "
         "\u0628\u064a\u0639\u0645\u0644 \u0625\u064a\u0647\u060c \u0648\u0644\u064a\u0647 \u0639\u0645\u0644\u0646\u0627\u0647 \u0643\u062f\u0647. "
         "\u0642\u0631\u0627\u0621\u0629 \u0633\u0631\u064a\u0639\u0629 \u0642\u0628\u0644 \u0645\u0646\u0627\u0642\u0634\u0629 \u0627\u0644\u0639\u0645\u064a\u062f.",
-        ("Phase II -- (\u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643 \u0627\u0644\u0623\u0635\u0644\u064a 9 \u062f\u0631\u062c\u0627\u062a)",
-         "Phase IV -- (\u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643 \u0627\u0644\u0631\u0633\u0645\u064a 15 \u062f\u0631\u062c\u0629\u060c \u062a\u062d\u062f\u064a\u062b 2026-12-18)",
-         "\u062e\u0627\u0631\u062c \u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643 -- \u062a\u0648\u0642\u0639 \u0633\u0624\u0627\u0644 \u0641\u064a\u0646 \u062c\u0632\u0621 \u0643\u062f\u0627 \u0639\u0644\u0649 \u062f\u0648\u0644"),
+        [
+            ("Phase II (\u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643 \u0627\u0644\u0623\u0635\u0644\u064a\u060c 9 \u062f\u0631\u062c\u0627\u062a)", RUBRIC_HEADERS_AR, PHASE_II_AR),
+            ("Phase IV (\u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643 \u0627\u0644\u0631\u0633\u0645\u064a\u060c 15 \u062f\u0631\u062c\u0629\u060c \u062a\u062d\u062f\u064a\u062b 2026-12-18)", RUBRIC_HEADERS_AR, PHASE_IV_AR),
+            ("\u0623\u0633\u0626\u0644\u0629 \u0645\u062a\u0648\u0642\u0639\u0629 \u062e\u0627\u0631\u062c \u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643 (\u0646\u0648\u0639 '\u0641\u064a\u0646 \u062c\u0632\u0621 \u0643\u062f\u0627')", ANTICIPATED_HEADERS_AR, ANTICIPATED_AR),
+            ("\u0646\u062a\u0627\u0626\u062c \u0645\u0634 \u0638\u0627\u0647\u0631\u0629 \u0641\u064a \u0627\u0644\u0645\u0648\u0642\u0639 \u0627\u0644\u062d\u064a: \u0641\u064a\u0646 \u062a\u0644\u0627\u0642\u064a\u0647\u0627 \u0641\u064a \u0627\u0644\u0645\u0644\u0641\u0627\u062a", RESULTS_HEADERS_AR, WHERE_RESULTS_AR),
+        ],
         "\u0627\u0644\u0646\u062a\u064a\u062c\u0629 \u0644\u062d\u062f \u062f\u0644\u0648\u0642\u062a\u064a: Phase II -- 7/9. "
         "Phase IV -- 14/15 (\u0628\u0633 \u062f\u0631\u0627\u0633\u0629 \u0627\u0644\u0640 5 \u0645\u0633\u062a\u062e\u062f\u0645\u064a\u0646 \u0627\u0644\u062d\u0642\u064a\u0642\u064a\u0629 \u0646\u0627\u0642\u0635\u0629 -- "
         "\u0645\u062d\u062a\u0627\u062c\u0629 \u0646\u0627\u0633 \u0645\u0634 \u0643\u0648\u062f). "
         "Unity \u0648 ArUco \u0648\u062f\u0648\u0631\u0627\u0646 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645 "
         "\u0648\u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062a\u0639\u0644\u0645 \u0648\u0645\u0648\u0627\u0641\u0642\u0629 \u0627\u0644\u0635\u0648\u0631\u0629 "
         "\u0643\u0644\u0647\u0627 \u0634\u063a\u0644 \u062d\u0642\u064a\u0642\u064a \u0648\u0645\u062e\u062a\u0628\u0631 \u0632\u064a\u0627\u062f\u0629 \u0639\u0646 \u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643.",
-        "ArialUnicode", rtl=True, tables=(PHASE_II_AR, PHASE_IV_AR, ANTICIPATED_AR),
+        "ArialUnicode", rtl=True,
     )
     print("Wrote DentaVerse_Rubric_Explainer.pdf and DentaVerse_Rubric_Explainer_AR.pdf")
 
