@@ -471,6 +471,8 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
                 if not started:
                     started = True
                     engine.worker_status("vision", True)
+                    engine.state["capabilities"] = {"source": "browser", "yolo": False, "face_id": False, "expression": False, "gaze": False}
+                    await hub.broadcast()
                 session = engine.state["session"]
                 message = Message(source="vision", type="POSE_FRAME",
                     payload={"hands": hands, "hand_tracking": True, "control_epoch": session["gesture_epoch"], "landmarks": []},

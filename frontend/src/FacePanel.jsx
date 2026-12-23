@@ -11,7 +11,16 @@ const LEVELS = [
 /** What the camera currently understands about the face in view. */
 function FaceStatus({ state, send }) {
   const face = state.face ?? {};
+  const source = state.capabilities?.source ?? "none";
   if (!state.workers.vision) return <p className="face-status">Start the camera to use face sign-in.</p>;
+  if (source === "browser")
+    return (
+      <p className="face-status">
+        Browser camera tracks hands only. Stop it and start the local Python camera above to use face sign-in.
+      </p>
+    );
+  if (!face.available && source !== "desktop")
+    return <p className="face-status">Starting camera and loading face identification models…</p>;
   if (!face.available)
     return (
       <p className="face-status bad">
@@ -91,13 +100,15 @@ export default function FacePanel({ state, send, connected = true, gate = false 
 
       {enroll ? (
         <div className="face-enrol" role="status">
-          <strong>Enrolling {enroll.name}…</strong>
-          <div className="face-progress" aria-label={`Sample ${enroll.samples} of ${enroll.target}`}>
-            <i style={{ width: `${(100 * enroll.samples) / enroll.target}%` }} />
-          </div>
-          <p>{enroll.message}</p>
+          <strong>{enroll.blocked ? `Could not enrol ${enroll.name}` : `Enrolling ${enroll.name}…`}</strong>
+          {!enroll.blocked && (
+            <div className="face-progress" aria-label={`Sample ${enroll.samples} of ${enroll.target}`}>
+              <i style={{ width: `${(100 * enroll.samples) / enroll.target}%` }} />
+            </div>
+          )}
+          <p className={enroll.blocked ? "face-status bad" : undefined}>{enroll.message}</p>
           <button className="button secondary" onClick={() => send("face_cancel")} disabled={!connected}>
-            <X size={16} /> Cancel
+            <X size={16} /> {enroll.blocked ? "Close" : "Cancel"}
           </button>
         </div>
       ) : (

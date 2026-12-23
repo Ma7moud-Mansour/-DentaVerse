@@ -139,8 +139,16 @@ def test_existing_learner_enrols_face_and_refuses_duplicate_face(engine, clock):
     assert engine.state["identity_source"] == "bluetooth"
     # The same face cannot be enrolled again as a different learner.
     enrol(engine, clock, person(2), name="Impostor", seed=20)
+    assert engine.state["face"]["enroll"]["blocked"] is True
     assert "already enrolled as Omar" in engine.state["face"]["enroll"]["message"]
     assert len(engine.store.users()) == 1
+    # Subsequent camera frames must NOT overwrite the blocked message or restart an infinite loop.
+    for i in range(3):
+        clock.t += faceid.ENROLL_SPACING + 0.01
+        seen(engine, view(person(2), 40 + i))
+    assert engine.state["face"]["enroll"]["blocked"] is True
+    assert engine.state["face"]["enroll"]["samples"] == 0
+    assert "already enrolled as Omar" in engine.state["face"]["enroll"]["message"]
     send(engine, "face_cancel")
     assert engine.state["face"]["enroll"] is None
 

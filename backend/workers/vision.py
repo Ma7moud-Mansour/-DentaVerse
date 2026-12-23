@@ -169,8 +169,11 @@ async def run(args):
                              "largest": round(max((d.bounding_box.width / width for d in found), default=0.0), 4)}
                 if face_id is not None and transport.connected.is_set() and now - last_face_id >= args.face_id_interval:
                     last_face_id = now
-                    seen = await asyncio.to_thread(face_id.embed, frame)
-                    await transport.emit("FACE_SEEN", seen)
+                    try:
+                        seen = await asyncio.to_thread(face_id.embed, frame)
+                        await transport.emit("FACE_SEEN", seen)
+                    except Exception as exc:
+                        logging.warning("Face identification frame skipped: %s", exc)
                 if object_detector is not None and frame_count % 5 == 2:
                     try:
                         detected_object = await asyncio.to_thread(object_detector.detect, frame)

@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { JSDOM } from "jsdom";
 import InteractionLab from "../src/InteractionLab.jsx";
 import ARView from "../src/ARView.jsx";
+import FacePanel from "../src/FacePanel.jsx";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function fixture(overrides = {}) {
@@ -198,4 +199,52 @@ test("AR renders a data URL rather than coercing the image object to a string", 
   assert.ok(html.includes('src="data:image/jpeg;base64,/9j/AA=="'));
   assert.ok(!html.includes("[object Object]"));
   assert.ok(html.includes("2D tracked anchor"));
+});
+
+test("FacePanel distinguishes browser camera, startup loading, missing desktop models, and blocked duplicate enrolment", () => {
+  const base = {
+    workers: { vision: true },
+    profile: { id: "guest", name: "Guest" },
+    users: [],
+    face: { available: false },
+  };
+  const browserHtml = renderToStaticMarkup(
+    <FacePanel state={{ ...base, capabilities: { source: "browser" } }} send={() => {}} />,
+  );
+  assert.match(browserHtml, /Browser camera tracks hands only/);
+  assert.ok(!browserHtml.includes("Face identification models are missing"));
+
+  const startingHtml = renderToStaticMarkup(
+    <FacePanel state={{ ...base, capabilities: { source: "none" } }} send={() => {}} />,
+  );
+  assert.match(startingHtml, /Starting camera and loading face identification models/);
+  assert.ok(!startingHtml.includes("Face identification models are missing"));
+
+  const missingHtml = renderToStaticMarkup(
+    <FacePanel state={{ ...base, capabilities: { source: "desktop" } }} send={() => {}} />,
+  );
+  assert.match(missingHtml, /Face identification models are missing/);
+
+  const blockedHtml = renderToStaticMarkup(
+    <FacePanel
+      state={{
+        ...base,
+        capabilities: { source: "desktop" },
+        face: {
+          available: true,
+          enroll: {
+            name: "Ali",
+            samples: 0,
+            target: 5,
+            blocked: true,
+            message: "This face is already enrolled as Mahmoud.",
+          },
+        },
+      }}
+      send={() => {}}
+    />,
+  );
+  assert.match(blockedHtml, /Could not enrol Ali/);
+  assert.match(blockedHtml, /already enrolled as Mahmoud/);
+  assert.ok(!blockedHtml.includes("face-progress"));
 });

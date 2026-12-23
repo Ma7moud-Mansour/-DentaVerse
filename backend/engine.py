@@ -1173,6 +1173,8 @@ class Engine:
 
     def _enroll_sample(self, embedding, count: int, now: float):
         enroll, view = self._enroll, self.state["face"]["enroll"]
+        if enroll.get("blocked"):
+            return
         if embedding is None:
             view["message"] = "Only you should be in view" if count > 1 else "Look at the camera"
             return
@@ -1194,7 +1196,10 @@ class Engine:
         owner, _ = faceid.best_match(mean, self.store.faces())
         if owner is not None and owner != enroll["user_id"]:
             samples.clear()
-            view.update(samples=0, message=f"This face is already enrolled as {self.profiles().get(owner, {}).get('name', 'another learner')}")
+            enroll["blocked"] = True
+            owner_name = self.profiles().get(owner, {}).get("name", "another learner")
+            view.update(samples=0, blocked=True,
+                        message=f"This face is already enrolled as {owner_name}. Delete that stored face first or have a different person look at the camera.")
             return
         user_id = enroll["user_id"]
         if enroll["new"] is not None:
