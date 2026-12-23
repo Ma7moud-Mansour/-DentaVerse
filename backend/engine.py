@@ -121,12 +121,17 @@ class Engine:
         self._restore_workspace()
 
     def checkpoint(self):
-        self.store.save_workspace(self.state["profile"]["id"], self.state["session"], self.state["vision"]["dominant_hand"])
+        self.store.save_workspace(self.state["profile"]["id"], self.state["session"], self.state["vision"]["dominant_hand"], time.time())
         self._hand_dirty = False
         self._last_hand_checkpoint = time.monotonic()
 
-    def _restore_workspace(self):
-        record = self.store.load_workspace()
+    def _restore_workspace(self, profile_id: str | None = None):
+        # On process start (profile_id is None) nobody has signed in yet this run, so there is no
+        # "this learner's own workspace" to ask for -- fall back to whoever checkpointed last, same
+        # as the old single-slot behavior. Once learners are switching between each other via
+        # _switch(), profile_id is always given, and each learner only ever sees their own save.
+        cold_start = profile_id is None
+        record = self.store.load_workspace(profile_id)
         if not record or record.get("version") != 1:
             return
         try:
@@ -166,7 +171,12 @@ class Engine:
             hand = record.get("hand")
             hand = hand if isinstance(hand, str) and hand in {"left", "right"} else "right"
             self.state["profile"] = copy.deepcopy(self.profiles()[profile_id])
-            self.state["identity_source"] = "restored_session"
+            if cold_start:
+                # Nobody has signed in yet this run; reflect that the active learner was picked
+                # up from disk, not identified by any sensor. A live switch (_switch() passed an
+                # explicit profile_id) keeps whatever identity_source it just set -- bluetooth,
+                # face, etc. -- since this is that same learner's own prior work, not a guess.
+                self.state["identity_source"] = "restored_session"
             self.state["session"] = s
             self.state["vision"]["dominant_hand"] = hand
             if s["mode"] in {"gesture", "hand"}:
@@ -438,11 +448,17 @@ class Engine:
         profiles = self.profiles()
         if user_id not in profiles:
             raise ValueError("Unknown application UserID; register a profile before connecting")
+        outgoing = self.state["profile"]["id"]
+        if outgoing != "guest" and outgoing in profiles:
+            # Save the outgoing learner's own in-progress work before handing the workspace to
+            # someone else -- otherwise it only ever reflected whoever checkpointed most recently.
+            self.checkpoint()
         self.state["profile"] = copy.deepcopy(profiles[user_id])
         self.state["identity_source"] = source
         self.state["pending_identity"] = None
         self.state["locked"] = None
         self.state["session"] = new_session()
+        self._restore_workspace(user_id)
         self._gaze_history.clear()
         self.gaze_calibration.reset()
         self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())

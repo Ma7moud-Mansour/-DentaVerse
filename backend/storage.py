@@ -46,7 +46,16 @@ class Store:
             id TEXT PRIMARY KEY, user_id TEXT NOT NULL, saved_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             note TEXT NOT NULL, data TEXT NOT NULL)""")
         self.db.execute("CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)")
-        self.db.execute("CREATE TABLE IF NOT EXISTS workspace (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)")
+        # Each learner's own resumable workspace is kept separately (profile_id is the key), not a
+        # single slot that only ever remembers whoever checkpointed most recently. An older,
+        # single-row "workspace(id=1)" table predates per-user keying; local dev/demo databases are
+        # ephemeral (never committed, see AGENTS.md), so it is simply replaced rather than migrated.
+        if self.db.execute("PRAGMA table_info(workspace)").fetchall() and not self.db.execute(
+            "SELECT 1 FROM pragma_table_info('workspace') WHERE name='profile_id'"
+        ).fetchone():
+            self.db.execute("DROP TABLE workspace")
+        self.db.execute("""CREATE TABLE IF NOT EXISTS workspace (
+            profile_id TEXT PRIMARY KEY, data TEXT NOT NULL, updated_at REAL NOT NULL DEFAULT 0)""")
         self.db.execute("""CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY, name TEXT NOT NULL, level TEXT NOT NULL, device TEXT UNIQUE,
             device_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
@@ -227,15 +236,32 @@ class Store:
     def close(self):
         self.db.close()
 
-    def save_workspace(self, profile_id: str, session: dict, hand: str = "right") -> None:
+    def save_workspace(self, profile_id: str, session: dict, hand: str = "right", now: float = 0.0) -> None:
         # Only resumable learning state is stored. Never persist camera landmarks,
-        # worker connections, calibration or Bluetooth discovery results.
+        # worker connections, calibration or Bluetooth discovery results. Keyed by profile_id so
+        # switching learners never overwrites another learner's own saved workspace.
         data = json.dumps({"version": 1, "profile_id": profile_id, "session": session, "hand": hand}, allow_nan=False)
-        self.db.execute("INSERT INTO workspace(id,data) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data", (data,))
+        self.db.execute(
+            "INSERT INTO workspace(profile_id,data,updated_at) VALUES(?,?,?) "
+            "ON CONFLICT(profile_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+            (profile_id, data, now),
+        )
         self.db.commit()
 
-    def load_workspace(self) -> dict | None:
-        row = self.db.execute("SELECT data FROM workspace WHERE id=1").fetchone()
+    def load_workspace(self, profile_id: str | None = None) -> dict | None:
+        """This learner's own saved workspace, or None if they have never checkpointed one.
+        With no profile_id: whichever workspace was saved most recently -- used only to restore
+        the in-progress learner on a process restart, when nobody has signed in yet this run."""
+        if profile_id is None:
+            # rowid as a tiebreak: two checkpoints in the same test (or the same wall-clock tick)
+            # can share a timestamp, and rowid still reflects which write actually happened last.
+            row = self.db.execute("SELECT data FROM workspace ORDER BY updated_at DESC, rowid DESC LIMIT 1").fetchone()
+        else:
+            row = self.db.execute("SELECT data FROM workspace WHERE profile_id=?", (profile_id,)).fetchone()
+        return self._parse_workspace_row(row)
+
+    @staticmethod
+    def _parse_workspace_row(row) -> dict | None:
         if row is None:
             return None
         try:

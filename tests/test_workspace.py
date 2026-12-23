@@ -35,6 +35,36 @@ def test_unsaved_scene_and_note_survive_coordinator_restart(tmp_path):
     second_store.close()
 
 
+def test_switching_profiles_keeps_each_learners_own_workspace_independent(tmp_path):
+    store = Store(tmp_path / "workspace.db")
+    engine = Engine(store)
+    action(engine, "preview_profile", {"user_id": "DV-STUDENT-01"})
+    action(engine, "select_tooth", {"tooth": 16})
+    action(engine, "isolate")
+    action(engine, "layer", {"layer": "dentin"})
+    action(engine, "save_session")  # Unsaved work would otherwise hold the switch for confirmation.
+    student_one = copy.deepcopy(engine.state["session"])
+
+    action(engine, "preview_profile", {"user_id": "DV-STUDENT-02"})
+    # A fresh session, never student one's work -- switching never hands off another learner's state.
+    assert engine.state["session"]["selected_tooth"] is None
+    action(engine, "select_tooth", {"tooth": 16})
+    action(engine, "isolate")
+    action(engine, "layer", {"layer": "surface"})
+    action(engine, "save_session")
+    student_two = copy.deepcopy(engine.state["session"])
+
+    # Switching back to student one restores exactly their own saved work, not student two's.
+    action(engine, "preview_profile", {"user_id": "DV-STUDENT-01"})
+    assert engine.state["session"]["selected_tooth"] == student_one["selected_tooth"]
+    assert engine.state["session"]["layer"] == "dentin"
+
+    action(engine, "preview_profile", {"user_id": "DV-STUDENT-02"})
+    assert engine.state["session"]["selected_tooth"] == student_two["selected_tooth"]
+    assert engine.state["session"]["layer"] == "surface"
+    store.close()
+
+
 def test_gesture_restart_does_not_restore_sensor_readiness(tmp_path):
     store = Store(tmp_path / "workspace.db")
     first = Engine(store)
@@ -61,7 +91,7 @@ def test_invalid_checkpoint_falls_back_without_losing_saved_journal(tmp_path, ch
     saved = {**first.state["session"], **change}
     # JSON itself excludes NaN; corrupt persisted text can still be inspected safely.
     import json
-    store.db.execute("UPDATE workspace SET data=? WHERE id=1", (json.dumps({"version": 1, "profile_id": "guest", "session": saved}),))
+    store.db.execute("UPDATE workspace SET data=? WHERE profile_id='guest'", (json.dumps({"version": 1, "profile_id": "guest", "session": saved}),))
     store.db.commit()
     second = Engine(store)
     assert second.state["session"]["id"] != first.state["session"]["id"]
