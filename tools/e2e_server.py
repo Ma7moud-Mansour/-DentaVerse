@@ -22,5 +22,7 @@ if __name__ == "__main__":
     import os
     import tempfile
     with tempfile.TemporaryDirectory() as directory:
+        # Gaze logs live alongside the database. Keep synthetic events outside real data.
+        os.environ["DENTAVERSE_DB"] = os.environ.get("DENTAVERSE_TEST_DB") or str(Path(directory) / "e2e.db")
         os.environ["DENTAVERSE_OBJECT_TEMPLATES"] = str(Path(directory) / "objects.json")
         uvicorn.run("backend.app:app", host="127.0.0.1", port=8001)

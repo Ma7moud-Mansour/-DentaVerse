@@ -235,7 +235,7 @@ for i,x in enumerate([.5,.4,.3,.4,.5,.6,.7,.6,.5,.4,.3,.4,.5]):
   print(json.dumps(result));break
 `;
     const { stdout } = await promisify(execFile)(
-      ".venv/Scripts/python.exe",
+      (process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python"),
       ["-c", script],
       { cwd: "..", windowsHide: true },
     );

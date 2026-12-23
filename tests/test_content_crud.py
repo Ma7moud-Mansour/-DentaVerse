@@ -40,6 +40,16 @@ def test_delete_restores_the_built_in_content(engine):
     assert content["layer_title"] == LAYERS["surface"][0]
 
 
+@pytest.mark.parametrize("profile", ["DV-STUDENT-01", "DV-STUDENT-02", "DV-TEACHER-01"])
+def test_saving_the_editable_text_unchanged_keeps_the_displayed_text(engine, profile):
+    send(engine, "preview_profile", {"user_id": profile})
+    before = engine.snapshot()
+    content = before["content"]
+    send(engine, "content_create", {"level": before["profile"]["level"], "layer": before["session"]["layer"],
+                                    "title": content["layer_title"], "body": content["editable"]["body"]})
+    assert engine.snapshot()["content"]["layer_text"] == content["layer_text"]
+
+
 def test_rejects_unknown_context_and_missing_fields(engine):
     with pytest.raises(ValueError):
         send(engine, "content_create", {"level": "expert", "layer": "surface", "title": "x", "body": "y"})

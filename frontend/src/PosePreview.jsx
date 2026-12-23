@@ -209,8 +209,15 @@ export default function PosePreview({
                 width={trackedObject.w * 640}
                 height={trackedObject.h * 480}
               />
-              <text x={(trackedObject.cx - trackedObject.w / 2) * 640} y={Math.max(12, (trackedObject.cy - trackedObject.h / 2) * 480 - 6)}>
-                {trackedObject.label} {Math.round(trackedObject.confidence * 100)}%
+              <text
+                x={(trackedObject.cx - trackedObject.w / 2) * 640}
+                y={Math.max(
+                  12,
+                  (trackedObject.cy - trackedObject.h / 2) * 480 - 6,
+                )}
+              >
+                {trackedObject.label}{" "}
+                {Math.round(trackedObject.confidence * 100)}%
               </text>
             </g>
           )}
@@ -234,7 +241,7 @@ export default function PosePreview({
               cx={(0.5 + gaze.x / 3) * 640}
               cy={(0.5 + gaze.y / 3) * 480}
               r={10}
-              aria-label="Where you are looking"
+              aria-label="Estimated eye direction; calibrate in Interaction lab for screen attention"
             />
           )}
           {fresh && showBody && pose.trail?.length > 1 && (
@@ -246,6 +253,12 @@ export default function PosePreview({
             />
           )}
         </svg>
+        {fresh && gazeHeatmap && (
+          <small className="gaze-legend">
+            Eye-direction density · orange = most samples. Calibrate in
+            Interaction lab for screen coordinates.
+          </small>
+        )}
         {!count && !image && (
           <div className="pose-empty">
             {online ? (

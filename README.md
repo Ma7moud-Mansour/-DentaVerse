@@ -1,5 +1,7 @@
 # DentaVerse
 
+[Interaction lab and study guide](START_HERE.md) · [Phase IV coverage](docs/REQUIREMENTS_COVERAGE.md) · [Updated heuristic review](docs/interaction-lab-evaluation.md)
+
 A dental-anatomy workbench you control with your hands. Your phone signs you in over Bluetooth, MediaPipe tracks your
 skeleton and both hands, shapes you draw in the air are recognised with DollarPy, and the interface adapts to who you
 are, how far away you sit, who else is watching, whether you are at the desk, how tired your arms are and the time of day.
@@ -30,7 +32,7 @@ Completed code and automated checks do not imply completed participant research,
 
 ## Quick start on Windows
 
-Use Python 3.12 and Node.js 22.19+ or a newer supported LTS.
+Use Python 3.12 and Node.js 22.22.2 or 24.15+ or a newer supported LTS.
 
 **One click:** double-click `DentaVerse.bat` in the repository folder. The first run installs everything (including the camera models); later runs rebuild the interface only when its source changed, then start the server and open the browser by themselves. Keep the window open while you use DentaVerse and close it to stop. To start without the phone sign-in, run `DentaVerse.bat nophone`.
 

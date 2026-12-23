@@ -40,7 +40,7 @@ export const test = base.extend({
   },
   cleanScene: [
     async ({}, use) => {
-      await promisify(execFile)(".venv/Scripts/python.exe", ["-c", reset], {
+      await promisify(execFile)((process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python"), ["-c", reset], {
         cwd: "..",
         windowsHide: true,
         timeout: 15000,

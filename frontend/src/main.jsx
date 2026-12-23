@@ -6,6 +6,7 @@ import "./styles.css";
 import "./phase3.css";
 import "./hands-only.css";
 import "./faceid.css";
+import "./lab.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

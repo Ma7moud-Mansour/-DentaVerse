@@ -626,3 +626,7 @@ P4-09/10. Eight targeted pytest checks passed. The labelled --example report gen
 ## Integrate $1 wrist and object commands, ByteTrack and calibrated gaze
 
 P4-04/05/08. Backend pytest passed 301 with three optional skips. Kept the existing warning stream, Arabic narration, identity controls, privacy checks and CSV protection. A coarse eye-direction hint remains available before calibration. E2E object templates use temporary storage. Real camera, face matching, BLE and tracking accuracy remain unverified. Model weights remain local.
+
+## Integrate bilingual interaction lab, tracked AR and editable lessons
+
+Production build and six UI tests passed. Chromium passed all 25 tests after fixing lab button overlap and testing object strokes from the edge. Covered tracked AR orientation, loss and recovery, lesson editing and privacy with isolated fixtures. Included the upstream content regression adapted to editable fields. Build has a chunk size warning. Synthetic browser inputs do not demonstrate live sensor accuracy.

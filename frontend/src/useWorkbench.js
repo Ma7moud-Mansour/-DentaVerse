@@ -31,6 +31,15 @@ export function useWorkbench() {
               return {
                 ...previous,
                 session: message.session ?? previous.session,
+                ...Object.fromEntries(
+                  [
+                    "screen_gaze",
+                    "object",
+                    "object_control",
+                  ]
+                    .filter((k) => k in message)
+                    .map((k) => [k, message[k]]),
+                ),
                 hand_control: message.hand_control ?? previous.hand_control,
                 warning:
                   message.warning !== undefined
@@ -93,5 +102,12 @@ export function useWorkbench() {
     );
     return true;
   }, []);
-  return { state, connected, send, error, pendingAction, clearError: () => setError("") };
+  return {
+    state,
+    connected,
+    send,
+    error,
+    pendingAction,
+    clearError: () => setError(""),
+  };
 }

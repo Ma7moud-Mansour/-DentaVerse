@@ -5,6 +5,7 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 node_modules/
+.component-cache/
 dist/
 playwright-report/
 test-results/
@@ -12,6 +13,7 @@ test-results/
 .env.*
 !.env.example
 data/*.db
+data/gaze_log.csv
 data/*.db-*
 data/exports/
 data/recordings/

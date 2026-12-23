@@ -73,7 +73,7 @@ test("standalone survey opens offline and exports without external requests", as
   page,
 }) => {
   await promisify(execFile)(
-    ".venv/Scripts/python.exe",
+    (process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python"),
     ["tools/export_survey.py"],
     {
       cwd: "..",

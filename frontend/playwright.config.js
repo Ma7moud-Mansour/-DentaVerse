@@ -15,8 +15,11 @@ export default defineConfig({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
-        channel: "msedge",
+        channel:
+          process.env.DENTAVERSE_BROWSER_CHANNEL ||
+          (process.platform === "win32" ? "msedge" : undefined),
         launchOptions: {
+          executablePath: process.env.DENTAVERSE_BROWSER_PATH,
           args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
         },
       },
@@ -24,7 +27,10 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "..\\.venv\\Scripts\\python.exe ..\\tools\\e2e_server.py",
+      command:
+        process.platform === "win32"
+          ? "..\\.venv\\Scripts\\python.exe ..\\tools\\e2e_server.py"
+          : "../.venv/bin/python ../tools/e2e_server.py",
       url: "http://127.0.0.1:8001/api/health",
       reuseExistingServer: false,
       env: {
