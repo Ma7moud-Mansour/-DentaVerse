@@ -1,0 +1,15 @@
+/Library/
+/Temp/
+/Logs/
+/obj/
+/Build*/
+/UserSettings/
+/MemoryCaptures/
+.vs/
+*.csproj
+*.sln
+/Assets/Resources/VuforiaConfiguration.asset*
+/Packages/*.tgz
+/Assets/StreamingAssets/Vuforia/
+/Assets/Resources/Teeth/
+/Assets/Resources/Teeth.meta

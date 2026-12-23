@@ -630,3 +630,7 @@ P4-04/05/08. Backend pytest passed 301 with three optional skips. Kept the exist
 ## Integrate bilingual interaction lab, tracked AR and editable lessons
 
 Production build and six UI tests passed. Chromium passed all 25 tests after fixing lab button overlap and testing object strokes from the edge. Covered tracked AR orientation, loss and recovery, lesson editing and privacy with isolated fixtures. Included the upstream content regression adapted to editable fields. Build has a chunk size warning. Synthetic browser inputs do not demonstrate live sensor accuracy.
+
+## Connect Unity desktop preview to isolated workbench specimens
+
+EXTRA-UNITY-02. Full pytest passed 305 with 3 skipped. Unity 2022.3.62f3 verified seven imported meshes and materials, a readable target, and the actual Play Mode renderer for a mirrored canine at 1.25 zoom from a disposable loopback session. Synthetic target visibility checks passed. The optional Vuforia adapter remains uncompiled. The offered 11.4.4 package requires Unity 6. No compatible SDK or license was installed and no physical tracking or VR was verified.

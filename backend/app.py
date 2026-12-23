@@ -20,6 +20,7 @@ from backend.protocol import MAX_FRAME, Message, read_frame, write_frame
 from backend.report import render_leaderboard_csv, render_progress_report
 from backend.speech import Speaker
 from backend.storage import Store
+from backend.specimens import SPECIMENS
 from backend.supervisor import WorkerSupervisor
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -281,6 +282,17 @@ class Hub:
                 pass
 
 
+def unity_view(state: dict) -> dict:
+    """Public display projection. Never send profiles, gaze, images or journals."""
+    s = state["session"]
+    gated = state["gate"]["enabled"] and state["identity_source"] not in ("face", "bluetooth")
+    if gated or state["locked"] or state["pending_identity"] or s["paused"] or s["screen"] != "workbench" or not s["isolated"]:
+        return {"visible": False}
+    tooth = SPECIMENS[s["selected_tooth"]]
+    return {"visible": True, "model": Path(tooth["model"]).stem, "mirror": tooth["mirror"],
+            "label": tooth["short_label"], "zoom": s["zoom"], **s["rotation"]}
+
+
 def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -320,6 +332,10 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
     @app.get("/api/health")
     async def health():
         return {"status": "ok", "version": "0.1.0", "workers": app.state.hub.engine.state["workers"]}
+
+    @app.get("/api/unity/specimen")
+    async def unity_specimen():
+        return unity_view(app.state.hub.engine.state)
 
     @app.get("/api/state")
     async def state():
