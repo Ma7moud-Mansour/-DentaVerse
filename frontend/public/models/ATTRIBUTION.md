@@ -61,3 +61,7 @@ with the whole jaw" is not yet implemented with a real licensed asset.
 camera worker (`backend/workers/vision.py`). Copied here unchanged so the browser-camera bridge
 (`frontend/src/BrowserCamera.jsx`, via `@mediapipe/tasks-vision`) can load it from this app's own
 domain instead of a third-party CDN.
+
+## DentaVerse FDI 36
+
+Tooth_36.glb reproduces the supplied Phase_2_1/Models/Tooth_36_LOD1.glb (SHA256 85a0b9fc2284e7a66f941d71c3394e096c3affe026199543ab5e735094f40c06). Authored for DentaVerse. No separate public licence assigned. The Dundee licence above applies only to the earlier models. The four modeled tissues are educational reconstructions pending dental review. There is no donor segmentation or vascular reconstruction. The source reports comparison against [Casper Jonker, University of Pretoria, 2024](https://doi.org/10.25403/UPresearchdata.25922332.v1) (B2 sections, CC BY 4.0). No B2 triangles or comparison panels are included.
