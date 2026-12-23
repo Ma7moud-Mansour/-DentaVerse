@@ -652,3 +652,7 @@ Only fdi_36 changes geometry. Reused the existing lesson keys and fixed the toot
 ## Synchronize FDI 36 layers with Unity and keep preview independent of ARCamera
 
 Unity 2022.3.62f3 compiled in a test copy with local Vuforia 10.19.3. All eight import checks passed. Play Mode received FDI 36 and 1.25 zoom, with a synthetic marker visibility pass. The local AR scene started Vuforia with a webcam and created DentaTarget. No printed target was presented. Physical pose and recovery remain open under EXTRA-UNITY-03. Existing local package, scene and license files remain uncommitted.
+
+## Document measured FDI 36 performance and verify cusp retention
+
+Final pytest 310 passed and UI 7 passed. Browser suite 25 passed plus the corrected FDI 36 flow passed on rerun. Edge on RTX 3050 Ti averaged 59.96 FPS in the model benchmark, including concurrent real webcam inference. No eligible live object track or printed marker. See docs/fdi36/README.md for measurements, screenshots, caveats, file list and rollback.

@@ -1,0 +1,262 @@
+{
+  "idle": [
+    {
+      "kind": "old",
+      "load": 338.10000002384186,
+      "ms": 16.67833333333333,
+      "fps": 59.95802937943441,
+      "p95": 16.800000000000182,
+      "frame": 210,
+      "calls": 1,
+      "triangles": 57008,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 50.8,
+          "ram_MiB": 24412.0,
+          "gpu_pct": 3.0,
+          "vram_MiB": 434.0
+        },
+        {
+          "cpu_pct": 19.3,
+          "ram_MiB": 24396.0,
+          "gpu_pct": 12.0,
+          "vram_MiB": 401.0
+        },
+        {
+          "cpu_pct": 22.8,
+          "ram_MiB": 24406.0,
+          "gpu_pct": 28.0,
+          "vram_MiB": 401.0
+        }
+      ]
+    },
+    {
+      "kind": "new",
+      "load": 40.299999952316284,
+      "ms": 16.678333333333335,
+      "fps": 59.95802937943439,
+      "p95": 16.80000000000109,
+      "frame": 420,
+      "calls": 2,
+      "triangles": 23320,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 14.7,
+          "ram_MiB": 24200.0,
+          "gpu_pct": 22.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 11.3,
+          "ram_MiB": 24178.0,
+          "gpu_pct": 23.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 19.4,
+          "ram_MiB": 24217.0,
+          "gpu_pct": 22.0,
+          "vram_MiB": 253.0
+        }
+      ]
+    },
+    {
+      "kind": "new",
+      "load": 48.299999952316284,
+      "ms": 16.677777777777777,
+      "fps": 59.96002664890074,
+      "p95": 16.80000000000109,
+      "frame": 630,
+      "calls": 2,
+      "triangles": 23320,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 13.3,
+          "ram_MiB": 23930.0,
+          "gpu_pct": 24.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 9.2,
+          "ram_MiB": 23933.0,
+          "gpu_pct": 24.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 10.6,
+          "ram_MiB": 23945.0,
+          "gpu_pct": 23.0,
+          "vram_MiB": 253.0
+        }
+      ]
+    },
+    {
+      "kind": "old",
+      "load": 166.79999995231628,
+      "ms": 16.677777777777777,
+      "fps": 59.96002664890074,
+      "p95": 16.80000000000109,
+      "frame": 840,
+      "calls": 1,
+      "triangles": 57008,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 13.3,
+          "ram_MiB": 24400.0,
+          "gpu_pct": 14.0,
+          "vram_MiB": 402.0
+        },
+        {
+          "cpu_pct": 16.2,
+          "ram_MiB": 24424.0,
+          "gpu_pct": 14.0,
+          "vram_MiB": 402.0
+        },
+        {
+          "cpu_pct": 13.3,
+          "ram_MiB": 24445.0,
+          "gpu_pct": 28.0,
+          "vram_MiB": 402.0
+        }
+      ]
+    }
+  ],
+  "live": [
+    {
+      "kind": "old",
+      "load": 211.39999997615814,
+      "ms": 16.678888888888892,
+      "fps": 59.956032243021774,
+      "p95": 16.800000000000182,
+      "frame": 210,
+      "calls": 1,
+      "triangles": 57008,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 64.8,
+          "ram_MiB": 24774.0,
+          "gpu_pct": 38.0,
+          "vram_MiB": 437.0
+        },
+        {
+          "cpu_pct": 75.7,
+          "ram_MiB": 24785.0,
+          "gpu_pct": 12.0,
+          "vram_MiB": 404.0
+        },
+        {
+          "cpu_pct": 67.8,
+          "ram_MiB": 24782.0,
+          "gpu_pct": 28.0,
+          "vram_MiB": 404.0
+        }
+      ]
+    },
+    {
+      "kind": "new",
+      "load": 70.30000007152557,
+      "ms": 16.677777777777777,
+      "fps": 59.96002664890074,
+      "p95": 16.899999999999636,
+      "frame": 420,
+      "calls": 2,
+      "triangles": 23320,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 79.5,
+          "ram_MiB": 24597.0,
+          "gpu_pct": 18.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 89.2,
+          "ram_MiB": 24592.0,
+          "gpu_pct": 21.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 88.0,
+          "ram_MiB": 24698.0,
+          "gpu_pct": 9.0,
+          "vram_MiB": 253.0
+        }
+      ]
+    },
+    {
+      "kind": "new",
+      "load": 52.799999952316284,
+      "ms": 16.678333333333335,
+      "fps": 59.95802937943439,
+      "p95": 16.80000000000109,
+      "frame": 630,
+      "calls": 2,
+      "triangles": 23320,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 79.9,
+          "ram_MiB": 24496.0,
+          "gpu_pct": 23.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 84.6,
+          "ram_MiB": 24485.0,
+          "gpu_pct": 22.0,
+          "vram_MiB": 253.0
+        },
+        {
+          "cpu_pct": 75.0,
+          "ram_MiB": 24478.0,
+          "gpu_pct": 24.0,
+          "vram_MiB": 253.0
+        }
+      ]
+    },
+    {
+      "kind": "old",
+      "load": 257.2000000476837,
+      "ms": 16.67888888888888,
+      "fps": 59.95603224302181,
+      "p95": 16.80000000000109,
+      "frame": 840,
+      "calls": 1,
+      "triangles": 57008,
+      "points": 0,
+      "lines": 0,
+      "last_three_samples": [
+        {
+          "cpu_pct": 80.3,
+          "ram_MiB": 24902.0,
+          "gpu_pct": 4.0,
+          "vram_MiB": 405.0
+        },
+        {
+          "cpu_pct": 71.8,
+          "ram_MiB": 24903.0,
+          "gpu_pct": 4.0,
+          "vram_MiB": 405.0
+        },
+        {
+          "cpu_pct": 78.5,
+          "ram_MiB": 24964.0,
+          "gpu_pct": 13.0,
+          "vram_MiB": 405.0
+        }
+      ]
+    }
+  ]
+}
