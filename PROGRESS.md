@@ -677,3 +677,7 @@ Verification passed 348 pytest cases, 7 UI checks, production build and the targ
 
 A single tracked prop moving in a clockwise or counterclockwise loop advances the tissue layer in AR view. No teaching or manual capture required. The detector uses at most ten seconds of center positions, clears on track loss, and suspends during capture, calibration, pause and Interaction Lab. The AR overlay shares workbench tissue rendering and labels illustrative internal views on the Dundee models.
 Production build passed with the large chunk warning, 348 backend tests and 9 UI tests passed. Three targeted Chromium flows passed for automatic circles and exit, manual template teaching and AR tracking, and FDI 36 tissue selection and instruments. Synthetic paths only. Physical prop accuracy and Unity marker gestures were not tested.
+
+## Consolidate project results
+
+RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay study and validation limits. Checked test counts against local logs and benchmark figures against the tracked reports. No participant outcomes inferred from examples.
