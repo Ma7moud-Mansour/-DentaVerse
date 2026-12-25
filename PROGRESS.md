@@ -693,3 +693,7 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - `data/profile_photos/` is now ignored by Git, since it holds consented enrolment photos.
 - Verification: 353 pytest cases and 14 UI checks passed, production build succeeded, Chromium passed 26 of 28. The two failures also occur on the previous code: the quiz test when it follows the coursework test (the result line lacks an apostrophe), and the manual learning flow after switching demo profile.
 - Limits: synthetic inputs only. No real hand or webcam was used, so perceived smoothness, detection dropouts and gesture accuracy still need a live trial (S7-BIMANUAL-LIVE).
+
+## Live smoothness confirmation
+
+- 2026-12-26: after S7-SMOOTH-30 the project owner was asked to rotate the tooth and touch it with the explorer in the running app, and reported that the motion is now smooth. This is one informal report, not a measurement. Depth, simultaneous two-hand control, zoom and loss recovery were not reported separately, so S7-BIMANUAL-LIVE and the other live tasks stay open.
