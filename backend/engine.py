@@ -85,7 +85,7 @@ class Engine:
             "bluetooth": {"status": "offline", "devices": [], "error": None, "pairing": None, "apple_nearby": False,
                 "presence": {"enabled": False, "watched": [], "present": []}},
             "context": empty_context(), "face": empty_face(), "gaze": None, "gaze_heatmap": None, "object": None, "welcome": None, "locked": None, "narration": None,
-            "gate": {"enabled": self.phone_gate}, "pointer": "off", "voice": {"enabled": True, "available": False},
+            "gate": {"enabled": self.phone_gate}, "assistant": {"available": False, "stage": "hello"}, "pointer": "off", "voice": {"enabled": True, "available": False},
             "vision": {"calibrated": False, "dominant_hand": "right", "capturing": False, "template_counts": {}, "error": None,
                 "calibration_progress": 0.0, "calibration_status": "idle", "capture_name": None, "pending_capture": False, "pose": None,
                 "draw_counts": {}},
@@ -797,6 +797,21 @@ class Engine:
             self.state["identity_source"] = "signed_out"
             self.state["pending_identity"] = self.state["locked"] = self.state["welcome"] = None
             self.state["session"] = new_session()
+            self.state["assistant"]["stage"] = "hello"
+        elif action == "guest_enter":
+            # Voice start: open the workspace without a phone or face, never showing a learner's own work.
+            if self.state["locked"]:
+                raise ValueError(f"Locked while {self.state['locked']['user']}'s phone is away. Bring it back, or sign out first.")
+            if self.state["identity_source"] in {"bluetooth", "face"}:
+                raise ValueError("Sign out before continuing as a guest")
+            if self.state["profile"]["id"] != "guest":
+                self.checkpoint()
+                self.state["profile"] = copy.deepcopy(PROFILES["guest"])
+                self.state["session"] = new_session()
+            self.state["pending_identity"] = self.state["welcome"] = None
+            self.state["identity_source"] = "voice_guest"
+        elif action == "assistant_skip":
+            self.state["assistant"]["stage"] = "ready"
         elif action == "bt_choose":
             # Several linked phones are near: the learner picks themselves on the sign-in screen.
             user = next((u for u in self.store.users() if u["id"] == payload.get("user_id")), None)
@@ -1316,7 +1331,7 @@ class Engine:
 
     def _face_sign_in(self, user_id: str):
         source = self.state["identity_source"]
-        if user_id == self._face_signed_out or self.state["pending_identity"]:
+        if user_id == self._face_signed_out or self.state["pending_identity"] or source == "voice_guest":
             return
         if source in {"bluetooth", "face"} and user_id != self.state["profile"]["id"]:
             # Someone is signed in: another face never takes over their workspace. They sign out first.
@@ -1413,6 +1428,8 @@ class Engine:
                     s["gesture_epoch"] += 1
                 self._welcome("back")
             return
+        if self.state["identity_source"] == "voice_guest":
+            return  # Someone is working as a guest: a phone nearby must not replace their scene.
         # Nobody is signed in by phone (guest, restored or demo workspace): a linked phone near signs in.
         nearby = sorted(linked[a]["id"] for a in present if a in linked and a not in self._signed_out)
         if own in present and own not in self._signed_out:

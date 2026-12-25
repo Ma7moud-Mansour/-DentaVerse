@@ -13,6 +13,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 
+from backend import assistant
 from backend.browser_vision import validate_browser_detections
 from backend.engine import Engine
 from backend.hands import HandTracker
@@ -28,6 +29,14 @@ CONTROLS = {"ble_scan": "bluetooth", "ble_connect": "bluetooth", "ble_disconnect
     "draw_record": "vision", "draw_cancel": "vision",
     "vision_calibrate": "vision", "vision_hand": "vision", "capture_start": "vision", "capture_stop": "vision", "capture_cancel": "vision", "template_record": "vision"}
 SERVICE_ACTIONS = {"vision_start": ("vision", True), "vision_stop": ("vision", False), "ble_start": ("bluetooth", True), "ble_stop": ("bluetooth", False)}
+
+
+def allowed_origin(ws: WebSocket) -> bool:
+    origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:8000", "http://localhost:8000"}
+    # Local-only by default (AGENTS.md: keep the server bound to loopback). A reverse-proxied
+    # deployment opts in explicitly via this env var; it never widens the default allowlist.
+    origins |= {o for o in os.environ.get("DENTAVERSE_EXTRA_ORIGINS", "").split(",") if o}
+    return ws.headers.get("origin") in origins
 
 
 class Hub:
@@ -48,6 +57,7 @@ class Hub:
         self.speaker = Speaker()
         self.spoken = None
         self.engine.state["voice"]["available"] = self.speaker.available
+        self.voice_client = None  # Only one browser window talks to the assistant at a time.
 
     async def narrate(self):
         """Read the current narration aloud on the laptop; clear it when the voice finishes."""
@@ -356,16 +366,13 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
 
     @app.websocket("/ws")
     async def browser(ws: WebSocket):
-        origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:8000", "http://localhost:8000"}
-        # Local-only by default (AGENTS.md: keep the server bound to loopback). A reverse-proxied
-        # deployment opts in explicitly via this env var; it never widens the default allowlist.
-        origins |= {o for o in os.environ.get("DENTAVERSE_EXTRA_ORIGINS", "").split(",") if o}
-        if ws.headers.get("origin") not in origins:
+        if not allowed_origin(ws):
             await ws.close(code=1008)
             return
         await ws.accept()
         hub = app.state.hub
         hub.browsers.add(ws)
+        hub.engine.state["assistant"]["available"] = assistant.available()
         try:
             await ws.send_json({"type": "state", "state": hub.engine.snapshot()})
             while True:
@@ -386,6 +393,50 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
         finally:
             hub.browsers.discard(ws)
 
+    @app.websocket("/ws/assistant")
+    async def voice_assistant(ws: WebSocket):
+        """Microphone audio in, assistant audio out. The API key never reaches the browser."""
+        if not allowed_origin(ws):
+            await ws.close(code=1008)
+            return
+        await ws.accept()
+        hub = app.state.hub
+        if not assistant.available() or hub.voice_client is not None:
+            await ws.send_json({"type": "link", "status": "busy" if hub.voice_client is not None else "key"})
+            await ws.close(code=1013)
+            return
+        hub.voice_client = ws
+        lock = asyncio.Lock()
+
+        async def deliver(send, data):
+            async with lock:
+                try:
+                    await asyncio.wait_for(send(data), 5)
+                except (WebSocketDisconnect, RuntimeError, OSError, asyncio.TimeoutError):
+                    pass  # The receive loop below ends the session.
+
+        session = assistant.VoiceAssistant(hub, lambda data: deliver(ws.send_json, data), lambda data: deliver(ws.send_bytes, data),
+                                           endpoint=getattr(app.state, "voice_endpoint", assistant.ENDPOINT))
+        watcher = asyncio.create_task(session.watch())
+        try:
+            while True:
+                message = await ws.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("bytes"):
+                    await session.audio(message["bytes"])
+                elif message.get("text") == "speech_end":
+                    await session.speech_end()
+                else:
+                    raise ValueError("Unknown voice message")
+        except ValueError:
+            await ws.close(code=1003)
+        finally:
+            hub.voice_client = None
+            watcher.cancel()
+            await asyncio.gather(watcher, return_exceptions=True)
+            await session.close()
+
     @app.websocket("/ws/camera")
     async def browser_camera(ws: WebSocket):
         """Browser-camera bridge (EXTRA-AR-BRIDGE-01): the visitor's own camera and MediaPipe
@@ -394,9 +445,7 @@ def create_app(db_path: str | Path | None = None, tcp_port: int | None = None) -
         backend.hands.HandTracker the local-machine camera worker uses, so the rest of the
         pipeline (validate_hands, HandControl, the hand-tracking-expiry monitor) is unchanged and
         unaware of where the detections came from. No raw image ever reaches this process."""
-        origins = {"http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:5174", "http://127.0.0.1:8000", "http://localhost:8000"}
-        origins |= {o for o in os.environ.get("DENTAVERSE_EXTRA_ORIGINS", "").split(",") if o}
-        if ws.headers.get("origin") not in origins:
+        if not allowed_origin(ws):
             await ws.close(code=1008)
             return
         hub = app.state.hub

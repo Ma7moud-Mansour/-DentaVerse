@@ -697,3 +697,11 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 ## Live smoothness confirmation
 
 - 2026-12-26: after S7-SMOOTH-30 the project owner was asked to rotate the tooth and touch it with the explorer in the running app, and reported that the motion is now smooth. This is one informal report, not a measurement. Depth, simultaneous two-hand control, zoom and loss recovery were not reported separately, so S7-BIMANUAL-LIVE and the other live tasks stay open.
+
+## Voice start and Gemini Live assistant
+
+- VOICE-01: a new learner allows the microphone and says "Hello DentaVerse"; the Python camera starts, the assistant guides both hands into view, and the workspace opens as a guest. Teeth, instruments, layers, zoom, rotation, screens, pause and resume are available by voice. Details and limits: `docs/voice-assistant.md`.
+- Only models with a published free tier are accepted; `gemini-4-live` is the default.
+- Google's endpoint accepted every setup field and then rejected the deliberately invalid key; an added unknown field was rejected by name. No valid key was used.
+- Verification: 379 pytest cases (26 new, against a local stand-in for Gemini) and 18 UI checks passed, and the production build succeeded. Edge completed the whole journey without a click, with and without the phone gate, using computer-generated speech, a scripted Gemini and synthetic hands. The microphone permission was granted in advance. Chromium suite: 26 of 28; the two failures are the ones recorded under S7-SMOOTH-30.
+- Not verified (VOICE-LIVE): a real key, real speech recognition including Egyptian Arabic, reply speed, real room noise, and the real camera in this flow.

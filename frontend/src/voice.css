@@ -1,0 +1,110 @@
+.voice-card {
+  display: grid;
+  justify-items: center;
+  gap: 18px;
+  width: min(640px, 100%);
+}
+.voice-steps {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.voice-steps li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.06);
+  color: #b9c5ae;
+  font-size: 13px;
+}
+.voice-steps li.current {
+  background: rgb(219 238 171 / 0.18);
+  color: #f2f7e9;
+}
+.voice-steps li.done {
+  color: var(--focus);
+}
+.voice-orb {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgb(219 238 171 / 0.14);
+  color: var(--focus);
+  transition:
+    transform 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.voice-orb.listening {
+  box-shadow: 0 0 0 10px rgb(219 238 171 / 0.07);
+}
+.voice-orb.speaking,
+.voice-orb.hearing {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 18px rgb(219 238 171 / 0.14);
+}
+.voice-camera {
+  width: min(400px, 100%);
+}
+/* This step only needs the picture; the title above already says what to do. */
+.voice-camera
+  :is(.pose-overlay-controls, .pose-caption, .hand-readouts, .pose-empty) {
+  display: none;
+}
+.voice-captions p {
+  margin: 0;
+  line-height: 1.5;
+}
+.voice-card .voice-captions {
+  color: #f2f7e9;
+}
+.voice-captions .voice-learner,
+.voice-popover > .voice-learner {
+  margin: 0;
+  opacity: 0.72;
+  font-size: 13px;
+}
+.voice-actions {
+  justify-content: center;
+}
+.voice-privacy {
+  margin: 0;
+  max-width: 54ch;
+  color: #b9c5ae;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.voice-dock {
+  position: relative;
+}
+.voice-popover {
+  position: fixed;
+  left: 50%;
+  top: 70px;
+  z-index: 45;
+  display: grid;
+  gap: 4px;
+  max-width: min(520px, calc(100vw - 32px));
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgb(24 36 28 / 0.92);
+  color: #f2f7e9;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.voice-popover:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-orb {
+    transition: none;
+  }
+}

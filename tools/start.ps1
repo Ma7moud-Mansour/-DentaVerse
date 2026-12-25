@@ -53,5 +53,10 @@ $opener = "for (`$i = 0; `$i -lt 120; `$i++) { try { Invoke-WebRequest '$url/' -
 Start-Process powershell -WindowStyle Hidden -ArgumentList @('-NoProfile', '-Command', $opener)
 
 if ($env:DENTAVERSE_PHONE_GATE -eq '0') { Write-Host 'Phone sign-in is OFF for this run.' }
+$envFile = Join-Path $root '.env'
+if (-not (Test-Path -LiteralPath $envFile)) { Copy-Item -LiteralPath (Join-Path $root '.env.example') -Destination $envFile }
+if (-not $env:GEMINI_API_KEY -and -not (Select-String -LiteralPath $envFile -Pattern '^\s*GEMINI_API_KEY\s*=\s*\S' -Quiet)) {
+    Write-Host 'Voice assistant is OFF: put your free Google AI Studio key in the .env file to turn it on.'
+}
 Write-Host 'The browser opens by itself. Keep this window open; close it or press Ctrl+C to stop DentaVerse.'
 & (Join-Path $PSScriptRoot 'run.ps1')

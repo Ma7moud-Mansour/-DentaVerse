@@ -7,6 +7,9 @@ import { JSDOM } from "jsdom";
 import InteractionLab from "../src/InteractionLab.jsx";
 import ARView from "../src/ARView.jsx";
 import FacePanel from "../src/FacePanel.jsx";
+import { LanguageProvider } from "../src/i18n.jsx";
+import { VoiceWelcome } from "../src/VoiceAssistant.jsx";
+import { createSpeechGate, toPcm16 } from "../src/voice.js";
 import * as THREE from "three";
 import { createMotionChannel, createPacer } from "../src/motion.js";
 import {
@@ -402,4 +405,55 @@ test("the motion channel delivers every frame and stops after unsubscribe", () =
   off();
   channel.publish(3);
   assert.deepEqual(seen, [1, 2]);
+});
+
+const sound = (level) => new Float32Array(640).fill(level);
+
+test("a quiet room sends no audio, and speech keeps its first sounds", () => {
+  const gate = createSpeechGate();
+  let sent = 0;
+  for (let i = 0; i < 500; i++) sent += gate.push(sound(0.003)).frames.length;
+  assert.equal(sent, 0);
+  assert.equal(gate.push(sound(0.1)).frames.length, 0);
+  const first = gate.push(sound(0.1)).frames;
+  assert.equal(first.length, 10); // 400 ms, including what came before the word.
+  let ended = 0;
+  for (let i = 0; i < 40; i++) ended += gate.push(sound(0.003)).ended ? 1 : 0;
+  assert.equal(ended, 1);
+});
+
+test("a steady loud fan stops being sent as speech", () => {
+  const gate = createSpeechGate();
+  let last = 0;
+  for (let i = 0; i < 3000; i++)
+    if (gate.push(sound(0.05)).frames.length) last = i;
+  assert.ok(last < 600, `still sending at frame ${last}`);
+  gate.push(sound(0.4));
+  assert.ok(gate.push(sound(0.4)).frames.length > 0, "speech over the fan");
+});
+
+test("microphone samples convert without wrapping around", () => {
+  assert.deepEqual([...toPcm16([0, 1, -1, 2, -2])], [0, 32767, -32767, 32767, -32767]);
+});
+
+test("voice start shows where the audio goes at every step", () => {
+  for (const [stage, phase, expected] of [
+    ["hello", "asking", "Allow the microphone"],
+    ["hello", "listening", "Hello DentaVerse"],
+    ["hello", "denied", "blocked"],
+    ["camera_error", "listening", "did not start"],
+  ]) {
+    const html = renderToStaticMarkup(
+      <LanguageProvider>
+      <VoiceWelcome
+        state={fixture({ assistant: { available: true, stage } })}
+        send={() => {}}
+        assistant={{ phase, link: "idle", captions: { learner: "", assistant: "" } }}
+      />
+      </LanguageProvider>,
+    );
+    assert.ok(html.includes(expected), `${stage}/${phase}`);
+    assert.ok(html.includes("goes to Google Gemini"));
+    assert.ok(html.includes("Continue without voice"));
+  }
 });

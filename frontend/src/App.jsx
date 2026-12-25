@@ -55,6 +55,8 @@ import {
   useAutoAnnounce,
   useNarration,
 } from "./ContextLayer";
+import { useVoiceAssistant } from "./voice";
+import { VoiceAssistantButton, VoiceWelcome } from "./VoiceAssistant";
 import { useLanguage, pickText } from "./i18n.jsx";
 
 // Both pull in a heavy dependency (@mediapipe/tasks-vision, three.js) that most
@@ -137,7 +139,15 @@ export default function App() {
   }, [state?.session?.id, state?.session?.layer, state?.profile?.id]);
   const browserCamera = useBrowserCamera();
   const voice = useNarration(state, send, lang);
-  useAutoAnnounce(state, voice.enabled, lang);
+  const assistant = useVoiceAssistant(
+    Boolean(state?.assistant?.available),
+    Boolean(state?.narration),
+  );
+  // The voice start turns the camera on itself, once the learner has said hello.
+  const voiceStart =
+    Boolean(state?.assistant?.available) && state.assistant.stage !== "ready";
+  // One voice at a time: the assistant replaces the automatic announcements.
+  useAutoAnnounce(state, voice.enabled && !assistant.active, lang);
   const pointer = useHandPointerPreference();
   const autostarted = useRef(false);
   const s = state?.session;
@@ -148,7 +158,8 @@ export default function App() {
   // Hands-only start: with the phone gate on, bring up Bluetooth (sign-in) and the camera
   // (hand pointer) as soon as the workspace opens, without any click.
   useEffect(() => {
-    if (!connected || !state?.gate?.enabled || autostarted.current) return;
+    if (!connected || !state?.gate?.enabled || voiceStart || autostarted.current)
+      return;
     autostarted.current = true;
     if (
       !state.workers.bluetooth &&
@@ -157,7 +168,7 @@ export default function App() {
       send("ble_start");
     if (!state.workers.vision && state.services.vision.status === "stopped")
       send("vision_start", { camera: 0 });
-  }, [connected, state?.gate?.enabled]);
+  }, [connected, state?.gate?.enabled, voiceStart]);
   useEffect(() => {
     setNote(s?.note ?? "");
     setSavedNotice(false);
@@ -205,7 +216,11 @@ export default function App() {
       enabled={pointer.on && state.workers.vision && connected}
     />
   );
-  const signedIn = ["bluetooth", "face"].includes(state.identity_source);
+  if (voiceStart && !state.locked)
+    return <VoiceWelcome state={state} send={send} assistant={assistant} />;
+  const signedIn = ["bluetooth", "face", "voice_guest"].includes(
+    state.identity_source,
+  );
   if (state.gate?.enabled && (!signedIn || state.locked))
     return (
       <>
@@ -293,6 +308,8 @@ export default function App() {
                       ? `Face ID · ${state.profile.id}`
                       : state.identity_source === "manual_preview"
                         ? "Demo profile"
+                        : state.identity_source === "voice_guest"
+                          ? "Guest session · voice start"
                         : state.identity_source === "restored_session"
                           ? "Restored local session"
                           : "Manual guest session"}
@@ -347,7 +364,11 @@ export default function App() {
           />
           <InteractionLab onOpenChange={setLabOpen} state={state} send={send} connected={connected} lang={lang} />
           <VoiceToggle voice={voice} />
-          <VoiceCommandButton send={send} go={go} voice={voice} />
+          {assistant.available ? (
+            <VoiceAssistantButton assistant={assistant} />
+          ) : (
+            <VoiceCommandButton send={send} go={go} voice={voice} />
+          )}
           <div className="header-status">
             <span className={`status-dot ${connected ? "" : "offline"}`} />
             {connected
