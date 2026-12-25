@@ -7,6 +7,13 @@ import { JSDOM } from "jsdom";
 import InteractionLab from "../src/InteractionLab.jsx";
 import ARView from "../src/ARView.jsx";
 import FacePanel from "../src/FacePanel.jsx";
+import * as THREE from "three";
+import { createMotionChannel, createPacer } from "../src/motion.js";
+import {
+  constrainInstrument,
+  instrumentClearance,
+  positionInstrument,
+} from "../src/instruments.js";
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function fixture(overrides = {}) {
@@ -283,4 +290,116 @@ test("a partial arc, jitter, line, or an interrupted object track cannot advance
   assert.equal(matches(frames.map((p,i)=>i<15?p:{...p,object:{...p.object,track_id:4}})),0);
   assert.equal(matches(frames.map((p,i)=>i<15?p:{...p,timestamp:p.timestamp+2})),0);
   assert.equal(matches(circleFrames(48,13)),0);
+});
+
+function bench() {
+  const tooth = new THREE.Group();
+  tooth.add(new THREE.Mesh(new THREE.SphereGeometry(0.8, 48, 32)));
+  const tool = new THREE.Group();
+  for (let i = 0; i < 4; i++) tool.add(new THREE.Object3D());
+  const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+  camera.position.set(0, 0.1, 7.6);
+  const place = (kind, x, y, z) => {
+    positionInstrument(tool, kind, { x, y, z }, {}, camera);
+    return constrainInstrument(tooth, tool, kind);
+  };
+  return { tooth, tool, place };
+}
+
+test("an instrument pushed through the tooth slides over the surface without jumping", () => {
+  for (const kind of ["mirror", "explorer", "probe"]) {
+    const { tooth, tool, place } = bench();
+    place(kind, 0.95, 0.1, 0);
+    let previous = tool.position.clone(),
+      touched = false;
+    for (let i = 1; i <= 240; i++) {
+      tooth.rotation.y = i * 0.01;
+      touched = place(kind, 0.95 - i * 0.004, 0.1, -0.3) || touched;
+      if (i > 20) {
+        const step = tool.position.distanceTo(previous);
+        assert.ok(step < 0.2, `${kind} moved ${step.toFixed(3)} in one frame`);
+      }
+      assert.ok(
+        instrumentClearance(tooth, tool, kind) > -0.002,
+        `${kind} entered the tooth at frame ${i}`,
+      );
+      previous = tool.position.clone();
+    }
+    assert.ok(touched, `${kind} reached the surface`);
+  }
+});
+
+test("an instrument resting against the tooth comes to a complete stop", () => {
+  for (const kind of ["mirror", "explorer", "probe"]) {
+    const { tooth, tool, place } = bench();
+    // A second lobe forms a groove, where competing contacts used to alternate.
+    const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.6, 48, 32));
+    lobe.position.set(0.7, 0.5, 0.4);
+    tooth.add(lobe);
+    place(kind, 0.95, 0.1, 0.8);
+    for (let i = 0; i < 40; i++) place(kind, 0.1, 0.1, -0.4);
+    const rest = tool.position.clone();
+    for (let i = 0; i < 10; i++) {
+      assert.equal(place(kind, 0.1, 0.1, -0.4), true);
+      assert.equal(tool.userData.unsettled, false, kind);
+      assert.ok(tool.position.distanceTo(rest) < 1e-9, `${kind} trembled`);
+    }
+  }
+});
+
+test("a free requested pose is always reached exactly", () => {
+  const { tool, place } = bench();
+  place("explorer", 0.9, 0, 0);
+  place("explorer", 0, 0, -0.5);
+  for (let i = 0; i < 12; i++) place("explorer", -1, 0.4, 0.6);
+  assert.ok(tool.position.distanceTo(new THREE.Vector3(-1.8, 0.72, 1.86)) < 0.003);
+  assert.equal(tool.userData.unsettled, false);
+});
+
+test("motion smoothing is steadier than a single filter without adding noticeable lag", () => {
+  // A hand moving at one unit per second, sampled by an uneven ~30 fps camera.
+  const run = (twoStage) => {
+    const pacer = createPacer();
+    let time = 0,
+      next = 0,
+      goal = 0,
+      lead = 0,
+      shown = 0;
+    const speeds = [];
+    for (let frame = 0; frame < 900; frame++) {
+      time += 1000 / 60;
+      if (time >= next) {
+        pacer.arrived(time);
+        goal = time / 1000;
+        next = time + (frame % 3 ? 30 : 45);
+      }
+      const before = shown;
+      if (twoStage) {
+        const alpha = pacer.alpha(1 / 60);
+        lead += (goal - lead) * alpha;
+        shown += (lead - shown) * alpha;
+      } else shown += (goal - shown) * (1 - Math.exp(-1 / 60 / 0.035));
+      if (frame > 120) speeds.push((shown - before) * 60);
+    }
+    const mean = speeds.reduce((a, b) => a + b) / speeds.length;
+    const ripple = Math.sqrt(
+      speeds.reduce((a, b) => a + (b - mean) ** 2, 0) / speeds.length,
+    );
+    return { ripple, lag: time / 1000 - shown };
+  };
+  const smooth = run(true),
+    single = run(false);
+  assert.ok(smooth.ripple < single.ripple * 0.75, JSON.stringify({ smooth, single }));
+  assert.ok(smooth.lag < 0.1, JSON.stringify(smooth));
+});
+
+test("the motion channel delivers every frame and stops after unsubscribe", () => {
+  const channel = createMotionChannel(),
+    seen = [];
+  const off = channel.subscribe((m) => seen.push(m));
+  channel.publish(1);
+  channel.publish(2);
+  off();
+  channel.publish(3);
+  assert.deepEqual(seen, [1, 2]);
 });

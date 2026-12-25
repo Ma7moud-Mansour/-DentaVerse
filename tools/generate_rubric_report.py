@@ -211,8 +211,6 @@ extra_rows = [["Feature", "Status", "%", "Evidence"],
         p("New TOOL_KINDS registry (backend/engine.py) replaces the old hardcoded tool tuple; a real periodontal probe (frontend/src/instruments.js) with its own geometry and collision bounds was added through it and verified in-browser: select/toggle/cycle, surface contact, boundary blocking, and mark-contact all work.", "Cell")],
     [p("Multi-tissue anatomical model (enamel/dentin/pulp/...)", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
         p("Needs licensed anatomical content and a dentist's sign-off -- outside what code alone can do.", "Cell")],
-    [p("Unity + VR controller/headset integration", "CellBold"), p("Deferred", "Cell"), pct_cell(0),
-        p("Would mean swapping the whole engine (current stack is React/Three.js + FastAPI); no VR hardware available.", "Cell")],
     [p("Formal warning-rule system (5 simulated cases, A/B/C modes)", "CellBold"), p("Done", "Cell"), pct_cell(100),
         p("backend/warnings_engine.py implements the team brief's three comparison modes (A off/silent, "
           "B distance-based, C predictive) against a fixed training danger zone. tools/warning_study.py runs "

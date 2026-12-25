@@ -551,9 +551,14 @@ class Engine:
             attention_before = (self.state["screen_gaze"]["ready"], bool((self.state["screen_gaze"].get("heatmap") or {}).get("distracted")))
             gaze = pose.get("gaze")
             self.state["gaze"] = gaze
-            self.gaze_calibration.update(gaze, time.monotonic())
-            self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
-            if gaze is not None:
+            # Hand frames may arrive faster than gaze is sampled; repeats must not skew its history.
+            sampled = message.payload.get("gaze_sampled") is not False
+            if sampled or gaze is None:
+                self.gaze_calibration.update(gaze, time.monotonic())
+                self.state["screen_gaze"] = self.gaze_calibration.snapshot(time.monotonic())
+            if gaze is not None and not sampled:
+                pass
+            elif gaze is not None:
                 self._gaze_history.append(gaze)
                 self.state["gaze_heatmap"] = gaze_heatmap(list(self._gaze_history))
                 if self.state["profile"]["id"] != "guest":

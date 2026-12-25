@@ -115,7 +115,3 @@ Runtime databases, sensor templates, models, camera material and local review fi
 - **Certificate validation during install:** the setup helper requests Node's system certificate store. Fix local CA trust rather than disabling certificate validation.
 
 See [architecture](docs/architecture.md), [protocol](docs/protocol.md), [design handoff](docs/design-handoff.md), and [asset provenance](docs/assets.md).
-
-## Unity desktop preview
-
-[Open the companion scene and sync models](Unity/README.md). Printed-target tracking is pending a compatible Vuforia SDK, license and webcam verification.

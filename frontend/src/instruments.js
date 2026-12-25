@@ -78,18 +78,8 @@ export function nearestSurface(tooth, worldPoint) {
   return result;
 }
 
-export function constrainInstrument(tooth, tool, kind) {
-  if (kind === "hand") return false;
-  tooth.updateWorldMatrix(true, true);
-  tool.updateWorldMatrix(true, true);
-  const signature = () =>
-    `${kind}:${visibleSurfaces(tooth)
-      .map((m) => m.uuid)
-      .join(
-        ",",
-      )}:${tooth.matrixWorld.elements.join(",")}:${tool.matrixWorld.elements.join(",")}`;
-  if (tool.userData.boundaryPose === signature())
-    return tool.userData.boundaryBlocked;
+// One-off global solution: used when there is no previous pose to continue from.
+function resolveInstrument(tooth, tool, kind) {
   let blocked = false;
   let solved = false;
   for (let iteration = 0; iteration < 48; iteration++) {
@@ -126,11 +116,199 @@ export function constrainInstrument(tooth, tool, kind) {
       }
     }
   }
-  tool.userData.clearance = instrumentClearance(tooth, tool, kind);
   tool.updateWorldMatrix(true, true);
-  tool.userData.boundaryPose = signature();
-  tool.userData.boundaryBlocked = blocked;
   return blocked;
+}
+
+const SKIN = 0.003; // Visible gap kept between the instrument and the surface.
+const TOUCHING = 0.004;
+const QUERY_RANGE = 0.6; // Surfaces farther than this cannot matter within one step.
+const MAX_STEPS = 24;
+
+// Unsigned nearest surface point across the visible meshes, with the side its normal suggests.
+function closestSurface(surfaces, point) {
+  let best = null,
+    range = QUERY_RANGE;
+  for (const { mesh, inverse, scale, normalMatrix } of surfaces) {
+    const geometry = mesh.geometry;
+    geometry.boundsTree ??= new MeshBVH(geometry, { targetLeafSize: 10 });
+    const local = point.clone().applyMatrix4(inverse);
+    const hit = geometry.boundsTree.closestPointToPoint(
+      local,
+      {},
+      0,
+      range / scale,
+    );
+    if (!hit?.point) continue;
+    const world = hit.point.clone().applyMatrix4(mesh.matrixWorld);
+    const distance = world.distanceTo(point);
+    if (best && distance >= best.distance) continue;
+    best = { geometry, hit, world, distance, normalMatrix };
+    range = distance;
+  }
+  if (!best) return null;
+  const normal = getTriangleHitPointInfo(
+    best.hit.point,
+    best.geometry,
+    best.hit.faceIndex,
+  )
+    .face.normal.clone()
+    .applyNormalMatrix(best.normalMatrix);
+  const away = point.clone().sub(best.world);
+  return {
+    distance: best.distance,
+    behind: away.dot(normal) < 0,
+    normal,
+    away,
+  };
+}
+
+/**
+ * Keep the instrument outside the tooth by continuing from where it was on the previous frame:
+ * advance toward the requested pose, stop at the surface and slide along it. Solving every frame
+ * from scratch made a touching instrument hop between unrelated exits.
+ *
+ * Each bound remembers a lower bound on its clearance. Clearance cannot shrink by more than the
+ * distance moved in the tooth's frame, which skips most mesh queries and also rejects the false
+ * "inside" readings that open tissue shells give near their rims.
+ */
+export function constrainInstrument(tooth, tool, kind) {
+  if (kind === "hand") {
+    tool.userData.proxy = null;
+    tool.userData.unsettled = false;
+    return false;
+  }
+  tooth.updateWorldMatrix(true, true);
+  tool.updateWorldMatrix(true, true);
+  const meshes = visibleSurfaces(tooth);
+  const shape = `${kind}:${meshes.map((m) => m.uuid).join(",")}`;
+  const pose = `${shape}:${tooth.matrixWorld.elements.join(",")}:${tool.matrixWorld.elements.join(",")}`;
+  if (tool.userData.boundaryPose === pose) return tool.userData.boundaryBlocked;
+
+  const bounds = instrumentBounds(kind);
+  const target = tool.position.clone();
+  let proxy = tool.userData.proxy;
+  const continuing = proxy?.shape === shape;
+  if (!continuing) {
+    resolveInstrument(tooth, tool, kind);
+    proxy = { shape, position: tool.position.clone(), clear: [], local: [] };
+  }
+  const position = proxy.position.clone();
+  const surfaces = meshes.map((mesh) => ({
+    mesh,
+    inverse: mesh.matrixWorld.clone().invert(),
+    scale: Math.max(mesh.matrixWorld.getMaxScaleOnAxis(), 1e-9),
+    normalMatrix: new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld),
+  }));
+  const toTooth = tooth.matrixWorld.clone().invert();
+  const offsets = bounds.map((b) =>
+    b.point.clone().applyQuaternion(tool.quaternion),
+  );
+  const gap = (i) => bounds[i].radius + SKIN;
+  // Clearance floor of every bound after the tooth and instrument turned since the last frame.
+  const clear = offsets.map((offset, i) => {
+    if (!continuing) return gap(i);
+    const now = offset.clone().add(position).applyMatrix4(toTooth);
+    return proxy.clear[i] - now.distanceTo(proxy.local[i]);
+  });
+  const normals = new Array(bounds.length);
+  const measure = (i) => {
+    const hit = closestSurface(surfaces, offsets[i].clone().add(position));
+    if (!hit) {
+      clear[i] = QUERY_RANGE;
+      return;
+    }
+    const inside = hit.behind && -hit.distance >= clear[i] - 0.001;
+    clear[i] = inside ? -hit.distance : hit.distance;
+    normals[i] =
+      !inside && hit.distance > 1e-6
+        ? hit.away.divideScalar(hit.distance)
+        : hit.normal;
+  };
+  const move = (delta) => {
+    position.add(delta);
+    const length = delta.length();
+    for (let i = 0; i < clear.length; i++) clear[i] -= length;
+  };
+
+  let safe = null,
+    stalled = 0,
+    settled = false;
+  for (let step = 0; step < MAX_STEPS; step++) {
+    let worst = -1,
+      depth = 1e-4,
+      room = Infinity;
+    for (let i = 0; i < bounds.length; i++) {
+      if (clear[i] - gap(i) <= TOUCHING) measure(i);
+      const spare = clear[i] - gap(i);
+      if (-spare > depth) {
+        depth = -spare;
+        worst = i;
+      }
+      if (spare > TOUCHING) room = Math.min(room, spare);
+    }
+    if (worst >= 0) {
+      move(normals[worst].clone().multiplyScalar(Math.min(depth, 0.45)));
+      continue;
+    }
+    const travel = target.clone().sub(position);
+    // Keep a pose only if it is closer to the request. Sliding into a corner and being pushed
+    // back out would otherwise alternate forever, visible as a trembling instrument.
+    const remaining = travel.length();
+    if (!safe || remaining < safe.remaining - 0.0005) {
+      safe = { position: position.clone(), clear: [...clear], remaining };
+      stalled = 0;
+    } else if (++stalled >= 3) {
+      settled = true;
+      break;
+    }
+    for (let pass = 0; pass < 4; pass++)
+      for (let i = 0; i < bounds.length; i++) {
+        if (clear[i] - gap(i) > TOUCHING) continue;
+        const into = travel.dot(normals[i]);
+        if (into < 0) travel.addScaledVector(normals[i], -into);
+      }
+    const wanted = travel.length();
+    if (wanted < 0.0015) {
+      settled = true;
+      break;
+    }
+    // Along a contact take short slides; in the open go as far as is provably free.
+    const limit = Math.max(0.03, Math.min(room, 0.45));
+    if (wanted > limit) travel.multiplyScalar(limit / wanted);
+    move(travel);
+  }
+  if (safe) position.copy(safe.position);
+  tool.position.copy(position);
+  tool.updateWorldMatrix(true, true);
+  let stuck = settled && position.distanceTo(target) > 0.02;
+  if (stuck || !safe) {
+    // The hand may have gone all the way around: a free requested pose always wins.
+    tool.position.copy(target);
+    const free = instrumentClearance(tooth, tool, kind) >= SKIN;
+    if (free || !safe) {
+      if (!free) resolveInstrument(tooth, tool, kind);
+      position.copy(tool.position);
+      safe = { position, clear: bounds.map((_, i) => gap(i)) };
+      stuck = !free;
+      settled = true;
+    } else tool.position.copy(position);
+    tool.updateWorldMatrix(true, true);
+  }
+  tool.userData.proxy = {
+    shape,
+    position: position.clone(),
+    clear: safe.clear,
+    local: offsets.map((o) => o.clone().add(position).applyMatrix4(toTooth)),
+  };
+  // A long slide may need another frame to arrive.
+  tool.userData.unsettled = !settled;
+  tool.userData.clearance = Math.min(
+    ...safe.clear.map((c, i) => c - bounds[i].radius),
+  );
+  tool.userData.boundaryBlocked = stuck;
+  tool.userData.boundaryPose = `${shape}:${tooth.matrixWorld.elements.join(",")}:${tool.matrixWorld.elements.join(",")}`;
+  return stuck;
 }
 
 export function instrumentClearance(tooth, tool, kind) {

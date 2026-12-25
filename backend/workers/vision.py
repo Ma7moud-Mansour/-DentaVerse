@@ -22,6 +22,9 @@ ROOT = Path(__file__).resolve().parents[2]
 CONNECTIONS = [(11,12),(11,13),(13,15),(12,14),(14,16),(11,23),(12,24),(23,24),(23,25),(25,27),(24,26),(26,28)]
 # Gaze: reuses the FaceLandmarker instance backend/expression.py already runs for blendshapes,
 # so this adds no second model load. Only two small numbers leave this process, never landmarks.
+GAZE_INTERVAL = 1 / 15
+# Every camera frame drives the hands; the cap only matters for cameras faster than 30 fps.
+PREVIEW_INTERVAL = 1 / 35
 GAZE_LEFT_EYE, GAZE_RIGHT_EYE = (33, 133), (362, 263)
 GAZE_LEFT_LID, GAZE_RIGHT_LID = (159, 145), (386, 374)
 GAZE_LEFT_IRIS, GAZE_RIGHT_IRIS = (469, 470, 471, 472), (474, 475, 476, 477)
@@ -93,7 +96,7 @@ async def run(args):
     cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
     cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
     previous_status, previous_session, generation = None, None, -1
-    last_status = last_preview = last_tracking = last_finish = 0.0
+    last_status = next_preview = last_gaze = last_tracking = last_finish = 0.0
     frame_count = 0
     face_detector = None
     face_id = None
@@ -178,10 +181,18 @@ async def run(args):
                 now = time.monotonic()
                 rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
                 camera_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
-                result = landmarker.detect_for_video(camera_image, int(now * 1000))
-                hand_result = hand_landmarker.detect_for_video(camera_image, int(now * 1000))
-                if face_detector is not None and frame_count % 2 == 0:
-                    found = [d for d in face_detector.detect_for_video(camera_image, int(now * 1000)).detections
+                stamp = int(now * 1000)
+                # Independent models on the same frame: run them side by side and off the event loop,
+                # so a frame costs the slowest model instead of the sum of all of them.
+                find_faces = face_detector is not None and frame_count % 2 == 0
+                find_marks = face_landmarker is not None and frame_count % 3 == 1
+                result, hand_result, face_result, marks = await asyncio.gather(
+                    asyncio.to_thread(landmarker.detect_for_video, camera_image, stamp),
+                    asyncio.to_thread(hand_landmarker.detect_for_video, camera_image, stamp),
+                    asyncio.to_thread(face_detector.detect_for_video, camera_image, stamp) if find_faces else asyncio.sleep(0),
+                    asyncio.to_thread(face_landmarker.detect_for_video, camera_image, stamp + 1) if find_marks else asyncio.sleep(0))
+                if find_faces:
+                    found = [d for d in face_result.detections
                              if d.categories and d.categories[0].score >= 0.6]
                     width = frame.shape[1]
                     faces = {"count": min(10, len(found)),
@@ -195,8 +206,7 @@ async def run(args):
                         and (yolo_task is None or yolo_task.done())):
                     read_angle = transport.context.get("object_rotate") is True
                     yolo_task = asyncio.create_task(_run_yolo(frame.copy(), read_angle))
-                if face_landmarker is not None and frame_count % 3 == 1:
-                    marks = face_landmarker.detect_for_video(camera_image, int(now * 1000) + 1)
+                if find_marks:
                     expression = summarise_expression(marks.face_blendshapes[0]) if len(marks.face_blendshapes) == 1 and len(marks.face_landmarks) == 1 else None
                     raw_gaze = gaze_from_mesh(marks.face_landmarks[0]) if marks.face_landmarks and expression and expression["eyes_closed"] < 0.55 else None
                     if raw_gaze is not None:
@@ -310,7 +320,8 @@ async def run(args):
                 drawing = await asyncio.to_thread(air.update, hands, now, (wave_session, wave_epoch),
                                                   enabled=commanding or air.record_name is not None,
                                                   aspect=frame.shape[1] / frame.shape[0])
-                if transport.connected.is_set() and now - last_preview >= 1 / 15:
+                if transport.connected.is_set() and now >= next_preview:
+                    next_preview = max(next_preview + PREVIEW_INTERVAL, now)
                     preview = tracker.preview(capture.points, now - capture.started if capture.active else 0)
                     preview["wave"] = wave.feedback
                     preview["draw"] = air.feedback
@@ -319,6 +330,9 @@ async def run(args):
                     if face_landmarker is not None:
                         preview["expression"] = expression
                         preview["gaze"] = gaze
+                        preview["gaze_sampled"] = now - last_gaze >= GAZE_INTERVAL
+                        if preview["gaze_sampled"]:
+                            last_gaze = now
                     if object_detector is not None:
                         preview["object"] = detected_object
                     preview["hands"] = hands
@@ -326,7 +340,6 @@ async def run(args):
                     preview["control_epoch"] = transport.epoch
                     preview["image"] = encode_camera_image(frame, cv2)
                     await transport.emit("POSE_FRAME", preview)
-                    last_preview = now
                 if wave_match and transport.connected.is_set():
                     await transport.emit("GESTURE_RECOGNIZED",{**wave_match,"epoch":wave_epoch},wave_session)
                 if drawing and transport.connected.is_set():

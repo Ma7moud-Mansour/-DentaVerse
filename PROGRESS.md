@@ -681,3 +681,15 @@ Production build passed with the large chunk warning, 348 backend tests and 9 UI
 ## Consolidate project results
 
 RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay study and validation limits. Checked test counts against local logs and benchmark figures against the tracked reports. No participant outcomes inferred from examples.
+
+## Remove Unity and smooth hand motion
+
+- At the project owner's request the Unity/Vuforia companion was removed: the project folder, its `/api/unity/specimen` endpoint, checks and documentation. The web app never depended on it. Tracked history remains in Git up to `3258f52`. Earlier entries in this log describe what existed then.
+- S7-SMOOTH-30. Causes found by measurement: the 15 Hz preview gate dropped alternate frames; Pose, Hand and face models ran one after another; every sensor frame re-rendered the whole React app; a single missed detection released the grab; and the instrument collision was solved from scratch every frame, so a touching instrument hopped between exits.
+- Worker with a synthetic 30 fps camera (no hands in frame, isolated coordinator, two runs each): 11.0 to 30.0 hand frames per second, median interval 96 to 33 ms.
+- Collision on the real FDI 36 model along a synthetic path through the tooth, explorer: p95 84–107 ms to about 3 ms per frame; 99th percentile frame-to-frame jump 1.68 to 0.11 scene units. Independent unsigned-distance checks over 5,400 poses found no penetration.
+- Simulated constant-speed motion: on-screen speed ripple 54–59% with 53–57 ms lag at the previous 13.5–15 Hz, 16% with 41 ms at 30 Hz. On a camera that only delivers 10–15 Hz the new filter is steadier but lags more than before.
+- A grab now survives a blink of up to 0.18 s. The two tests that required release after one missing frame now check a loss longer than that. The bimanual replay results are unchanged.
+- `data/profile_photos/` is now ignored by Git, since it holds consented enrolment photos.
+- Verification: 353 pytest cases and 14 UI checks passed, production build succeeded, Chromium passed 26 of 28. The two failures also occur on the previous code: the quiz test when it follows the coursework test (the result line lacks an apostrophe), and the manual learning flow after switching demo profile.
+- Limits: synthetic inputs only. No real hand or webcam was used, so perceived smoothness, detection dropouts and gesture accuracy still need a live trial (S7-BIMANUAL-LIVE).

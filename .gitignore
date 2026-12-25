@@ -16,6 +16,7 @@ data/*.db
 data/gaze_log.csv
 data/*.db-*
 data/exports/
+data/profile_photos/
 data/recordings/
 data/templates/
 data/research/

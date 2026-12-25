@@ -25,6 +25,7 @@ DANGER_ZONE = {"center": (0.0, -0.62, 0.18), "radius": 0.05}
 CAUTION_MULTIPLIER = 1.6  # Distance mode warns inside radius * this, before an actual breach.
 PREDICTION_LOOKAHEAD = 0.12  # Seconds of extrapolated travel predictive mode looks ahead.
 HISTORY_SIZE = 5
+VELOCITY_BASELINE = 0.045  # Seconds; frame-to-frame velocity at 30 Hz is mostly landmark noise.
 
 
 def _distance(a, b):
@@ -53,7 +54,8 @@ class WarningTracker:
 
         predicted_distance = None
         if self.mode == "predictive" and self.history:
-            last_tip, last_time = self.history[-1]
+            last_tip, last_time = next((sample for sample in reversed(self.history)
+                                        if now - sample[1] >= VELOCITY_BASELINE), self.history[0])
             dt = now - last_time
             if dt > 0:
                 velocity = tuple((tip[i] - last_tip[i]) / dt for i in range(3))

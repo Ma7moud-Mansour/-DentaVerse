@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { prepareModel, prepareTissues, showTissues, selectLayer } from "./tissues";
+import { createPacer } from "./motion";
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
@@ -42,6 +43,7 @@ export default function Specimen({
   suspended = false,
   autoRotate = false,
   onAction,
+  motion = null,
 }) {
   const layered = !!specimen?.layered;
   const modelUrl = specimen?.model || MODEL_URL;
@@ -126,6 +128,9 @@ export default function Specimen({
       values: {},
       lastSent: 0,
       displayedTool: null,
+      lead: null,
+      live: null,
+      pacer: createPacer(),
       lastProbe: 0,
       markers: marks,
     };
@@ -190,22 +195,38 @@ export default function Specimen({
           degrees(roll),
         ),
       );
+      const goalDepth = 7.6 / view.values.zoom;
       let moving =
         tooth.quaternion.angleTo(goalRotation) > 0.0001 ||
-        Math.abs(7.6 / view.values.zoom - camera.position.z) > 0.0001;
-      tooth.quaternion.slerp(goalRotation, alpha);
-      camera.position.z += (7.6 / view.values.zoom - camera.position.z) * alpha;
+        Math.abs(goalDepth - camera.position.z) > 0.0001 ||
+        Boolean(tool.userData.unsettled); // Still sliding around the surface.
       const target = {
         ...view.values.tool_position,
         ...view.values.tool_rotation,
       };
+      if (alpha === 1 || !view.displayedTool) view.lead = null;
       view.displayedTool ??= { ...target };
+      // First stage of the smoothing (see motion.js); the displayed transform follows it.
+      view.lead ??= {
+        rotation: alpha === 1 ? goalRotation.clone() : tooth.quaternion.clone(),
+        depth: alpha === 1 ? goalDepth : camera.position.z,
+        tool: { ...(alpha === 1 ? target : view.displayedTool) },
+      };
+      const lead = view.lead;
+      lead.rotation.slerp(goalRotation, alpha);
+      lead.depth += (goalDepth - lead.depth) * alpha;
+      tooth.quaternion.slerp(lead.rotation, alpha);
+      camera.position.z += (lead.depth - camera.position.z) * alpha;
       for (const key of Object.keys(target)) {
         moving ||=
           Math.abs((target[key] || 0) - (view.displayedTool[key] || 0)) >
           0.0001;
-        view.displayedTool[key] +=
-          ((target[key] || 0) - (view.displayedTool[key] || 0)) * alpha;
+        lead.tool[key] =
+          (lead.tool[key] || 0) +
+          ((target[key] || 0) - (lead.tool[key] || 0)) * alpha;
+        view.displayedTool[key] =
+          (view.displayedTool[key] || 0) +
+          (lead.tool[key] - (view.displayedTool[key] || 0)) * alpha;
       }
       const t = view.displayedTool;
       if (!moving && alpha !== 1) return false;
@@ -225,10 +246,12 @@ export default function Specimen({
       const dt = Math.min(0.05, (now - previousTime) / 1000);
       const session = latest.current.session;
       if (session?.mode === "hand" && !session.paused && view.values.rotation) {
-        // Render between ~15 Hz sensor frames; no extra fixed-frame input delay.
-        if (view.updateTransforms(1 - Math.exp(-dt / 0.035))) draw();
+        if (view.updateTransforms(view.pacer.alpha(dt))) draw();
       } else if (latest.current.autoRotate && !view.drag) {
         tooth.rotation.y += dt * 0.5;
+        draw();
+      } else if (tool.userData.unsettled && view.ready) {
+        view.updateTransforms();
         draw();
       }
       previousTime = now;
@@ -520,6 +543,30 @@ export default function Specimen({
   }, [compact, modelUrl, mirrorModel, layered]);
 
   useEffect(() => {
+    if (!motion || compact) return undefined;
+    return motion.subscribe(({ session: s }) => {
+      const view = sceneRef.current;
+      // The React snapshot stays authoritative for identity, pause, reset and mode changes.
+      if (
+        !view ||
+        s?.mode !== "hand" ||
+        s.paused ||
+        latest.current.session?.mode !== "hand" ||
+        view.session !== s.id ||
+        view.epoch !== s.gesture_epoch
+      )
+        return;
+      const now = performance.now();
+      view.pacer.arrived(now);
+      view.live = { session: s.id, epoch: s.gesture_epoch, at: now };
+      view.values.rotation = s.rotation;
+      view.values.tool_position = s.tool_position;
+      view.values.tool_rotation = s.tool_rotation;
+      view.values.zoom = s.zoom;
+    });
+  }, [motion, compact]);
+
+  useEffect(() => {
     const view = sceneRef.current;
     if (!view) return;
     const { tooth, tool, camera, scene, renderer } = view;
@@ -547,12 +594,20 @@ export default function Specimen({
     }
     view.session = session?.id;
     view.epoch = session?.gesture_epoch;
-    view.values.tool_rotation = actual.tool_rotation;
+    // A render can carry a slightly older frame than the scene already shows; never step back.
+    const live =
+      session?.mode === "hand" &&
+      !snap &&
+      view.live?.session === session.id &&
+      view.live.epoch === session.gesture_epoch &&
+      performance.now() - view.live.at < 250;
+    if (!live) view.values.tool_rotation = actual.tool_rotation;
     for (const [kind, key] of [
       ["rotate", "rotation"],
       ["move_tool", "tool_position"],
       ["zoom", "zoom"],
     ]) {
+      if (live) break;
       const pending = view.pending[kind],
         payload = kind === "zoom" ? { value: actual.zoom } : actual[key];
       const acknowledged =
@@ -576,7 +631,8 @@ export default function Specimen({
     renderer.domElement.style.cursor =
       compact || disabled ? "default" : view.drag ? "grabbing" : "grab";
     const signature = JSON.stringify({
-      ...actual,
+      // While hands drive the scene, the animation loop already draws every movement.
+      ...(live ? null : actual),
       layer,
       tool: session?.tool,
       paused: session?.paused,

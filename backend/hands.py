@@ -4,6 +4,8 @@ from itertools import permutations
 
 SIDES = ("left", "right")
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
+# A hand missed for one or two camera frames is a detector blink, not a new hand.
+MISSED_HAND_GRACE = 0.18
 GESTURES = {"stabilizing", "open_palm", "fist", "pinch", "neutral", "partial"}
 CONNECTIONS = [(0,1),(1,2),(2,3),(3,4),(0,5),(5,6),(6,7),(7,8),(5,9),(9,10),(10,11),(11,12),
     (9,13),(13,14),(14,15),(15,16),(13,17),(0,17),(17,18),(18,19),(19,20)]
@@ -38,8 +40,11 @@ class HandTracker:
     def update(self, detections, now, aspect=4/3):
         """Detections use display coordinates; world points retain metric geometry."""
         detections = detections[:2]
+        self.tracks = {side: t for side, t in self.tracks.items()
+                       if not t.get("missed") or now - t["time"] <= MISSED_HAND_GRACE}
         if not detections:
-            self.reset()
+            for track in self.tracks.values():
+                track["missed"] = True
             return []
         # Assign distinct identities, preserving continuity when model output order changes.
         def cost(order):
@@ -97,6 +102,9 @@ class HandTracker:
                 "landmarks": points, "gesture": stable, "fingers": fingers, "extended_fingers": sum(fingers.values()),
                 "pinch_ratio": round(pinch_ratio, 4), "in_frame": in_frame, "center": {k: round(v,6) for k,v in center.items()},
                 "roll": round(roll,3), "palm_span": round(palm_span,6), "motion": {k: round(v,6) for k,v in motion.items()}})
+        for side, track in self.tracks.items():
+            if side not in updated:
+                updated[side] = {**track, "missed": True}
         self.tracks = updated
         return sorted(results, key=lambda hand: hand["id"])
 

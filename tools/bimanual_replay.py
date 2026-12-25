@@ -60,9 +60,9 @@ class Session:
     """Minimal session dict + HandControl wiring matching backend.engine's bimanual path."""
 
     def __init__(self):
-        self.tracker = HandTracker()
-        self.controller = HandControl()
         self.now = 0.0
+        self.tracker = HandTracker()
+        self.controller = HandControl(clock=lambda: self.now)
         self.session = {
             "tool": "mirror",
             "hand_response": 0.55,

@@ -48,6 +48,16 @@ def test_two_hands_survive_detection_order_and_partial_loss_without_ghosts():
     assert len(first) == 2
 
 
+def test_one_missed_detection_keeps_the_stable_gesture_but_a_real_loss_restarts_it():
+    tracker = HandTracker()
+    for now in (0, .07, .14):
+        tracker.update([detection("fist")], now)
+    assert tracker.update([], .21) == []
+    assert tracker.update([detection("fist")], .28)[0]["gesture"] == "fist"
+    tracker.update([], .35)
+    assert tracker.update([detection("fist")], .6)[0]["gesture"] == "stabilizing"
+
+
 def test_duplicate_handedness_does_not_drop_second_hand():
     tracker = HandTracker()
     first, second = detection(side="left"), detection(side="left")

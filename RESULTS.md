@@ -43,7 +43,7 @@ The camera pipeline processed **243 frames in 18.03 seconds**, about **13.5 fram
 
 The maximum sampled distance from the 260,984 master vertices to their corresponding runtime tissue surfaces was 0.042 mm. The five cusp heights differed by less than 0.006 mm. These measurements describe preservation of the authored model. Dental review remains pending.
 
-The [instrument test](frontend/e2e/tooth36.spec.js) verified explorer contact and mirror placement. Unity Play Mode loaded all eight specimens and displayed the selected left molar at 1.25× zoom. Vuforia initialized with a real webcam and created the image target. No printed target was presented, so physical tracking stability and reacquisition remain unmeasured.
+The [instrument test](frontend/e2e/tooth36.spec.js) verified explorer contact and mirror placement. Tracking against a printed marker was never measured.
 
 ## Hand tracking under simulated interruptions
 

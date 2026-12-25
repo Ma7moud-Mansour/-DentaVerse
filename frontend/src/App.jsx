@@ -107,7 +107,7 @@ function Eyebrow({ children }) {
 
 export default function App() {
   const { t, lang } = useLanguage();
-  const { state, connected, send, error, pendingAction, clearError } =
+  const { state, connected, send, error, pendingAction, motion, clearError } =
     useWorkbench();
   const [note, setNote] = useState(""),
     [reset, setReset] = useState(false),
@@ -683,6 +683,7 @@ export default function App() {
                     suspended={sceneBlocked || !s.isolated}
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}
                     onAction={send}
+                    motion={motion}
                   />
                 )}
                 {!arView && s.mode === "hand" && (

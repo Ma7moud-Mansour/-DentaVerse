@@ -47,6 +47,12 @@ def engine():
     store.close()
 
 
+def advance(engine, seconds):
+    """Move only the hand controller's clock, so loss and release timing is deterministic."""
+    now = engine.hand_controller.clock() + seconds
+    engine.hand_controller.clock = lambda: now
+
+
 def test_fist_grab_rotates_without_jumping_and_release_persists(engine):
     frame(engine,[hand(pose="fist",x=.8)])
     assert engine.state["session"]["rotation"] == {"yaw":0,"pitch":0,"roll":0}
@@ -115,6 +121,7 @@ def test_hand_loss_and_reentry_with_held_grip_require_open_palm(engine):
     frame(engine,[hand(pose="fist",x=.8)])
     rotation = copy.deepcopy(engine.state["session"]["rotation"])
     frame(engine,[])
+    advance(engine,.25)
     frame(engine,[hand(pose="fist",x=.3)])
     frame(engine,[hand(pose="fist",x=.4)])
     assert engine.state["session"]["rotation"] == rotation
@@ -123,6 +130,43 @@ def test_hand_loss_and_reentry_with_held_grip_require_open_palm(engine):
     assert engine.state["session"]["rotation"] == rotation
     frame(engine,[hand(pose="fist",x=.5)])
     assert engine.state["session"]["rotation"]["yaw"] > rotation["yaw"]
+
+
+@pytest.mark.parametrize("tool,side,pose",[("hand","right","fist"),("mirror","left","fist"),("mirror","right","pinch")])
+def test_one_missed_detection_freezes_the_grab_and_continues_without_a_jump(engine,tool,side,pose):
+    if tool != "hand": send(engine,"tool",{"tool":tool})
+    scene = lambda: copy.deepcopy({k:engine.state["session"][k] for k in ("rotation","tool_position","tool_rotation","zoom")})
+    frame(engine,[hand(side,x=.5)]); frame(engine,[hand(side,pose,x=.5)]); frame(engine,[hand(side,pose,x=.55)])
+    held = scene()
+    frame(engine,[]); advance(engine,.07)
+    assert scene() == held
+    frame(engine,[hand(side,pose,x=.6)])
+    assert scene() == held  # Re-anchored where the hand reappeared.
+    frame(engine,[hand(side,pose,x=.65)])
+    assert scene() != held
+
+
+def test_ready_feedback_does_not_outlive_a_missing_hand(engine):
+    frame(engine,[hand()])
+    assert engine.state["hand_control"]["phase"] == "ready"
+    frame(engine,[]); advance(engine,.25); frame(engine,[])
+    assert engine.state["hand_control"]["phase"] == "waiting"
+
+
+def test_brief_finger_misread_keeps_the_grab_but_a_lasting_one_releases_it(engine):
+    frame(engine,[hand()]); frame(engine,[hand(pose="fist")]); frame(engine,[hand(pose="fist",x=.75)])
+    unsure = hand(pose="fist",x=.77)
+    unsure["fingers"].update(index=True,middle=True); unsure["extended_fingers"] = sum(unsure["fingers"].values())
+    held = copy.deepcopy(engine.state["session"]["rotation"])
+    frame(engine,[unsure]); advance(engine,.06)
+    assert engine.state["session"]["rotation"] == held
+    frame(engine,[hand(pose="fist",x=.78)]); frame(engine,[hand(pose="fist",x=.8)])
+    moved = copy.deepcopy(engine.state["session"]["rotation"])
+    assert moved["yaw"] > held["yaw"]
+    advance(engine,.2); frame(engine,[unsure])
+    assert engine.state["hand_control"]["phase"] == "release"
+    frame(engine,[hand(pose="fist",x=.6)]); frame(engine,[hand(pose="fist",x=.5)])
+    assert engine.state["session"]["rotation"] == moved
 
 
 def test_raw_finger_release_stops_motion_before_pose_label_debounce(engine):
@@ -277,6 +321,8 @@ def test_losing_right_hand_does_not_stop_left_and_reentry_needs_release(engine):
     p = copy.deepcopy(engine.state["session"]["tool_position"])
     frame(engine,[hand("left","fist",x=.45)])
     r = copy.deepcopy(engine.state["session"]["rotation"])
+    advance(engine,.1); frame(engine,[hand("left","fist",x=.45)])
+    advance(engine,.15); frame(engine,[hand("left","fist",x=.45)])
     frame(engine,[hand("left","fist",x=.5),hand("right","fist",x=.3)])
     frame(engine,[hand("left","fist",x=.55),hand("right","fist",x=.4)])
     assert engine.state["session"]["tool_position"] == p

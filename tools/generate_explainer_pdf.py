@@ -65,7 +65,7 @@ PHASE_IV = [
      "Explain this is intentional reuse, not a missed requirement."),
     ("P4-03 Display AR Object (2)", "frontend/src/ARView.jsx:12", "function ARView({ pose })",
      "Transparent Three.js scene over the live camera feed, rendering the 3D tooth anchored to the YOLO-tracked physical object (or screen center as fallback).",
-     "Say plainly: this is 2D-anchored AR, not full SLAM (no Unity/Vuforia for this view) -- scoped to match our stack."),
+     "Say plainly: this is 2D-anchored AR, not full SLAM -- scoped to match our stack."),
     ("P4-04 YOLO Detection & Tracking (1)", "backend/yolo.py:9, :19, :21", "class ObjectDetector, .detect()",
      "YOLOv8n (ultralytics) plus a real ByteTrack tracker (tracker='bytetrack.yaml') keeps one stable track_id on the physical prop, not a person -- person detections are explicitly excluded.",
      "If asked why 'person' is excluded: the tracked thing is the learner's physical prop, and a person box would hijack the same target slot."),
@@ -93,9 +93,6 @@ PHASE_IV = [
 ]
 
 ANTICIPATED = [
-    ("Unity integration", "Unity/ (DentalDisplay.cs, DentalMarker.cs)",
-     "A real Unity project exists in the team repo, syncing against the same tooth data.",
-     "If asked 'where's the Unity/VR part': point here. It is not wired into the live web demo's control flow -- the graded app is the React/Three.js stack; Unity is a separate, parallel display surface built from the shared model data."),
     ("ArUco marker orientation for the physical prop", "backend/aruco.py, backend/yolo.py:9, docs/aruco-marker-setup.md",
      "YOLO's box has no rotation. A small printed ArUco marker stuck to the prop gives a real heading; turning the prop rotates the specimen the same way a hand pinch-rotate does (set_mode, mode='object').",
      "If asked why ArUco and not just the YOLO box: YOLO boxes are always axis-aligned by construction; ArUco corners give the one extra degree of freedom YOLO cannot. Verified against generated marker images in software, not yet a printed marker under a real camera -- say so plainly if asked."),
@@ -182,7 +179,7 @@ PHASE_IV_AR = [
      "وضح إن ده إعادة استخدام متعمدة مش بند ناقص."),
     ("P4-03 Display AR Object (2)", "frontend/src/ARView.jsx:12", "function ARView({ pose })",
      "مشهد Three.js شفاف فوق فيديو الكاميرا الحي، بيعرض نفس موديل السن 3D ومثبت على الجسم الفيزيائي المكتشف بـ YOLO.",
-     "قول بصراحة: ده AR بسيط (نقطة متتبعة 2D) مش SLAM كامل زي Unity/Vuforia -- متناسب مع الستاك بتاعنا."),
+     "قول بصراحة: ده AR بسيط (نقطة متتبعة 2D) مش SLAM كامل -- متناسب مع الستاك بتاعنا."),
     ("P4-04 YOLO Detection & Tracking (1)", "backend/yolo.py:9, :19, :21", "class ObjectDetector, .detect()",
      "YOLOv8n (ultralytics) مع ByteTrack حقيقي (tracker='bytetrack.yaml') بيحافظ على track_id ثابت للجسم الفيزيائي، مش شخص -- اكتشاف الأشخاص مستبعد صراحة.",
      "لو اتسأل ليه الشخص مستبعد: الجسم المتتبع هو أداة المتعلم الفيزيائية، وصندوق شخص ممكن يخطف نفس الهدف."),
@@ -210,9 +207,6 @@ PHASE_IV_AR = [
 ]
 
 ANTICIPATED_AR = [
-    ("تكامل Unity", "Unity/ (DentalDisplay.cs, DentalMarker.cs)",
-     "مشروع Unity حقيقي موجود في الريبو بتاع الفريق، بيتزامن مع نفس بيانات السن.",
-     "لو اتسأل 'فين جزء الـ Unity/VR': أشر هنا. مش متوصل بتدفق التحكم في الديمو الحي -- الموقع المتقيم هو ستاك React/Three.js؛ Unity واجهة عرض موازية منفصلة مبنية من نفس بيانات الموديل."),
     ("اتجاه الجسم الفيزيائي عن طريق ArUco", "backend/aruco.py, backend/yolo.py:9, docs/aruco-marker-setup.md",
      "صندوق YOLO مالوش دوران. علامة ArUco صغيرة مطبوعة على الأداة بتديله اتجاه حقيقي؛ تدوير الأداة بيدور العينة بنفس طريقة تدوير اليد (set_mode, mode='object').",
      "لو اتسأل ليه ArUco مش صندوق YOLO بس: صناديق YOLO دايما axis-aligned بطبيعتها؛ زوايا ArUco بتدي درجة الحرية دي اللي YOLO مش بيقدر. اتأكد منها بصور ماركر مولدة في الكود، مش لسه بماركر مطبوع تحت كاميرا حقيقية -- قول ده بوضوح لو اتسأل."),
@@ -354,7 +348,7 @@ def main():
         ],
         "Score so far: Phase II -- 7/9 fully evidenced (survey distribution still open). "
         "Phase IV -- 14/15 (only P4-09's real 5-user study remains; it needs people, not code). "
-        "Unity, ArUco object rotation, per-user workspaces, the pre/post learning test, enrollment-photo "
+        "ArUco object rotation, per-user workspaces, the pre/post learning test, enrollment-photo "
         "consent and real ByteTrack tracking are all real, tested, deployed work beyond either rubric's point count.",
         "ArialUnicode", rtl=False,
     )
@@ -374,7 +368,7 @@ def main():
         "\u0627\u0644\u0646\u062a\u064a\u062c\u0629 \u0644\u062d\u062f \u062f\u0644\u0648\u0642\u062a\u064a: Phase II -- 7/9. "
         "Phase IV -- 14/15 (\u0628\u0633 \u062f\u0631\u0627\u0633\u0629 \u0627\u0644\u0640 5 \u0645\u0633\u062a\u062e\u062f\u0645\u064a\u0646 \u0627\u0644\u062d\u0642\u064a\u0642\u064a\u0629 \u0646\u0627\u0642\u0635\u0629 -- "
         "\u0645\u062d\u062a\u0627\u062c\u0629 \u0646\u0627\u0633 \u0645\u0634 \u0643\u0648\u062f). "
-        "Unity \u0648 ArUco \u0648\u062f\u0648\u0631\u0627\u0646 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645 "
+        "ArUco \u0648\u062f\u0648\u0631\u0627\u0646 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645 "
         "\u0648\u0627\u062e\u062a\u0628\u0627\u0631 \u0627\u0644\u062a\u0639\u0644\u0645 \u0648\u0645\u0648\u0627\u0641\u0642\u0629 \u0627\u0644\u0635\u0648\u0631\u0629 "
         "\u0643\u0644\u0647\u0627 \u0634\u063a\u0644 \u062d\u0642\u064a\u0642\u064a \u0648\u0645\u062e\u062a\u0628\u0631 \u0632\u064a\u0627\u062f\u0629 \u0639\u0646 \u0627\u0644\u0631\u0648\u0628\u0631\u064a\u0643.",
         "ArialUnicode", rtl=True,

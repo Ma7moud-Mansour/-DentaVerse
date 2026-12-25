@@ -1,5 +1,12 @@
 """Clutched hand-to-scene bindings. Landmarks stay in the vision preview."""
 import math
+import time
+
+# A held grab freezes (it never moves) through these short sensor blinks and then continues from
+# the hand's new position. A longer loss, or a clearly open hand, still releases it.
+LOSS_GRACE = 0.18  # The hand is missing, partial or restabilizing.
+GRIP_GRACE = 0.12  # The hand is visible but reads as neither gripping nor clearly open.
+PINCH_GRACE = 0.27  # Two hands may start a zoom pinch this far apart.
 
 
 def clamp(value, low, high):
@@ -28,9 +35,39 @@ def palm_tilt(hand, aspect):
     return {"yaw": math.degrees(math.atan2(x, max(z, 1e-6))), "pitch": math.degrees(math.atan2(y, max(math.hypot(x,z), 1e-6)))}
 
 
+def clearly_open(hand):
+    return hand["extended_fingers"] >= 3 and hand["pinch_ratio"] > .6
+
+
+def gripping(hand):
+    return hand["gesture"] == "fist" and hand["extended_fingers"] <= 1 or hand["gesture"] == "pinch" and hand["pinch_ratio"] <= .42
+
+
 class HandControl:
-    def __init__(self):
+    def __init__(self, clock=time.monotonic):
+        self.clock = clock
+        self.now = clock()
+        self._seen_at = {"left": -math.inf, "right": -math.inf}
+        self._grip_at = {"left": -math.inf, "right": -math.inf}
+        self._missed = set()
         self.reset()
+
+    def _recently_seen(self, side):
+        return self.now - self._seen_at[side] <= LOSS_GRACE
+
+    def _forget(self, side):
+        self.armed.discard(side)
+        self.dual_anchors.pop(side, None)
+        if self.zoom_anchor or self.anchor and side in self.anchor["owners"]:
+            context = self.context
+            self.reset(require_all=bool(self.zoom_anchor) or self.anchor["mode"] == "zoom")
+            self.context = context
+
+    def _blinking(self, side, hand):
+        """True while a grab by this hand should freeze instead of being released."""
+        if hand is None:
+            return self._recently_seen(side)
+        return not gripping(hand) and not clearly_open(hand) and self.now - self._grip_at[side] <= GRIP_GRACE
 
     def reset(self, require_all=False):
         self.context = None
@@ -40,7 +77,7 @@ class HandControl:
         self.release_all = require_all
         self.dual_anchors = {}
         self.zoom_anchor = None
-        self._pinch_cooldown = {"left": 99, "right": 99}
+        self._pinch_at = {"left": -math.inf, "right": -math.inf}
 
     @staticmethod
     def feedback(phase, message, hands=()):
@@ -55,19 +92,29 @@ class HandControl:
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
         def pinched(h):
             return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
+        self.now = self.clock()
+        for side, h in visible.items():
+            if side in self._missed and not self._recently_seen(side):
+                self._forget(side)  # Back after a real loss: open the palm before grabbing again.
+            self._seen_at[side] = self.now
+            if gripping(h):
+                self._grip_at[side] = self.now
+        self._missed = {"left", "right"} - set(visible)
         # Updated every frame (not just while _bimanual runs) so the routing check just below sees
         # the same grace window _bimanual uses for its own zoom detection -- otherwise a pinch that
         # lands a frame early on one hand, while in "hand" mode with no tool selected, would never
         # even reach _bimanual long enough for that grace window to help.
-        PINCH_GRACE = 4
-        for side in ("left", "right"):
-            h = visible.get(side)
-            self._pinch_cooldown[side] = 0 if h and pinched(h) else self._pinch_cooldown[side] + 1
-        both_pinched = all(side in visible and self._pinch_cooldown[side] <= PINCH_GRACE for side in ("left", "right"))
+        for side, h in visible.items():
+            if pinched(h):
+                self._pinch_at[side] = self.now
+        both_pinched = all(side in visible and self._pinch_recent(side) for side in ("left", "right"))
         if session["tool"] != "hand" or both_pinched or self.zoom_anchor:
             return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False), session["tool"] != "hand")
         action, feedback = self._single_step(session, hands, preferred, context, aspect)
         return [action] if action else [], feedback
+
+    def _pinch_recent(self, side):
+        return self.now - self._pinch_at[side] <= PINCH_GRACE
 
     def _bimanual(self, session, hands, context, aspect, swapped=False, tool_active=True):
         rotate_side = "right" if swapped else "left"
@@ -75,7 +122,7 @@ class HandControl:
             self.reset()
             self.context = context
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
-        self.armed.intersection_update(visible)
+        self.armed = {side for side in self.armed if side in visible or self._recently_seen(side)}
         def opened(h):
             return h["gesture"] in {"open_palm", "neutral"} and h["extended_fingers"] >= 3 and h["pinch_ratio"] > .6
         def pinched(h):
@@ -85,8 +132,8 @@ class HandControl:
             if any(not opened(h) for h in visible.values()):
                 return [], self.feedback("release", "Open both palms after zooming before grabbing again")
             self.release_all = False
-        # self._pinch_cooldown is kept current by step() every frame (see there for why): a side
-        # counts as still-pinched for a few frames after it last registered one, so two hands
+        # self._pinch_at is kept current by step() every frame (see there for why): a side
+        # counts as still-pinched for a moment after it last registered one, so two hands
         # don't have to land a pinch on the exact same camera frame to START being read as
         # zooming together. Once actually zooming, releasing must stay instant (open either hand
         # and it stops that frame), so the grace only ever smooths the entry, never the exit.
@@ -97,10 +144,12 @@ class HandControl:
         else:
             zooming = (
                 both_in_frame
-                and all(self._pinch_cooldown[side] <= 4 for side in ("left", "right"))
+                and all(self._pinch_recent(side) for side in ("left", "right"))
                 and any(currently_pinched.values())
             )
         if self.zoom_anchor and not zooming:
+            if all(currently_pinched[side] or self._blinking(side, visible.get(side)) for side in ("left", "right")):
+                return [], self.feedback("zooming", "Holding zoom · keep both pinches in view", ("left", "right"))
             self.reset(require_all=True)
             self.context=context
             return [], self.feedback("release", "Open both palms after zooming before grabbing again")
@@ -127,6 +176,11 @@ class HandControl:
         actions, active, states = [], [], {}
         for side in ("left", "right"):
             h = visible.get(side)
+            if side in self.dual_anchors and self._blinking(side, h):
+                self.dual_anchors[side]["held"] = True
+                active.append(side)
+                states[side] = "Holding · keep the hand in view"
+                continue
             if h is None:
                 self.dual_anchors.pop(side, None)
                 states[side] = "Show the whole hand"
@@ -151,6 +205,8 @@ class HandControl:
             mode = "rotate" if side == rotate_side else "move_tool"
             states[side] = "Tooth · fist to rotate" if side == rotate_side else "Instrument · move XYZ / tilt"
             anchor = self.dual_anchors.get(side)
+            if anchor and anchor.get("held"):
+                anchor = None  # Continue from here without a jump.
             if anchor and anchor["mode"] != mode:
                 self.dual_anchors.pop(side)
                 self.armed.discard(side)
@@ -190,17 +246,34 @@ class HandControl:
         feedback["roles"] = states
         return actions, feedback
 
+    def _hold_single(self, visible):
+        owners = self.anchor["owners"]
+        blinking = [side for side in owners if self._blinking(side, visible.get(side))]
+        steady = [side for side in owners if side in visible and gripping(visible[side])]
+        if not blinking or len(blinking) + len(steady) != len(owners):
+            return False
+        self.anchor["held"] = True
+        return True
+
+    def _held_feedback(self):
+        phase = {"rotate": "rotating", "move_tool": "moving_tool", "zoom": "zooming"}[self.anchor["mode"]]
+        return self.feedback(phase, "Holding · keep the hand in view", self.anchor["owners"])
+
     def _single_step(self, session, hands, preferred, context, aspect=4/3):
         if context != self.context:
             self.reset()
             self.context = context
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
+        self.armed = {side for side in self.armed if side in visible or self._recently_seen(side)}
+        if not visible and self.anchor and self._hold_single(visible):
+            return None, self._held_feedback()
+        if not visible and self.armed and not self.anchor:
+            return None, self.feedback("ready", "Ready · grip or pinch to grab")
         if not visible:
             self.reset()
             self.context = context
             message = "No hands detected · show an open palm in the video" if not hands else "Keep the whole hand and fingertips inside the video" if any(not h["in_frame"] for h in hands) else "Hold an open hand briefly to take control"
             return None, self.feedback("waiting", message)
-        self.armed.intersection_update(visible)
         def pinching(h):
             return h["gesture"] == "pinch" and h["pinch_ratio"] <= 0.42
         def gripping(h):
@@ -241,6 +314,8 @@ class HandControl:
                     break
         if self.anchor and (mode, owners) != (self.anchor["mode"], self.anchor["owners"]):
             # Two pinches may take over a one-hand grab without moving the scene.
+            if mode != "zoom" and self._hold_single(visible):
+                return None, self._held_feedback()
             if mode != "zoom":
                 self.reset(require_all=self.anchor["mode"] == "zoom")
                 self.context = context
@@ -256,6 +331,8 @@ class HandControl:
                 self.context = context
                 return None, self.feedback("release", "Separate your hands, then open them to rearm")
         hand = visible[owners[0]]
+        if self.anchor and self.anchor.get("held"):
+            self.anchor = None  # Continue from here without a jump.
         if self.anchor is None:
             self.anchor = {"mode": mode, "owners": owners, "center": dict(hand["center"]),
                 "rotation": dict(session["rotation"]), "position": dict(session["tool_position"]),
