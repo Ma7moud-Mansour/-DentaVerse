@@ -172,6 +172,26 @@ test("synthetic hands rotate the tooth, move the mirror and zoom through real so
     await expect
       .poll(async () => (await state()).session.tool_position.y)
       .toBeLessThan(-0.2);
+    // Flipping the palm over flips the drawn instrument too, not only its numbers.
+    const stage = page.locator(".specimen-stage .specimen");
+    const showTurn = async (orientation, key, value, name) => {
+      const held = hand("right", "pinch", 0.6, 0.45);
+      sensor.set([{ ...held, orientation }]);
+      await expect
+        .poll(async () => Math.abs((await state()).session.tool_rotation[key]))
+        .toBeCloseTo(value, 0);
+      await page.waitForTimeout(600); // The drawn instrument eases into place.
+      return stage.screenshot({ path: `../.review/ui/tool-${name}.png` });
+    };
+    const upright = [0, 0, 0, 1];
+    const flat = await showTurn(upright, "yaw", 0, "flat");
+    const flipped = await showTurn([0, 1, 0, 0], "yaw", 180, "flipped");
+    await showTurn(upright, "yaw", 0, "back");
+    const half = Math.SQRT1_2;
+    const tipped = await showTurn([half, 0, 0, half], "pitch", 90, "tipped");
+    await showTurn(upright, "pitch", 0, "back");
+    expect(flipped.equals(flat)).toBe(false);
+    expect(tipped.equals(flat)).toBe(false);
     sensor.set([hand("left", "open", 0.3), hand()]);
     await expect.poll(phase).toBe("ready");
     const beforeDual = (await state()).session;
@@ -188,7 +208,7 @@ test("synthetic hands rotate the tooth, move the mirror and zoom through real so
       .toBeGreaterThan(beforeDual.rotation.yaw + 15);
     await expect
       .poll(async () => (await state()).session.tool_rotation.roll)
-      .toBeLessThan(-10);
+      .toBeGreaterThan(10); // Anticlockwise, like the hand.
     await expect
       .poll(async () => (await state()).session.tool_position.x)
       .toBeLessThan(beforeDual.tool_position.x - 0.15);

@@ -1121,8 +1121,8 @@ export default function App() {
                       />
                       <Range
                         label="Tool tilt horizontal"
-                        min={-80}
-                        max={80}
+                        min={-180}
+                        max={180}
                         value={s.tool_rotation?.yaw ?? 0}
                         unit="°"
                         disabled={sceneBlocked || s.mode === "hand"}
@@ -1130,8 +1130,8 @@ export default function App() {
                       />
                       <Range
                         label="Tool tilt vertical"
-                        min={-80}
-                        max={80}
+                        min={-90}
+                        max={90}
                         value={s.tool_rotation?.pitch ?? 0}
                         unit="°"
                         disabled={sceneBlocked || s.mode === "hand"}
@@ -1452,7 +1452,7 @@ export default function App() {
                   [
                     "🖐",
                     "Open palm on the other hand: move the instrument",
-                    "An open, relaxed palm on your instrument hand (right hand by default) moves the active tool left/right, up/down, and — by moving your hand closer to or further from the camera — toward or away from the tooth (depth).",
+                    "An open, relaxed palm on your instrument hand (right hand by default) moves the active tool left/right, up/down, and — by moving your hand closer to or further from the camera — deeper into the scene or back toward you. It also turns with your hand: flip your palm and the tool flips.",
                   ],
                   [
                     "👆",

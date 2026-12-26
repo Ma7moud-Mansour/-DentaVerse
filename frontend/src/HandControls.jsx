@@ -132,9 +132,10 @@ export default function HandControls({ state, send, blocked, go }) {
                 rotates the tooth. Depth on this hand does not zoom.
               </li>
               <li>
-                <b>Instrument XYZ ({toolHand} hand):</b> move right/left,
-                up/down, or toward/away from the camera. Turn this palm to tilt
-                the mirror or explorer.
+                <b>Instrument XYZ ({toolHand} hand):</b> move right/left
+                or up/down; reach toward the screen to push the instrument in,
+                pull back to bring it nearer. It turns with your hand: tilt,
+                twist or flip your palm and the instrument does the same.
               </li>
               <li>
                 <b>Change instrument</b> (local Python camera worker only —

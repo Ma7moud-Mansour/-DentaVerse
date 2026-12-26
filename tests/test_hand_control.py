@@ -253,7 +253,7 @@ def test_both_hands_move_independent_targets_in_the_same_frame(engine):
     s = engine.state["session"]
     assert s["rotation"]["yaw"] > 35 and s["rotation"]["pitch"] > 15 and s["rotation"]["roll"] > 15
     assert s["tool_position"]["x"] < .6 and s["tool_position"]["y"] < -.15
-    assert s["tool_rotation"]["roll"] < -15
+    assert s["tool_rotation"]["roll"] == pytest.approx(20, abs=.01)  # Anticlockwise, like the hand.
     assert engine.state["hand_control"]["phase"] == "bimanual"
     assert engine.state["hand_control"]["hands"] == ["left","right"]
 
@@ -288,7 +288,7 @@ def test_left_depth_never_zooms_while_right_depth_moves_instrument(engine):
     left["palm_span"],right["palm_span"] = .18,.08
     frame(engine,[left,right])
     assert engine.state["session"]["zoom"] == 1
-    assert engine.state["session"]["tool_position"]["z"] < -.5
+    assert engine.state["session"]["tool_position"]["z"] > .5  # Away from the screen, back toward the viewer.
 
 
 def test_left_pinch_alone_does_not_zoom_or_rotate(engine):

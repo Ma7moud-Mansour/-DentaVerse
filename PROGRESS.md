@@ -722,3 +722,10 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - "Closed" is now "Front", because the arches keep the gap of the scan. The bone view hides the modeled gum.
 - Verification: 382 pytest cases and 18 UI checks passed, and the production build succeeded. Edge suite: 30 of 32; the two failures are the ones recorded under S7-SMOOTH-30.
 - For the dental reviewer (JAW-REVIEW): 38 and 48 lie strongly tilted; 46 appears to have an extra root; most teeth measure shorter than commonly quoted averages, already in the source labels; the gum line is an estimate. No real hand or camera was used with this jaw.
+
+## Instruments turn with the hand
+
+- S7-TOOL-TURN, after the project owner reported that flipping the hand did not flip the instrument. Causes: palm tilt was scaled to about 36% at the default response, a palm facing away was folded back to the front so a full flip cancelled out, on-screen roll ran opposite to the hand, and tilting the palm changed its apparent size and so read as depth.
+- The instrument now turns one to one with the whole palm about the same axis. Depth is corrected for tilt. Reaching toward the screen now moves the instrument into the scene; before, it moved toward the viewer.
+- Verification: 408 pytest cases (26 new: a rigid synthetic hand turned 180 degrees about each axis both ways, with and without metric points, jitter, misreads, loose pinch) and 18 UI checks passed, and the production build succeeded. Edge suite: 29 of 32 in the full run. The instrument test that failed there passed when rerun after its fix, together with the hand-control test that now draws a flipped and a tipped instrument. The other two failures are the ones recorded under S7-SMOOTH-30.
+- Limits (S7-TOOL-TURN-LIVE): no real hand or camera was used. Detection of an edge-on or turned-away hand is the main risk. The browser camera supplies rougher turning than the Python camera. The tooth's own roll still runs opposite to the hand on screen; it was left unchanged.

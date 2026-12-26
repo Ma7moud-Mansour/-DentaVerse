@@ -12,8 +12,8 @@ Open Anatomy atlas → Inspect specimen. Start the camera if needed and select *
 | Pinch with both hands, then separate / bring together | Zoom in / out; both object grabs stop |
 | Bring the left palm closer / farther | No zoom; left-hand depth is ignored |
 | Right fist or pinch, then move X/Y | Move the selected instrument horizontally / vertically |
-| Bring the held right palm closer / farther | Move the instrument in Z, independently of tooth zoom |
-| Tilt or turn the held right palm | Change instrument yaw/pitch/roll |
+| Reach the held right hand toward / away from the screen | Move the instrument into the scene / back toward the viewer, independently of tooth zoom |
+| Tilt, twist or flip the held right palm | Turn the instrument by the same amount about the same axis |
 | Open a controlling hand | Release only its object; the other hand can continue |
 
 The left fist rotates. The right hand accepts a fist or pinch to move the instrument. A left pinch alone does not rotate or zoom. **Both pinches take priority for span-based zoom in every tool mode**, freezing tooth rotation and instrument movement. Open the palms after zoom before grabbing again. Left/right mean anatomical hands as labelled in the overlay; preferred-wrist settings do not swap the fixed instrument-mode roles.
@@ -44,7 +44,9 @@ Camera palm X/Y and roll use time-based adaptive filtering: stronger at rest and
 
 Every camera frame (up to about 30 per second) reaches the 3D scene directly through `frontend/src/motion.js`; the surrounding React interface re-renders at most about every 60 ms. The scene follows authoritative transforms through two chained low-pass stages whose time constant tracks the measured frame interval (20–40 ms each), using quaternion interpolation for the tooth. It stops drawing settled frames, and snaps to authoritative retained state on pause, reset or epoch changes. Mouse input remains immediate. The server remains authoritative; interpolation does not produce extra commands.
 
-Monocular depth is inferred from **relative apparent palm size**, not metric camera Z. Turning a palm can also affect apparent size, so depth is approximate. Grab anchors reset at the current transform, size and orientation. Tool Z is bounded to [-1,1]; roll/yaw/pitch persist with workspace recovery, including migration from older 2D checkpoints.
+Monocular depth is inferred from **relative apparent palm size**, not metric camera Z. The size is corrected for the palm's tilt, so turning the hand in place does not read as moving it, but depth stays approximate.
+
+The instrument follows the whole palm. `backend/hands.py` builds a palm frame from the wrist and knuckles (metric world points from the Python camera, image points from the browser camera, which are rougher), smooths it with a speed-adaptive filter, and ignores a front/back misread of up to two frames. From the moment of the grab the instrument turns one to one with the palm, whatever the `hand_response` setting. Directions are as the user sees their own hand. While an instrument is held, a looser pinch still counts as holding, because turning the palm hides fingertips; a clearly open hand releases it. Grab anchors reset at the current transform, size and orientation. Tool Z is bounded to [-1,1]; roll/yaw/pitch persist with workspace recovery, including migration from older 2D checkpoints.
 
 ## Functional instruments
 

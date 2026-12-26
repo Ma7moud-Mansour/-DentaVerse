@@ -5,6 +5,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   buildInstrument,
+  instrumentTurn,
   positionInstrument,
   probeSurface,
   visibleSurfacePlacement,
@@ -200,23 +201,28 @@ export default function Specimen({
         tooth.quaternion.angleTo(goalRotation) > 0.0001 ||
         Math.abs(goalDepth - camera.position.z) > 0.0001 ||
         Boolean(tool.userData.unsettled); // Still sliding around the surface.
-      const target = {
-        ...view.values.tool_position,
-        ...view.values.tool_rotation,
-      };
+      const target = view.values.tool_position;
+      const goalTurn = instrumentTurn(view.values.tool_rotation);
       if (alpha === 1 || !view.displayedTool) view.lead = null;
-      view.displayedTool ??= { ...target };
+      if (!view.displayedTool) {
+        view.displayedTool = { ...target };
+        view.displayedTurn = goalTurn.clone();
+      }
       // First stage of the smoothing (see motion.js); the displayed transform follows it.
       view.lead ??= {
         rotation: alpha === 1 ? goalRotation.clone() : tooth.quaternion.clone(),
         depth: alpha === 1 ? goalDepth : camera.position.z,
         tool: { ...(alpha === 1 ? target : view.displayedTool) },
+        turn: (alpha === 1 ? goalTurn : view.displayedTurn).clone(),
       };
       const lead = view.lead;
       lead.rotation.slerp(goalRotation, alpha);
       lead.depth += (goalDepth - lead.depth) * alpha;
       tooth.quaternion.slerp(lead.rotation, alpha);
       camera.position.z += (lead.depth - camera.position.z) * alpha;
+      moving ||= view.displayedTurn.angleTo(goalTurn) > 0.0001;
+      lead.turn.slerp(goalTurn, alpha);
+      view.displayedTurn.slerp(lead.turn, alpha);
       for (const key of Object.keys(target)) {
         moving ||=
           Math.abs((target[key] || 0) - (view.displayedTool[key] || 0)) >
@@ -234,7 +240,7 @@ export default function Specimen({
         tool,
         latest.current.session?.tool ?? "hand",
         t,
-        t,
+        view.displayedTurn,
         camera,
       );
       return moving;

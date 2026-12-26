@@ -2,6 +2,8 @@
 import math
 import time
 
+from backend import rotation
+
 # A held grab freezes (it never moves) through these short sensor blinks and then continues from
 # the hand's new position. A longer loss, or a clearly open hand, still releases it.
 LOSS_GRACE = 0.18  # The hand is missing, partial or restabilizing.
@@ -25,14 +27,11 @@ def palm_span(hand, aspect):
     return max(0.025, hand.get("palm_span", (distance(5, 17)+distance(0, 9))/2))
 
 
-def palm_tilt(hand, aspect):
-    p = hand["landmarks"]
-    a = [(p[5][k]-p[0][k]) * (aspect if k != "y" else 1) for k in ("x", "y", "z")]
-    b = [(p[17][k]-p[0][k]) * (aspect if k != "y" else 1) for k in ("x", "y", "z")]
-    x,y,z = a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]
-    if z < 0:
-        x,y,z = -x,-y,-z
-    return {"yaw": math.degrees(math.atan2(x, max(z, 1e-6))), "pitch": math.degrees(math.atan2(y, max(math.hypot(x,z), 1e-6)))}
+def palm_turn(hand):
+    """How the whole palm is turned. Sources without it still supply the turn seen in the image."""
+    if "orientation" in hand:
+        return tuple(hand["orientation"])
+    return rotation.from_angles(0, 0, -hand["roll"])  # Image roll is clockwise, scene roll is not.
 
 
 def clearly_open(hand):
@@ -176,7 +175,10 @@ class HandControl:
         actions, active, states = [], [], {}
         for side in ("left", "right"):
             h = visible.get(side)
-            if side in self.dual_anchors and self._blinking(side, h):
+            # Turning the palm hides fingertips, so a held instrument needs a looser grip to stay held.
+            loose = (side != rotate_side and side in self.dual_anchors and h is not None
+                     and not clearly_open(h) and (h["pinch_ratio"] <= .6 or h["extended_fingers"] <= 1))
+            if side in self.dual_anchors and not loose and self._blinking(side, h):
                 self.dual_anchors[side]["held"] = True
                 active.append(side)
                 states[side] = "Holding · keep the hand in view"
@@ -186,7 +188,7 @@ class HandControl:
                 states[side] = "Show the whole hand"
                 continue
             opened = h["gesture"] in {"open_palm", "neutral"} and h["extended_fingers"] >= 3 and h["pinch_ratio"] > .6
-            held = h["gesture"] == "fist" and h["extended_fingers"] <= 1 or h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
+            held = loose or gripping(h)
             if opened:
                 self.armed.add(side)
                 self.dual_anchors.pop(side, None)
@@ -203,7 +205,7 @@ class HandControl:
                 continue
             active.append(side)
             mode = "rotate" if side == rotate_side else "move_tool"
-            states[side] = "Tooth · fist to rotate" if side == rotate_side else "Instrument · move XYZ / tilt"
+            states[side] = "Tooth · fist to rotate" if side == rotate_side else "Instrument · follows your hand"
             anchor = self.dual_anchors.get(side)
             if anchor and anchor.get("held"):
                 anchor = None  # Continue from here without a jump.
@@ -217,7 +219,7 @@ class HandControl:
                 self.dual_anchors[side] = {"mode": mode, "center": dict(h["center"]), "span": palm_span(h,aspect),
                     "rotation": dict(session["rotation"]), "zoom": session["zoom"],
                     "position": dict(session["tool_position"]), "tool_rotation": dict(session["tool_rotation"]),
-                    "tilt": palm_tilt(h,aspect), "last_roll": h["roll"], "roll": 0.0}
+                    "turn": palm_turn(h), "last_roll": h["roll"], "roll": 0.0}
                 continue
             dx = deadzone(h["center"]["x"]-anchor["center"]["x"], .003)
             dy = deadzone(h["center"]["y"]-anchor["center"]["y"], .003)
@@ -233,11 +235,13 @@ class HandControl:
                 actions.append(("rotate", {"yaw": clamp(r["yaw"]+dx*420*gain,-180,180), "pitch": clamp(r["pitch"]+dy*300*gain,-80,80),
                     "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*.9*gain,-180,180)}))
             else:
-                p, r, tilt = anchor["position"], anchor["tool_rotation"], palm_tilt(h,aspect)
-                actions.append(("move_tool", {"x": clamp(p["x"]+dx*4.2*gain,-1,1), "y": clamp(p["y"]-dy*4.2*gain,-1,1), "z": clamp(p["z"]+depth*2.6*gain,-1,1),
-                    "yaw": clamp(r["yaw"]+deadzone(tilt["yaw"]-anchor["tilt"]["yaw"],2)*.65*gain,-80,80),
-                    "pitch": clamp(r["pitch"]+deadzone(tilt["pitch"]-anchor["tilt"]["pitch"],2)*.65*gain,-80,80),
-                    "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*gain,-180,180)}))
+                # The instrument turns exactly as far as the palm did since the grab, about the same
+                # axis, so flipping the hand flips it. Moving toward the screen moves it into the scene.
+                p = anchor["position"]
+                turned = rotation.multiply(palm_turn(h), rotation.inverse(anchor["turn"]))
+                angles = rotation.to_angles(rotation.multiply(turned, rotation.from_angles(**anchor["tool_rotation"])))
+                actions.append(("move_tool", {"x": clamp(p["x"]+dx*4.2*gain,-1,1), "y": clamp(p["y"]-dy*4.2*gain,-1,1), "z": clamp(p["z"]-depth*3.4*gain,-1,1),
+                    **{k: clamp(v,-180,180) for k,v in angles.items()}}))
         tool_side = "left" if rotate_side == "right" else "right"
         phase = "bimanual" if len(active) == 2 else "rotating" if active == [rotate_side] else "moving_tool" if active else "ready" if self.armed else "release" if visible else "waiting"
         label = (f"{rotate_side.capitalize()}: tooth · {tool_side.capitalize()}: instrument · open to release" if active

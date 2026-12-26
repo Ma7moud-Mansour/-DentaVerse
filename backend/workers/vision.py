@@ -225,7 +225,8 @@ async def run(args):
                         hand_points.append({"x": round(max(-2,min(3,1-p.x)),6), "y": round(max(-2,min(3,p.y)),6), "z": round(max(-2,min(2,p.z)),6)})
                     if len(hand_points) != 21 or category.category_name.lower() not in {"left","right"}:
                         continue
-                    world = [(p.x,p.y,p.z) for p in hand_result.hand_world_landmarks[index]]
+                    # Mirrored like the display points above.
+                    world = [(-p.x,p.y,p.z) for p in hand_result.hand_world_landmarks[index]]
                     if len(world) != 21 or not all(math.isfinite(v) for p in world for v in p):
                         world = None
                     detections.append({"handedness": category.category_name.lower(), "score": float(category.score), "landmarks": hand_points, "world": world})

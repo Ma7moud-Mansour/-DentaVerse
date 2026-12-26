@@ -2,10 +2,13 @@
 import math
 from itertools import permutations
 
+from backend import rotation
+
 SIDES = ("left", "right")
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 # A hand missed for one or two camera frames is a detector blink, not a new hand.
 MISSED_HAND_GRACE = 0.18
+IMPOSSIBLE_TURN = math.radians(1500)  # Per second; faster than a wrist, so a misread.
 GESTURES = {"stabilizing", "open_palm", "fist", "pinch", "neutral", "partial"}
 CONNECTIONS = [(0,1),(1,2),(2,3),(3,4),(0,5),(5,6),(6,7),(7,8),(5,9),(9,10),(10,11),(11,12),
     (9,13),(13,14),(14,15),(15,16),(13,17),(0,17),(17,18),(18,19),(19,20)]
@@ -30,6 +33,61 @@ def finger_features(points):
     return states, min(10.0, math.dist(points[4], points[8]) / width)
 
 
+def palm_orientation(points):
+    """Turn of the whole palm from its bones, or None while they are degenerate.
+
+    Points use display axes (x right, y down, z away from the camera). Scene axes describe the hand
+    as its owner sees it: x right, y up, z back toward them.
+    """
+    p = [(x, -y, z) for x, y, z in (points[i] for i in (0, 5, 9, 13, 17))]
+    along = [sum(k[i] for k in p[1:]) / 4 - p[0][i] for i in range(3)]  # Wrist to knuckles.
+    across = [p[4][i] - p[1][i] for i in range(3)]  # Index to little finger.
+    def cross(a, b):
+        return [a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]]
+    def unit(v):
+        size = math.hypot(*v)
+        return [c / size for c in v] if size > 1e-9 else None
+    y, z = unit(along), unit(cross(along, across))
+    if y is None or z is None:
+        return None
+    return rotation.from_axes(cross(y, z), y, z)
+
+
+def smooth_orientation(previous, raw, dt):
+    """One Euro style filter: calm while the hand is still, quick while it turns.
+
+    Returns the track state {q, rate, skipped}. Speed is averaged as a direction, so jitter that
+    goes back and forth cancels out instead of opening the filter.
+    """
+    if raw is None:
+        return previous
+    if previous is None:
+        return {"q": raw, "rate": (0.0, 0.0, 0.0), "skipped": 0}
+    turn = rotation.to_vector(rotation.multiply(raw, rotation.inverse(previous["q"])))
+    if math.hypot(*turn) > IMPOSSIBLE_TURN * dt and previous["skipped"] < 2:
+        return {**previous, "skipped": previous["skipped"] + 1}  # A one-frame front/back misread.
+    ease = 1 - math.exp(-dt / .1)
+    rate = tuple(r + ease * (t / dt - r) for r, t in zip(previous["rate"], turn))
+    weight = 1 - math.exp(-dt * 2 * math.pi * (1.2 + .9 * math.hypot(*rate)))
+    step = rotation.from_vector([v * weight for v in turn])
+    return {"q": rotation.normalized(rotation.multiply(step, previous["q"])), "rate": rate, "skipped": 0}
+
+
+def apparent_size(points, world, aspect):
+    """Palm size in the image, corrected for tilt: turning a hand must not read as moving it away."""
+    pairs = ((5, 17), (0, 9), (0, 5), (0, 17))
+    def flat(i, j):
+        return math.hypot((points[i]["x"]-points[j]["x"])*aspect, points[i]["y"]-points[j]["y"])
+    def solid(i, j):
+        return math.hypot((points[i]["x"]-points[j]["x"])*aspect, points[i]["y"]-points[j]["y"], (points[i]["z"]-points[j]["z"])*aspect)
+    if world:
+        # Image units per metre, fitted on the lengths that are visible at this angle.
+        seen = [(flat(i, j), math.dist(world[i][:2], world[j][:2])) for i, j in pairs]
+        scale = sum(a*b for a, b in seen) / max(sum(b*b for _, b in seen), 1e-9)
+        return min(5.0, scale * (math.dist(world[5], world[17]) + math.dist(world[0], world[9])) / 2)
+    return min(5.0, (solid(5, 17) + solid(0, 9)) / 2)
+
+
 class HandTracker:
     def __init__(self):
         self.tracks = {}
@@ -38,7 +96,7 @@ class HandTracker:
         self.tracks.clear()
 
     def update(self, detections, now, aspect=4/3):
-        """Detections use display coordinates; world points retain metric geometry."""
+        """Detections use display coordinates; world points, in the same axes, retain metric geometry."""
         detections = detections[:2]
         self.tracks = {side: t for side, t in self.tracks.items()
                        if not t.get("missed") or now - t["time"] <= MISSED_HAND_GRACE}
@@ -81,7 +139,8 @@ class HandTracker:
                 if raw == "partial" or samples >= 3 and now - since >= 0.12:
                     stable = raw
             center = {axis: sum(points[i][axis] for i in (0,5,9,13,17)) / 5 for axis in ("x", "y")}
-            palm_span = sum(math.hypot((points[a]["x"]-points[b]["x"])*aspect, points[a]["y"]-points[b]["y"]) for a,b in ((5,17),(0,9)))/2
+            palm_span = apparent_size(points, detection.get("world"), aspect)
+            turning = smooth_orientation(previous and previous["turning"], palm_orientation(geometry), max(.001, now-previous["time"]) if previous else 0)
             roll = math.degrees(math.atan2((points[9]["x"] - points[0]["x"]) * aspect, points[0]["y"] - points[9]["y"]))
             motion = {"x": 0.0, "y": 0.0, "roll": 0.0}
             if previous and in_frame:
@@ -97,11 +156,13 @@ class HandTracker:
                 motion = {"x": center["x"] - previous["center"]["x"], "y": center["y"] - previous["center"]["y"], "roll": weight * delta_roll}
                 roll = (filtered_roll + 180) % 360 - 180
             updated[side] = dict(time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
-                stable=stable, center=center, roll=roll, palm_span=palm_span)
+                stable=stable, center=center, roll=roll, palm_span=palm_span, turning=turning)
             results.append({"id": side, "handedness": side, "score": round(detection["score"] if detection["handedness"] == side else 1 - detection["score"], 4),
                 "landmarks": points, "gesture": stable, "fingers": fingers, "extended_fingers": sum(fingers.values()),
                 "pinch_ratio": round(pinch_ratio, 4), "in_frame": in_frame, "center": {k: round(v,6) for k,v in center.items()},
                 "roll": round(roll,3), "palm_span": round(palm_span,6), "motion": {k: round(v,6) for k,v in motion.items()}})
+            if turning:
+                results[-1]["orientation"] = [round(v, 5) for v in turning["q"]]
         for side, track in self.tracks.items():
             if side not in updated:
                 updated[side] = {**track, "missed": True}
@@ -139,4 +200,9 @@ def validate_hands(hands):
             "motion": {k: number(motion.get(k),-180 if k == "roll" else -5,180 if k == "roll" else 5) for k in ("x","y","roll")}})
         if "palm_span" in hand:
             result[-1]["palm_span"] = number(hand["palm_span"],0,5)
+        if "orientation" in hand:
+            turn = hand["orientation"]
+            if not isinstance(turn, list) or len(turn) != 4 or abs(math.hypot(*(number(v,-1.01,1.01) for v in turn)) - 1) > .01:
+                raise ValueError("Invalid hand orientation")
+            result[-1]["orientation"] = turn
     return result

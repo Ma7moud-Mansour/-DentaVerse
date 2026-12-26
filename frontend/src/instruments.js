@@ -369,6 +369,19 @@ export function buildInstrument() {
   return tool;
 }
 
+// The stored angles as one turn. Blending this instead of three separate angles takes the short
+// way round, also when the instrument is flipped past 180 degrees.
+export function instrumentTurn({ yaw = 0, pitch = 0, roll = 0 }) {
+  return new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(
+      THREE.MathUtils.degToRad(pitch),
+      THREE.MathUtils.degToRad(yaw),
+      THREE.MathUtils.degToRad(roll),
+      "YXZ",
+    ),
+  );
+}
+
 export function positionInstrument(tool, kind, position, rotation, camera) {
   tool.visible = kind !== "hand";
   tool.children[1].visible = kind === "mirror";
@@ -382,7 +395,7 @@ export function positionInstrument(tool, kind, position, rotation, camera) {
   tool.rotation.set(0, 0, 0);
   if (kind === "mirror") {
     // Bisect rays to the tooth and viewer, so the actual reflected view starts useful.
-    // Relative palm tilt then lets the learner change the mirror's angle.
+    // The learner's own turn is applied on top, about the axes they see on screen.
     const towardTooth = new THREE.Vector3(0, 0.55, 0)
       .sub(tool.position)
       .normalize();
@@ -391,9 +404,11 @@ export function positionInstrument(tool, kind, position, rotation, camera) {
     if (normal.lengthSq() < 0.001) normal.set(1, 0, 0.2);
     tool.lookAt(tool.position.clone().add(normal.normalize()));
   }
-  tool.rotateY(THREE.MathUtils.degToRad(rotation.yaw || 0));
-  tool.rotateX(THREE.MathUtils.degToRad(rotation.pitch || 0));
-  tool.rotateZ(THREE.MathUtils.degToRad(rotation.roll || 0) - 0.35);
+  // The scene passes its blended turn; plain angles work too.
+  tool.quaternion.premultiply(
+    rotation.isQuaternion ? rotation : instrumentTurn(rotation),
+  );
+  tool.rotateZ(-0.35);
   tool.updateMatrixWorld(true);
 }
 
