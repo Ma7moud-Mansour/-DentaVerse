@@ -1,0 +1,164 @@
+"""The virtual hand holds the tooth and turns it one to one. Synthetic rigid hands only."""
+import copy
+import math
+
+import pytest
+
+from backend import rotation
+from backend.engine import Engine
+from backend.hand_control import HandControl
+from backend.hands import HandTracker, validate_hands
+from backend.storage import Store
+from tests.test_hand_control import advance, frame, hand, send
+from tests.test_hand_turning import ASPECT, STEP, about, apart, see
+
+HOME = .38
+
+
+@pytest.fixture
+def engine():
+    store = Store(":memory:")
+    engine = Engine(store)
+    send(engine, "select_tooth", {"tooth": 16}); send(engine, "isolate")
+    engine.worker_status("vision", True); frame(engine, [])
+    send(engine, "set_mode", {"mode": "hand"})
+    yield engine
+    store.close()
+
+
+def left(pose="open", x=HOME, y=.55, turn=rotation.IDENTITY, **more):
+    return {**hand("left", pose, x, y), "orientation": list(turn), **more}
+
+
+def drawn(engine):
+    return rotation.from_specimen(**engine.state["session"]["rotation"])
+
+
+def test_new_and_older_workspaces_use_the_virtual_hand_and_the_choice_is_kept(engine):
+    assert engine.state["session"]["virtual_hand"] is True
+    send(engine, "virtual_hand", {"enabled": False})
+    assert Engine(engine.store).state["session"]["virtual_hand"] is False
+    legacy = copy.deepcopy(engine.state["session"]); legacy.pop("virtual_hand")
+    engine.store.save_workspace("guest", legacy, "right")
+    assert Engine(engine.store).state["session"]["virtual_hand"] is True
+    with pytest.raises(ValueError):
+        send(engine, "virtual_hand", {"enabled": 1})
+
+
+@pytest.mark.parametrize("tool", ["hand", "explorer"])
+@pytest.mark.parametrize("axis", [(1,0,0), (0,1,0), (0,0,1), (.6,.64,.48)])
+def test_held_tooth_turns_exactly_with_the_palm(engine, tool, axis):
+    send(engine, "tool", {"tool": tool})
+    start = drawn(engine)
+    frame(engine, [left()]); frame(engine, [left("fist")])
+    assert apart(drawn(engine), start) < .01  # Holding does not move it.
+    for degrees in range(0, 176, 25):
+        frame(engine, [left("fist", turn=about(axis, degrees))])
+        assert apart(drawn(engine), rotation.multiply(about(axis, degrees), start)) < .1
+    assert engine.state["hand_control"]["grip"]["held"]
+
+
+def test_regrabbing_continues_past_what_one_wrist_can_do(engine):
+    start = drawn(engine)
+    for turn in range(3):
+        frame(engine, [left()]); frame(engine, [left("fist")])
+        frame(engine, [left("fist", turn=about((0,1,0), 80))])
+        frame(engine, [left(turn=about((0,1,0), 80))])
+    assert apart(drawn(engine), rotation.multiply(about((0,1,0), 240), start)) < .1
+
+
+def test_moving_a_held_tooth_does_not_turn_it(engine):
+    frame(engine, [left()]); frame(engine, [left("fist")])
+    before = drawn(engine)
+    frame(engine, [left("fist", x=.5, y=.4)])
+    assert apart(drawn(engine), before) < .01
+    grip = engine.state["hand_control"]["grip"]
+    assert grip["x"] > .5 and grip["y"] > .5
+
+
+def test_hand_must_close_near_the_tooth(engine):
+    frame(engine, [left(x=.05)])
+    assert not engine.state["hand_control"]["grip"]["near"]
+    frame(engine, [left("fist", x=.05)]); frame(engine, [left("fist")])
+    before = drawn(engine)
+    frame(engine, [left("fist", turn=about((0,1,0), 60))])
+    assert drawn(engine) == before
+    frame(engine, [left()]); assert engine.state["hand_control"]["grip"]["near"]
+    frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((0,1,0), 60))])
+    assert apart(drawn(engine), before) > 50
+
+
+def test_curled_hand_that_reads_as_a_pinch_keeps_the_tooth_while_the_other_pinches_a_tool(engine):
+    send(engine, "tool", {"tool": "explorer"})
+    frame(engine, [left(), hand("right")]); frame(engine, [left("fist"), hand("right", "pinch")])
+    curled = left("fist", turn=about((0,0,1), 30), gesture="pinch", pinch_ratio=.1)
+    frame(engine, [curled, hand("right", "pinch")])
+    assert engine.state["hand_control"]["phase"] == "bimanual"
+    assert engine.state["session"]["zoom"] == 1
+    assert engine.state["session"]["rotation"]["roll"] != 0
+
+
+def test_both_open_finger_pinches_still_zoom(engine):
+    frame(engine, [left(x=.3), hand("right")])
+    frame(engine, [left("pinch", x=.3), hand("right", "pinch")])
+    frame(engine, [left("pinch", x=.2), hand("right", "pinch", x=.8)])
+    assert engine.state["session"]["zoom"] > 1.3
+    assert engine.state["session"]["rotation"] == {"yaw": 0, "pitch": 0, "roll": 0}
+
+
+def test_blink_keeps_the_hold_and_a_real_loss_releases_it(engine):
+    frame(engine, [left()]); frame(engine, [left("fist")])
+    before = drawn(engine)
+    frame(engine, []); advance(engine, .07)
+    frame(engine, [left("fist", turn=about((0,1,0), 40))])
+    assert apart(drawn(engine), before) < .01  # Continues from where the hand came back.
+    frame(engine, [left("fist", turn=about((0,1,0), 60))])
+    assert apart(drawn(engine), before) == pytest.approx(20, abs=.1)
+    frame(engine, []); advance(engine, .3)
+    held = drawn(engine)
+    frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((1,0,0), 60))])
+    assert drawn(engine) == held
+
+
+def test_right_hand_does_not_turn_the_tooth_and_may_use_the_interface_meanwhile(engine):
+    frame(engine, [hand("right")]); frame(engine, [hand("right", "fist")]); frame(engine, [hand("right", "fist", x=.9)])
+    assert engine.state["session"]["rotation"]["yaw"] == 0
+    assert "left hand" in engine.state["hand_control"]["message"]
+    send(engine, "pointer_zone", {"zone": "ui"})
+    frame(engine, [left(), hand("right")]); frame(engine, [left("fist"), hand("right", "pinch")])
+    frame(engine, [left("fist", turn=about((0,1,0), 40)), hand("right", "pinch")])
+    assert abs(engine.state["session"]["rotation"]["yaw"]) > 20
+
+
+def test_swapped_hands_hold_with_the_right(engine):
+    send(engine, "hand_swap", {"enabled": True})
+    right = lambda pose, turn=rotation.IDENTITY: {**hand("right", pose, .62, .55), "orientation": list(turn)}
+    frame(engine, [right("open")]); frame(engine, [right("fist")]); frame(engine, [right("fist", about((0,1,0), 40))])
+    assert abs(engine.state["session"]["rotation"]["yaw"]) > 30
+    assert engine.state["hand_control"]["grip"]["side"] == "right"
+
+
+def test_specimen_angles_round_trip_and_stay_storable():
+    for axis in [(1,0,0), (0,1,0), (0,0,1), (.6,.64,.48)]:
+        for degrees in range(-180, 181, 15):
+            q = about(axis, degrees); angles = rotation.to_specimen(q)
+            assert abs(angles["pitch"]) <= 100 and abs(angles["yaw"]) <= 180 and abs(angles["roll"]) <= 180
+            assert apart(rotation.from_specimen(**angles), q) < .1
+    assert rotation.to_specimen(rotation.from_specimen(30, 10, -20)) == pytest.approx({"yaw": 30, "pitch": 10, "roll": -20})
+
+
+@pytest.mark.parametrize("turn", [rotation.IDENTITY, about((0,1,0), 70), about((1,.3,0), 150)])
+@pytest.mark.parametrize("world", [True, False])
+def test_drawn_fingers_match_the_camera_from_any_angle(turn, world):
+    flat = HandTracker().update([see("open")], 0, ASPECT)[0]["shape"]
+    tracked = validate_hands(HandTracker().update([see("open", turn, world=world)], 0, ASPECT))[0]["shape"]
+    joints = [tracked[i:i+3] for i in range(0, 63, 3)]
+    # An image-only source has no true depth, so tilted fingers are less exact.
+    assert max(math.dist(a, flat[i*3:i*3+3]) for i, a in enumerate(joints)) < (.002 if world else .06)
+
+
+@pytest.mark.parametrize("shape", [[0]*62, "hand", [0]*62+[2], [0]*62+[float("nan")]])
+def test_invalid_shape_is_rejected(shape):
+    value = HandTracker().update([see("open")], 0, ASPECT)[0]
+    with pytest.raises(ValueError):
+        validate_hands([{**value, "shape": shape}])

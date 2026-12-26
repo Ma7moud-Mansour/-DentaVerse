@@ -223,6 +223,7 @@ def test_pointer_over_the_interface_suspends_hand_grabs_and_air_drawing(engine):
     pose = {"landmarks": [], "hands": [hand()], "hand_tracking": True, "control_epoch": engine.state["session"]["gesture_epoch"]}
     send(engine, "POSE_FRAME", pose, "vision")
     send(engine, "set_mode", {"mode": "hand"})
+    send(engine, "virtual_hand", {"enabled": False})
     assert engine.worker_context()["air_draw"]
     send(engine, "pointer_zone", {"zone": "ui"})
     assert not engine.worker_context()["air_draw"]

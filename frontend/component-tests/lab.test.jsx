@@ -18,6 +18,14 @@ import {
   positionInstrument,
 } from "../src/instruments.js";
 
+import {
+  HAND_SCALE,
+  buildHandGeometry,
+  createVirtualHand,
+  graspPose,
+  restJoints,
+} from "../src/virtualHand.js";
+
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 function fixture(overrides = {}) {
   return {
@@ -357,6 +365,103 @@ test("a free requested pose is always reached exactly", () => {
   for (let i = 0; i < 12; i++) place("explorer", -1, 0.4, 0.6);
   assert.ok(tool.position.distanceTo(new THREE.Vector3(-1.8, 0.72, 1.86)) < 0.003);
   assert.equal(tool.userData.unsettled, false);
+});
+
+const trackedHand = (turn = new THREE.Quaternion()) => ({
+  shape: restJoints(-1).flatMap((j) => j.toArray()),
+  orientation: turn.toArray(),
+});
+const grip = (more) => ({ side: "left", x: 0, y: 0, z: 0, near: true, held: false, ...more });
+const run = (hand, tooth, frames = 60) => {
+  let moving;
+  for (let i = 0; i < frames; i++) moving = hand.update(1 / 60, 0.4, tooth);
+  return moving;
+};
+
+test("the hand surface is closed and fully skinned for both sides", () => {
+  for (const side of ["left", "right"]) {
+    const { geometry } = buildHandGeometry(side);
+    const index = geometry.index.array,
+      edges = new Map();
+    for (let i = 0; i < index.length; i += 3)
+      for (let k = 0; k < 3; k++) {
+        const a = index[i + k],
+          b = index[i + ((k + 1) % 3)];
+        assert.ok(a >= 0 && a < geometry.attributes.position.count);
+        edges.set(`${a},${b}`, (edges.get(`${a},${b}`) ?? 0) + 1);
+      }
+    for (const [edge, uses] of edges)
+      assert.equal(edges.get(edge.split(",").reverse().join(",")), uses);
+    const w = geometry.attributes.skinWeight;
+    for (let i = 0; i < w.count; i++)
+      assert.ok(Math.abs(w.getX(i) + w.getY(i) + w.getZ(i) + w.getW(i) - 1) < 1e-4);
+    // Faces point outward, or the hand would draw inside out.
+    const p = geometry.attributes.position, n = geometry.attributes.normal;
+    const at = (attribute, i) => new THREE.Vector3().fromBufferAttribute(attribute, i);
+    let outward = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const a = at(p, index[i]);
+      const face = at(p, index[i + 1]).sub(a).cross(at(p, index[i + 2]).sub(a));
+      outward += face.dot(at(n, index[i])) > 0 ? 1 : 0;
+    }
+    assert.ok(outward / (index.length / 3) > 0.99);
+  }
+});
+
+test("fingers close onto the tooth from any side without entering it", () => {
+  const { tooth } = bench();
+  const built = { joints: restJoints(-1), palmar: -1 };
+  for (const angle of [0, 0.8, 1.6, 2.4, 3.1]) {
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+    const pose = graspPose(built, tooth, turn);
+    let touching = 0;
+    pose.directions.forEach((finger, f) => {
+      let point = built.joints[1 + f * 4].clone(), closest = Infinity;
+      finger.forEach((d, k) => {
+        point = point.clone().addScaledVector(d, built.joints[2 + f * 4 + k].distanceTo(built.joints[1 + f * 4 + k]));
+        const world = point.clone().multiplyScalar(HAND_SCALE).applyQuaternion(turn).add(pose.position);
+        closest = Math.min(closest, world.length() - 0.8);
+      });
+      assert.ok(closest > 0, `finger ${f} entered the tooth at ${angle}`);
+      if (closest < 0.4) touching++;
+    });
+    assert.ok(touching >= 3, `only ${touching} fingers reached the tooth at ${angle}`);
+  }
+});
+
+test("a held tooth and the hand move as one, and letting go frees the hand", () => {
+  const { tooth } = bench(), scene = new THREE.Scene();
+  scene.add(tooth);
+  const hand = createVirtualHand(scene);
+  const relative = () => tooth.matrixWorld.clone().invert().multiply(hand.group.matrixWorld).elements;
+  const show = (more, turn, times) => {
+    for (let i = 0; i < times; i++) { hand.track(grip(more), trackedHand(turn), tooth); run(hand, tooth, 8); }
+  };
+  show({}, undefined, 12);
+  assert.ok(hand.visible && !hand.held && hand.glow === 1);
+  show({ held: true }, undefined, 14);
+  assert.ok(hand.held);
+  const before = relative();
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), 1);
+  tooth.quaternion.copy(turn);
+  hand.track(grip({ held: true, x: 0.8 }), trackedHand(turn), tooth);
+  hand.update(1 / 60, 0.4, tooth);
+  relative().forEach((v, i) => assert.ok(Math.abs(v - before[i]) < 1e-6));
+  show({ held: true, x: 3 }, turn, 5);
+  assert.ok(tooth.position.length() > 0.5 && tooth.position.length() <= 0.81);
+  show({ x: 1 }, turn, 20);
+  assert.equal(tooth.position.length(), 0);
+  assert.ok(Math.abs(hand.group.position.x - 1) < 0.01);
+});
+
+test("the hand fades when the camera loses it and stops asking for redraws", () => {
+  const { tooth } = bench();
+  const hand = createVirtualHand(new THREE.Scene());
+  hand.track(grip(), trackedHand(), tooth);
+  run(hand, tooth, 10);
+  assert.equal(hand.visible, true);
+  assert.equal(run(hand, tooth, 200), false);
+  assert.equal(hand.visible, false);
 });
 
 test("motion smoothing is steadier than a single filter without adding noticeable lag", () => {

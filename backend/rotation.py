@@ -61,6 +61,32 @@ def from_angles(yaw, pitch, roll):
                     (0, 0, math.sin(z), math.cos(z)))
 
 
+# The specimen is drawn with rotateX(pitch + 0.15 rad), rotateY(yaw - 0.4 rad), rotateZ(roll).
+SPECIMEN_TILT, SPECIMEN_TURN = math.degrees(.15), -math.degrees(.4)
+
+
+def from_specimen(yaw, pitch, roll):
+    x, y, z = (math.radians(v) / 2 for v in (pitch + SPECIMEN_TILT, yaw + SPECIMEN_TURN, roll))
+    return multiply(multiply((math.sin(x), 0, 0, math.cos(x)), (0, math.sin(y), 0, math.cos(y))),
+                    (0, 0, math.sin(z), math.cos(z)))
+
+
+def to_specimen(q):
+    """Stored specimen angles of a scene turn, choosing the pair that keeps the tilt within a quarter turn."""
+    x, y, z, w = normalized(q)
+    sine = max(-1.0, min(1.0, 2 * (x*z + w*y)))
+    if abs(sine) > .999999:
+        a, b, c = math.atan2(2 * (y*z + w*x), 1 - 2 * (x*x + z*z)), math.asin(sine), 0.0
+    else:
+        a = math.atan2(2 * (w*x - y*z), 1 - 2 * (x*x + y*y))
+        b, c = math.asin(sine), math.atan2(2 * (w*z - x*y), 1 - 2 * (y*y + z*z))
+    if abs(a) > math.pi / 2:
+        a, b, c = a + math.pi, math.pi - b, c + math.pi
+    def wrap(v):
+        return (v + 180) % 360 - 180
+    return {"yaw": wrap(math.degrees(b) - SPECIMEN_TURN), "pitch": wrap(math.degrees(a)) - SPECIMEN_TILT, "roll": wrap(math.degrees(c))}
+
+
 def to_angles(q):
     x, y, z, w = normalized(q)
     sine = max(-1.0, min(1.0, 2 * (w*x - y*z)))

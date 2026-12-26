@@ -123,6 +123,10 @@ test("synthetic hands rotate the tooth, move the mirror and zoom through real so
     await page
       .getByRole("button", { name: "Reset specimen", exact: true })
       .click();
+    // This journey covers the earlier relative control.
+    const virtualHand = page.getByLabel("Hold the tooth with a virtual hand");
+    if ((await virtualHand.isChecked()) !== false) await virtualHand.click();
+    await expect.poll(async () => (await state()).session.virtual_hand).toBe(false);
     await page
       .getByRole("button", { name: "Enable hand controls", exact: true })
       .click();

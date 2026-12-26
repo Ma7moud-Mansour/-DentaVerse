@@ -374,7 +374,7 @@ class VoiceAssistant:
     async def _do_rotate(self, direction):
         yaw, pitch = {"left": (-30, 0), "right": (30, 0), "up": (0, -20), "down": (0, 20)}[direction]
         now = self.state["session"]["rotation"]
-        await self.act("rotate", yaw=(now["yaw"] + yaw + 180) % 360 - 180, pitch=min(80, max(-80, now["pitch"] + pitch)), roll=now["roll"])
+        await self.act("rotate", yaw=(now["yaw"] + yaw + 180) % 360 - 180, pitch=min(max(80, now["pitch"]), max(min(-80, now["pitch"]), now["pitch"] + pitch)), roll=now["roll"])
 
     async def _do_reset_view(self):
         await self.act("reset", confirm=True)

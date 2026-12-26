@@ -994,8 +994,8 @@ export default function App() {
                   />
                   <Range
                     label="Tilt specimen"
-                    min={-80}
-                    max={80}
+                    min={-100}
+                    max={100}
                     value={s.rotation.pitch}
                     unit="°"
                     disabled={sceneBlocked || !s.isolated || s.mode === "hand"}

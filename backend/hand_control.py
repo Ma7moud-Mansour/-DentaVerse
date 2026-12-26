@@ -34,6 +34,29 @@ def palm_turn(hand):
     return rotation.from_angles(0, 0, -hand["roll"])  # Image roll is clockwise, scene roll is not.
 
 
+def tilt(value, start):
+    """Moving and dragging stop at 80 degrees, but never pull back a tooth already held further round."""
+    return clamp(value, min(-80, start), max(80, start))
+
+
+# Virtual hand: where a comfortable resting hand must be in the image to reach the tooth, and how
+# far the drawn hand travels (scene units per image width/height). The tooth is about 3 units tall.
+REACH_X, REACH_Y, REACH_NEAR = {"left": .38, "right": .62}, .55, 1.6
+
+
+def reach(hand, side, aspect):
+    """Where the virtual hand is drawn, relative to the tooth."""
+    x, y = (hand["center"]["x"]-REACH_X[side])*5.5, -(hand["center"]["y"]-REACH_Y)*4.2
+    z = 2.2*math.log(palm_span(hand, aspect)/.17)  # Reaching toward the screen goes deeper.
+    return {"side": side, "x": clamp(x,-3,3), "y": clamp(y,-2.5,2.5), "z": clamp(-z,-1,1),
+            "near": math.hypot(x, y) < REACH_NEAR, "held": False}
+
+
+def grasping(hand):
+    """Fingers curled around the tooth. A pinch with the other fingers out is the zoom gesture."""
+    return hand["gesture"] in {"fist", "pinch"} and hand["extended_fingers"] <= 1
+
+
 def clearly_open(hand):
     return hand["extended_fingers"] >= 3 and hand["pinch_ratio"] > .6
 
@@ -107,7 +130,7 @@ class HandControl:
             if pinched(h):
                 self._pinch_at[side] = self.now
         both_pinched = all(side in visible and self._pinch_recent(side) for side in ("left", "right"))
-        if session["tool"] != "hand" or both_pinched or self.zoom_anchor:
+        if session["tool"] != "hand" or both_pinched or self.zoom_anchor or session.get("virtual_hand"):
             return self._bimanual(session, hands, context, aspect, session.get("hand_swap", False), session["tool"] != "hand")
         action, feedback = self._single_step(session, hands, preferred, context, aspect)
         return [action] if action else [], feedback
@@ -117,6 +140,8 @@ class HandControl:
 
     def _bimanual(self, session, hands, context, aspect, swapped=False, tool_active=True):
         rotate_side = "right" if swapped else "left"
+        natural = session.get("virtual_hand", False)
+        grip = None
         if context != self.context:
             self.reset()
             self.context = context
@@ -138,7 +163,10 @@ class HandControl:
         # and it stops that frame), so the grace only ever smooths the entry, never the exit.
         currently_pinched = {side: bool(visible.get(side) and pinched(visible[side])) for side in ("left", "right")}
         both_in_frame = all(side in visible and side in self.armed for side in ("left", "right"))
-        if self.zoom_anchor is not None:
+        tooth_hand = visible.get(rotate_side)
+        if natural and rotate_side in self.dual_anchors and not (tooth_hand and tooth_hand["extended_fingers"] >= 2):
+            zooming = False  # A curled hand holding the tooth can read as a pinch.
+        elif self.zoom_anchor is not None:
             zooming = both_in_frame and all(currently_pinched.values())
         else:
             zooming = (
@@ -164,7 +192,7 @@ class HandControl:
                 return [], self.feedback("zooming","Both pinches grabbed · spread to zoom in, bring together to zoom out",("left","right"))
             value=clamp(self.zoom_anchor["zoom"]*(1+deadzone(span/self.zoom_anchor["span"]-1,.015)),.6,1.8)
             return [("zoom",{"value":value})], self.feedback("zooming","Spread hands to zoom in · bring together to zoom out",("left","right"))
-        if not tool_active:
+        if not tool_active and not natural:
             # Reached with no instrument selected only via step()'s zoom routing, before both
             # hands are actually pinched together (e.g. the user pinched one hand first, or
             # pinched without opening palms to arm first). There is no tooth/instrument to
@@ -175,12 +203,20 @@ class HandControl:
         actions, active, states = [], [], {}
         for side in ("left", "right"):
             h = visible.get(side)
+            holds_tooth = natural and side == rotate_side
+            if holds_tooth and h is not None:
+                grip = reach(h, side, aspect)
+            if not tool_active and side != rotate_side:
+                states[side] = "Pointer"
+                continue
             # Turning the palm hides fingertips, so a held instrument needs a looser grip to stay held.
-            loose = (side != rotate_side and side in self.dual_anchors and h is not None
+            loose = ((side != rotate_side or natural) and side in self.dual_anchors and h is not None
                      and not clearly_open(h) and (h["pinch_ratio"] <= .6 or h["extended_fingers"] <= 1))
             if side in self.dual_anchors and not loose and self._blinking(side, h):
                 self.dual_anchors[side]["held"] = True
                 active.append(side)
+                if grip and holds_tooth:
+                    grip["held"] = True
                 states[side] = "Holding · keep the hand in view"
                 continue
             if h is None:
@@ -188,24 +224,30 @@ class HandControl:
                 states[side] = "Show the whole hand"
                 continue
             opened = h["gesture"] in {"open_palm", "neutral"} and h["extended_fingers"] >= 3 and h["pinch_ratio"] > .6
-            held = loose or gripping(h)
+            held = loose or (grasping(h) if holds_tooth else gripping(h))
+            if holds_tooth and held and side not in self.dual_anchors and side in self.armed and not grip["near"]:
+                self.armed.discard(side)  # A hand that closed elsewhere must open again near the tooth.
+                states[side] = "Open your hand near the tooth, then close it"
+                continue
             if opened:
                 self.armed.add(side)
                 self.dual_anchors.pop(side, None)
-                states[side] = "Ready · grip or pinch"
+                states[side] = ("Close your hand to hold the tooth" if grip["near"] else "Bring your hand to the tooth") if holds_tooth else "Ready · grip or pinch"
                 continue
             if not held or side not in self.armed:
                 if self.dual_anchors.pop(side, None):
                     self.armed.discard(side)
                 states[side] = "Open palm to rearm"
                 continue
-            if side == rotate_side and pinched(h):
+            if side == rotate_side and pinched(h) and not (natural and held):
                 self.dual_anchors.pop(side,None)
                 states[side]="Pinch with the other hand too to zoom"
                 continue
             active.append(side)
+            if holds_tooth:
+                grip["held"] = True
             mode = "rotate" if side == rotate_side else "move_tool"
-            states[side] = "Tooth · fist to rotate" if side == rotate_side else "Instrument · follows your hand"
+            states[side] = "Holding the tooth" if holds_tooth else "Tooth · fist to rotate" if side == rotate_side else "Instrument · follows your hand"
             anchor = self.dual_anchors.get(side)
             if anchor and anchor.get("held"):
                 anchor = None  # Continue from here without a jump.
@@ -230,9 +272,13 @@ class HandControl:
             depth = deadzone(math.log(palm_span(h,aspect)/anchor["span"]), .02)
             anchor["roll"] += (h["roll"]-anchor["last_roll"]+180)%360-180
             anchor["last_roll"] = h["roll"]
-            if side == rotate_side:
+            if holds_tooth:
+                turned = rotation.multiply(palm_turn(h), rotation.inverse(anchor["turn"]))
+                angles = rotation.to_specimen(rotation.multiply(turned, rotation.from_specimen(**anchor["rotation"])))
+                actions.append(("rotate", {"yaw": clamp(angles["yaw"],-180,180), "pitch": clamp(angles["pitch"],-100,100), "roll": clamp(angles["roll"],-180,180)}))
+            elif side == rotate_side:
                 r = anchor["rotation"]
-                actions.append(("rotate", {"yaw": clamp(r["yaw"]+dx*420*gain,-180,180), "pitch": clamp(r["pitch"]+dy*300*gain,-80,80),
+                actions.append(("rotate", {"yaw": clamp(r["yaw"]+dx*420*gain,-180,180), "pitch": tilt(r["pitch"]+dy*300*gain,r["pitch"]),
                     "roll": clamp(r["roll"]+deadzone(anchor["roll"],1)*.9*gain,-180,180)}))
             else:
                 # The instrument turns exactly as far as the palm did since the grab, about the same
@@ -243,10 +289,15 @@ class HandControl:
                 actions.append(("move_tool", {"x": clamp(p["x"]+dx*4.2*gain,-1,1), "y": clamp(p["y"]-dy*4.2*gain,-1,1), "z": clamp(p["z"]-depth*3.4*gain,-1,1),
                     **{k: clamp(v,-180,180) for k,v in angles.items()}}))
         tool_side = "left" if rotate_side == "right" else "right"
-        phase = "bimanual" if len(active) == 2 else "rotating" if active == [rotate_side] else "moving_tool" if active else "ready" if self.armed else "release" if visible else "waiting"
+        usable = self.armed if tool_active else self.armed & {rotate_side}
+        phase = "bimanual" if len(active) == 2 else "rotating" if active == [rotate_side] else "moving_tool" if active else "ready" if usable else "release" if visible.keys() & ({rotate_side} if not tool_active else set(visible)) else "waiting"
         label = (f"{rotate_side.capitalize()}: tooth · {tool_side.capitalize()}: instrument · open to release" if active
                  else f"Open palms · {rotate_side} controls tooth, {tool_side} controls instrument")
+        if natural and not tool_active:
+            label = states[rotate_side] if rotate_side in visible or active else f"Show your {rotate_side} hand to hold the tooth"
         feedback = self.feedback(phase, label, active)
+        if grip:
+            feedback["grip"] = grip
         feedback["roles"] = states
         return actions, feedback
 
@@ -356,6 +407,6 @@ class HandControl:
         anchor["last_roll"] = hand["roll"]
         gain=session.get("hand_response",.55)
         payload = {"yaw": clamp(anchor["rotation"]["yaw"] + dx * 420*gain, -180, 180),
-            "pitch": clamp(anchor["rotation"]["pitch"] + dy * 300*gain, -80, 80),
+            "pitch": tilt(anchor["rotation"]["pitch"] + dy * 300*gain, anchor["rotation"]["pitch"]),
             "roll": clamp(anchor["rotation"]["roll"] + deadzone(anchor["roll"], 1)*.9*gain, -180, 180)}
         return ("rotate", payload), self.feedback("rotating", "Rotating tooth · open your hand to release", owners)

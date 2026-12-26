@@ -43,6 +43,7 @@ def engine():
     frame(engine,[hand()])
     send(engine,"set_mode",{"mode":"hand"})
     send(engine,"hand_response",{"value":1})
+    send(engine,"virtual_hand",{"enabled":False})  # The earlier relative control; see test_virtual_hand.py.
     yield engine
     store.close()
 

@@ -62,7 +62,7 @@ async def test_browser_sourced_detections_drive_the_real_hand_pipeline_end_to_en
     left-hand fist translating sideways is known to produce real rotation through this pipeline."""
     engine = hub.engine
     session = engine.state["session"]
-    session.update(tool="mirror")
+    session.update(tool="mirror", virtual_hand=False)  # Sideways motion turns the tooth only in this mode.
     tracker = HandTracker()
     now = time.monotonic()
 

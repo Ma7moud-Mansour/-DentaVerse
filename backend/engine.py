@@ -58,7 +58,7 @@ def new_session() -> dict:
     return {"id": str(uuid4()), "screen": "studio", "selected_tooth": None, "isolated": False,
         "rotation": {"yaw": 0.0, "pitch": 0.0, "roll": 0.0}, "zoom": 1.0, "layer": "surface", "tool": "hand",
         "tool_position": {"x": 0.7, "y": 0.0, "z": 0.0}, "tool_rotation": {"yaw": 0.0, "pitch": 0.0, "roll": 0.0}, "checkpoints": [], "paused": False,
-        "pause_reason": None, "mode": "manual", "hand_response": 0.55, "wave_enabled": True, "hand_swap": False,
+        "pause_reason": None, "mode": "manual", "hand_response": 0.55, "wave_enabled": True, "hand_swap": False, "virtual_hand": True,
         "away_pause_enabled": True, "gesture_epoch": 0, "note": "", "saved": False}
 
 
@@ -156,11 +156,11 @@ class Engine:
                 s["selected_tooth"] = DEFAULT_SPECIMEN
             if s["selected_tooth"] is not None and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid saved tooth")
-            if any(type(s[key]) is not bool for key in ["isolated", "paused", "saved", "wave_enabled", "hand_swap", "away_pause_enabled"]):
+            if any(type(s[key]) is not bool for key in ["isolated", "paused", "saved", "wave_enabled", "hand_swap", "virtual_hand", "away_pause_enabled"]):
                 raise ValueError("Invalid saved state flags")
             if s["isolated"] and s["selected_tooth"] not in SPECIMENS:
                 raise ValueError("Invalid isolated specimen")
-            s["rotation"] = {"yaw": number(s["rotation"]["yaw"], -180, 180), "pitch": number(s["rotation"]["pitch"], -80, 80), "roll": number(s["rotation"].get("roll", 0), -180, 180)}
+            s["rotation"] = {"yaw": number(s["rotation"]["yaw"], -180, 180), "pitch": number(s["rotation"]["pitch"], -100, 100), "roll": number(s["rotation"].get("roll", 0), -180, 180)}
             s["zoom"] = number(s["zoom"], 0.6, 1.8)
             s["hand_response"] = number(s["hand_response"], .25, 1.25)
             s["tool_position"] = {k: number(s["tool_position"].get(k, 0), -1, 1) for k in ("x", "y", "z")}
@@ -345,7 +345,7 @@ class Engine:
             self._reset_hand_control("waiting", "Finish the object gesture before moving the scene with your hands")
         elif self.state["vision"]["capturing"] or self.state["vision"]["pending_capture"]:
             self._reset_hand_control("waiting", "Finish the gesture recording before controlling the scene")
-        elif self.state["pointer"] == "ui":
+        elif self.state["pointer"] == "ui" and not self._tooth_hand_free():
             # The hand pointer is over the interface: a pinch there clicks, it must not grab the specimen.
             self._reset_hand_control("waiting", "Point at the specimen to grab it")
         elif not self._hand_camera_ready() or pose["control_epoch"] != s["gesture_epoch"]:
@@ -353,7 +353,10 @@ class Engine:
         else:
             image = pose.get("image")
             aspect = image["width"] / image["height"] if image else 4/3
-            actions, feedback = self.hand_controller.step(s, pose["hands"], self.state["vision"]["dominant_hand"], (s["id"], s["gesture_epoch"], s["tool"]), aspect)
+            hands = pose["hands"]
+            if self.state["pointer"] == "ui":  # The pointer hand clicks; the other may still hold the tooth.
+                hands = [h for h in hands if h["id"] != self.state["vision"]["dominant_hand"]]
+            actions, feedback = self.hand_controller.step(s, hands, self.state["vision"]["dominant_hand"], (s["id"], s["gesture_epoch"], s["tool"]), aspect)
             self.state["hand_control"] = feedback
             for kind, payload in actions:
                 if kind == "zoom" and s["zoom"] == payload["value"]:
@@ -371,6 +374,10 @@ class Engine:
         if self._hand_dirty and (time.monotonic() - self._last_hand_checkpoint >= 0.5 or previous_phase in active and self.state["hand_control"]["phase"] not in active):
             self.checkpoint()
         self._update_warning(s)
+
+    def _tooth_hand_free(self):
+        s = self.state["session"]
+        return s["virtual_hand"] and self.state["vision"]["dominant_hand"] != ("right" if s["hand_swap"] else "left")
 
     def _update_warning(self, s: dict):
         """Feed the live instrument-tip position (backend.warnings_engine) each hand frame.
@@ -635,7 +642,7 @@ class Engine:
             self.seen.remove(self.order.popleft())
         self.state["events"] = ([{"id": message.event_id, "source": message.source, "type": message.type, "timestamp": message.timestamp}] + self.state["events"])[:20]
         if message.source == "ui" or message.type in {"USER_IDENTIFIED", "GESTURE_RECOGNIZED"}:
-            interrupts = {"navigate", "select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool", "reset", "set_mode", "hand_response", "wave_enabled", "pause", "resume", "vision_hand", "vision_calibrate", "vision_start", "vision_stop", "capture_start", "capture_stop", "capture_cancel", "template_record", "new_session", "preview_profile", "confirm_identity", "face_sign_in_now", "ble_sign_in_now"}
+            interrupts = {"navigate", "select_tooth", "isolate", "rotate", "zoom", "layer", "tool", "toggle_tool", "cycle_tool", "move_tool", "place_tool", "reset", "set_mode", "hand_response", "virtual_hand", "wave_enabled", "pause", "resume", "vision_hand", "vision_calibrate", "vision_start", "vision_stop", "capture_start", "capture_stop", "capture_cancel", "template_record", "new_session", "preview_profile", "confirm_identity", "face_sign_in_now", "ble_sign_in_now"}
             if message.source == "ui" and message.type in interrupts and (self.state["session"]["mode"] == "hand" or previous["session"]["mode"] == "hand"):
                 if self.state["session"]["gesture_epoch"] == previous["session"]["gesture_epoch"]:
                     self.state["session"]["gesture_epoch"] += 1
@@ -672,7 +679,7 @@ class Engine:
             if not s["isolated"]:
                 raise ValueError("Isolate the specimen first")
             if action == "rotate":
-                s["rotation"] = {"yaw": number(payload.get("yaw"), -180, 180), "pitch": number(payload.get("pitch"), -80, 80), "roll": number(payload.get("roll", s["rotation"]["roll"]), -180, 180)}
+                s["rotation"] = {"yaw": number(payload.get("yaw"), -180, 180), "pitch": number(payload.get("pitch"), -100, 100), "roll": number(payload.get("roll", s["rotation"]["roll"]), -180, 180)}
                 if abs(s["rotation"]["yaw"]) + abs(s["rotation"]["pitch"]) > 5:
                     self._checkpoint("inspected")
             elif action == "zoom":
@@ -709,6 +716,10 @@ class Engine:
             if type(payload.get("enabled")) is not bool:
                 raise ValueError("Choose whether hand roles are swapped")
             s["hand_swap"] = payload["enabled"]
+        elif action == "virtual_hand":
+            if type(payload.get("enabled")) is not bool:
+                raise ValueError("Choose whether a virtual hand holds the tooth")
+            s["virtual_hand"] = payload["enabled"]
         elif action == "away_pause_enabled":
             if type(payload.get("enabled")) is not bool:
                 raise ValueError("Choose whether stepping away pauses the session")

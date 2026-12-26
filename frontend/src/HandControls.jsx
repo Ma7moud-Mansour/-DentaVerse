@@ -121,6 +121,7 @@ export default function HandControls({ state, send, blocked, go }) {
       )}
       {(() => {
         const swapped = state.session.hand_swap ?? false;
+        const natural = state.session.virtual_hand ?? false;
         const rotateHand = swapped ? "right" : "left";
         const toolHand = swapped ? "left" : "right";
         return (
@@ -128,8 +129,9 @@ export default function HandControls({ state, send, blocked, go }) {
             <summary>{t("hand.gesturesSummary")}</summary>
             <ul>
               <li>
-                <b>{rotateHand === "left" ? "Left" : "Right"} hand:</b> a fist
-                rotates the tooth. Depth on this hand does not zoom.
+                <b>{rotateHand === "left" ? "Left" : "Right"} hand:</b> {natural
+                  ? "it appears beside the tooth. Bring it close until the tooth lights up, close your hand to hold it, and the tooth turns with your hand. Open to let go; hold again to turn further."
+                  : "a fist rotates the tooth. Depth on this hand does not zoom."}
               </li>
               <li>
                 <b>Instrument XYZ ({toolHand} hand):</b> move right/left
@@ -166,6 +168,18 @@ export default function HandControls({ state, send, blocked, go }) {
               before grabbing again. Camera depth is relative, not a physical
               measurement.
             </small>
+            <label className="wave-toggle">
+              <input
+                type="checkbox"
+                aria-label="Hold the tooth with a virtual hand"
+                checked={natural}
+                disabled={blocked}
+                onChange={(e) =>
+                  send("virtual_hand", { enabled: e.target.checked })
+                }
+              />
+              {t("hand.virtual")}
+            </label>
             <label className="wave-toggle">
               <input
                 type="checkbox"

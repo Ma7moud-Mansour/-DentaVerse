@@ -53,6 +53,23 @@ def palm_orientation(points):
     return rotation.from_axes(cross(y, z), y, z)
 
 
+PALM_LENGTH = .09  # Metres from wrist to middle knuckle; every hand is drawn at this size.
+
+
+def hand_shape(points, orientation):
+    """Joint positions in the palm's own frame, so finger pose and palm turn are smoothed apart."""
+    centre = [sum(points[i][k] for i in (0, 5, 9, 13, 17)) / 5 for k in range(3)]
+    size = math.dist(points[0], points[9])
+    if orientation is None or size < 1e-9:
+        return None
+    back = rotation.inverse(orientation)
+    shape = []
+    for x, y, z in points:
+        v = [(x-centre[0])*PALM_LENGTH/size, -(y-centre[1])*PALM_LENGTH/size, (z-centre[2])*PALM_LENGTH/size]
+        shape.append(rotation.multiply(rotation.multiply(back, (*v, 0.0)), orientation)[:3])
+    return shape
+
+
 def smooth_orientation(previous, raw, dt):
     """One Euro style filter: calm while the hand is still, quick while it turns.
 
@@ -140,7 +157,15 @@ class HandTracker:
                     stable = raw
             center = {axis: sum(points[i][axis] for i in (0,5,9,13,17)) / 5 for axis in ("x", "y")}
             palm_span = apparent_size(points, detection.get("world"), aspect)
-            turning = smooth_orientation(previous and previous["turning"], palm_orientation(geometry), max(.001, now-previous["time"]) if previous else 0)
+            raw_turn = palm_orientation(geometry)
+            turning = smooth_orientation(previous and previous["turning"], raw_turn, max(.001, now-previous["time"]) if previous else 0)
+            shape = hand_shape(geometry, raw_turn)
+            if previous and previous["shape"]:
+                if shape is None or turning["skipped"]:
+                    shape = previous["shape"]
+                else:
+                    ease = 1 - math.exp(-max(.001, now-previous["time"]) / .05)
+                    shape = [tuple(a + ease*(b-a) for a, b in zip(old, new)) for old, new in zip(previous["shape"], shape)]
             roll = math.degrees(math.atan2((points[9]["x"] - points[0]["x"]) * aspect, points[0]["y"] - points[9]["y"]))
             motion = {"x": 0.0, "y": 0.0, "roll": 0.0}
             if previous and in_frame:
@@ -156,13 +181,15 @@ class HandTracker:
                 motion = {"x": center["x"] - previous["center"]["x"], "y": center["y"] - previous["center"]["y"], "roll": weight * delta_roll}
                 roll = (filtered_roll + 180) % 360 - 180
             updated[side] = dict(time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
-                stable=stable, center=center, roll=roll, palm_span=palm_span, turning=turning)
+                stable=stable, center=center, roll=roll, palm_span=palm_span, turning=turning, shape=shape)
             results.append({"id": side, "handedness": side, "score": round(detection["score"] if detection["handedness"] == side else 1 - detection["score"], 4),
                 "landmarks": points, "gesture": stable, "fingers": fingers, "extended_fingers": sum(fingers.values()),
                 "pinch_ratio": round(pinch_ratio, 4), "in_frame": in_frame, "center": {k: round(v,6) for k,v in center.items()},
                 "roll": round(roll,3), "palm_span": round(palm_span,6), "motion": {k: round(v,6) for k,v in motion.items()}})
             if turning:
                 results[-1]["orientation"] = [round(v, 5) for v in turning["q"]]
+            if shape:
+                results[-1]["shape"] = [round(max(-.5, min(.5, v)), 4) for joint in shape for v in joint]
         for side, track in self.tracks.items():
             if side not in updated:
                 updated[side] = {**track, "missed": True}
@@ -205,4 +232,8 @@ def validate_hands(hands):
             if not isinstance(turn, list) or len(turn) != 4 or abs(math.hypot(*(number(v,-1.01,1.01) for v in turn)) - 1) > .01:
                 raise ValueError("Invalid hand orientation")
             result[-1]["orientation"] = turn
+        if "shape" in hand:
+            if not isinstance(hand["shape"], list) or len(hand["shape"]) != 63:
+                raise ValueError("Invalid hand shape")
+            result[-1]["shape"] = [number(v,-.5,.5) for v in hand["shape"]]
     return result

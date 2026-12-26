@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { prepareModel, prepareTissues, showTissues, selectLayer } from "./tissues";
 import { createPacer } from "./motion";
 import * as THREE from "three";
+import { createVirtualHand, lightTooth, prepareHand } from "./virtualHand";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import {
   buildInstrument,
@@ -17,6 +18,8 @@ import {
 const MODEL_URL = "/models/maxillary-first-molar-left.glb";
 const clamp = THREE.MathUtils.clamp;
 const degrees = THREE.MathUtils.degToRad;
+// A held tooth can be left tilted further than dragging allows; never snap it back.
+const tiltRange = (from) => [Math.min(-80, from), Math.max(80, from)];
 const wrap = (angle) => ((((angle + 180) % 360) + 360) % 360) - 180;
 
 function disposeObject(root) {
@@ -102,6 +105,7 @@ export default function Specimen({
     scene.add(tooth);
     const tool = buildInstrument();
     scene.add(tool);
+    const hand = compact ? null : createVirtualHand(scene);
     const contact = new THREE.Mesh(
       new THREE.SphereGeometry(0.055, 16, 12),
       new THREE.MeshBasicMaterial({ color: 0xd9f399, depthTest: false }),
@@ -121,6 +125,7 @@ export default function Specimen({
     const view = {
       tooth,
       tool,
+      hand,
       camera,
       scene,
       renderer,
@@ -252,7 +257,20 @@ export default function Specimen({
       const dt = Math.min(0.05, (now - previousTime) / 1000);
       const session = latest.current.session;
       if (session?.mode === "hand" && !session.paused && view.values.rotation) {
-        if (view.updateTransforms(view.pacer.alpha(dt))) draw();
+        const alpha = view.pacer.alpha(dt);
+        const moved = view.updateTransforms(alpha);
+        const reaching = hand?.update(dt, alpha, tooth);
+        if (reaching) {
+          lightTooth(tooth, hand.glow);
+          host.parentElement.dataset.virtualHand = !hand.visible
+            ? "hidden"
+            : hand.held
+              ? "holding"
+              : hand.glow > 0.5
+                ? "near"
+                : "shown";
+        }
+        if (moved || reaching) draw();
       } else if (latest.current.autoRotate && !view.drag) {
         tooth.rotation.y += dt * 0.5;
         draw();
@@ -378,8 +396,7 @@ export default function Specimen({
         );
         const pitch = clamp(
           drag.startRotation.pitch + (event.clientY - drag.y) * 0.35,
-          -80,
-          80,
+          ...tiltRange(drag.startRotation.pitch),
         );
         view.values.rotation = { ...view.values.rotation, yaw, pitch };
         tooth.rotation.set(
@@ -458,9 +475,9 @@ export default function Specimen({
       else if (event.key === "ArrowRight")
         rotation.yaw = wrap(rotation.yaw + 5);
       else if (event.key === "ArrowUp")
-        rotation.pitch = clamp(rotation.pitch - 5, -80, 80);
+        rotation.pitch = clamp(rotation.pitch - 5, ...tiltRange(rotation.pitch));
       else if (event.key === "ArrowDown")
-        rotation.pitch = clamp(rotation.pitch + 5, -80, 80);
+        rotation.pitch = clamp(rotation.pitch + 5, ...tiltRange(rotation.pitch));
       else if (["+", "=", "-"].includes(event.key)) {
         event.preventDefault();
         const value = clamp(
@@ -523,6 +540,14 @@ export default function Specimen({
         view.ready = true;
         setLoadState("ready");
         draw();
+        if (hand)
+          setTimeout(() => {
+            if (!disposed)
+              prepareHand(
+                latest.current.session?.hand_swap ? "right" : "left",
+                tooth,
+              );
+          }, 100);
       },
       undefined,
       () => {
@@ -550,7 +575,7 @@ export default function Specimen({
 
   useEffect(() => {
     if (!motion || compact) return undefined;
-    return motion.subscribe(({ session: s }) => {
+    return motion.subscribe(({ session: s, hand_control, pose }) => {
       const view = sceneRef.current;
       // The React snapshot stays authoritative for identity, pause, reset and mode changes.
       if (
@@ -569,6 +594,13 @@ export default function Specimen({
       view.values.tool_position = s.tool_position;
       view.values.tool_rotation = s.tool_rotation;
       view.values.zoom = s.zoom;
+      const grip = hand_control?.grip;
+      if (grip && view.ready)
+        view.hand.track(
+          grip,
+          pose?.hands?.find((h) => h.id === grip.side),
+          view.tooth,
+        );
     });
   }, [motion, compact]);
 
@@ -629,6 +661,15 @@ export default function Specimen({
 
     const layer = session?.layer ?? "surface";
     selectLayer(tooth, layered, layer);
+    if (
+      view.hand &&
+      (session?.mode !== "hand" || session.paused || !session.virtual_hand) &&
+      view.hand.hide(tooth)
+    ) {
+      lightTooth(tooth, 0);
+      renderer.domElement.closest(".specimen").dataset.virtualHand = "hidden";
+      view.drawSignature = null;
+    }
     if (session?.mode !== "hand" || snap) {
       view.displayedTool = null;
       view.updateTransforms();
@@ -772,7 +813,9 @@ export default function Specimen({
           <div className="viewer-instructions">
             {session?.mode === "hand" ? (
               <>
-                {session.tool === "hand"
+                {session.virtual_hand && session.tool === "hand"
+                  ? `Close your ${session.hand_swap ? "right" : "left"} hand on the tooth to hold and turn it`
+                  : session.tool === "hand"
                   ? "Grip to rotate · Two pinches to zoom"
                   : session.hand_swap
                     ? "Right hand: tooth · Left hand: instrument XYZ"

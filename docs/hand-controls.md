@@ -38,6 +38,16 @@ Camera readiness permits at most 50 ms of forward timestamp skew between local r
 
 The coordinator updates the same rotate/zoom/move_tool actions used by manual controls. Hand previews deliver authoritative session transforms and hand_control feedback to the browser over WebSocket. Motion checkpoints are saved at most twice per second and on release/loss; the journal still requires an explicit save. Camera images, hand coordinates and grab anchors are not persisted. Restored hand-mode workspaces start paused with empty sensor state.
 
+## Virtual hand (default)
+
+The tooth hand (left, or right when hands are swapped) is drawn as a 3D hand that copies its finger pose and palm turn. The setting `virtual_hand` switches back to the earlier relative fist control, which is kept for comparison.
+
+- `backend/hands.py` sends `shape`: 21 joints in the palm's own frame, at one fixed hand size. `backend/hand_control.py` sends `hand_control.grip`: where the hand is relative to the tooth, whether it is near, and whether it holds.
+- Near the tooth, the tooth lights up. Closing the fingers there takes hold; closing elsewhere does not. While held, the tooth turns one to one with the palm. Opening lets go and keeps the angle, so holding again continues past what one wrist can turn. The tooth is also carried a little with the hand and returns to the centre on release; only the angle is stored.
+- A curled hand can read as a pinch. It keeps holding, and does not start a zoom while the other hand pinches an instrument. Pinches with the other fingers extended still zoom.
+- With no instrument selected, only the tooth hand turns the tooth. The other hand keeps the pointer and may use the interface meanwhile.
+- `frontend/src/virtualHand.js` draws one skinned surface generated in code; no external hand model is used. While holding, the fingers are not the tracked ones: they close on the visible tooth surface and stop there, because real fingers close on air. The picture shows a plausible hold, not measured contact.
+
 ## Smoothing and depth
 
 Camera palm X/Y and roll use time-based adaptive filtering: stronger at rest and faster during deliberate movement. Overlay landmarks remain matched to the current video rather than lagging behind it. Apparent palm span has its own 90 ms filter. A 0.003 normalized X/Y dead zone and 420°/300° base rotation gains are multiplied by persistent `hand_response`, default 0.55, adjustable from 0.25 to 1.25 beside the camera; small roll and relative-depth dead zones suppress jitter. These are engineering defaults requiring user evaluation, not measured optimum settings.
