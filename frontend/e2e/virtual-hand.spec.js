@@ -49,6 +49,12 @@ function left(pose, x, y, turn = new THREE.Quaternion()) {
   return value;
 }
 
+function right(pose, x) {
+  const value = structuredClone(signals[pose].find((h) => h.id === "right"));
+  value.center = { x, y: 0.5 };
+  return value;
+}
+
 test("the virtual hand appears, holds the tooth and turns it", async ({
   page,
   request,
@@ -80,7 +86,7 @@ test("the virtual hand appears, holds the tooth and turns it", async ({
       await page.waitForTimeout(900);
       return stage.screenshot({ path: `../.review/ui/vhand-${name}.png` });
     };
-    show(left("open", 0.7, 0.6, spin(0, 0, 1, 8)));
+    show(left("open", 0.88, 0.6, spin(0, 0, 1, 8)));
     await expect(stage).toHaveAttribute("data-virtual-hand", "shown");
     await shot("1-shown");
     show(left("open", 0.22, 0.55, spin(0, 1, 0, -60)));
@@ -102,6 +108,26 @@ test("the virtual hand appears, holds the tooth and turns it", async ({
     await expect(stage).toHaveAttribute("data-virtual-hand", "near");
     await shot("6-released");
     expect((await state()).session.rotation).toEqual(held);
+    // Both hands together: the instrument hand is not a pointer while it holds, wherever it travels.
+    await page.getByLabel("Active tool").selectOption("mirror");
+    await expect.poll(async () => (await state()).session.tool).toBe("mirror");
+    const pointer = page.locator(".hand-pointer");
+    const turn = spin(0, 1, 0, 20);
+    show(left("open", 0.27, 0.5, turn), right("open", 0.55));
+    await expect(pointer).toHaveAttribute("data-mode", "grab");
+    show(left("fist", 0.27, 0.5, turn), right("pinch", 0.55));
+    await expect.poll(async () => (await state()).hand_control.phase).toBe("bimanual");
+    await expect(pointer).toHaveAttribute("data-mode", "hidden");
+    const placed = (await state()).session.tool_position.x;
+    show(left("fist", 0.27, 0.5, turn), right("pinch", 0.86)); // Over the side panel.
+    await expect
+      .poll(async () => (await state()).session.tool_position.x)
+      .toBeGreaterThan(placed + 0.2);
+    await page.waitForTimeout(600);
+    expect((await state()).hand_control.phase).toBe("bimanual");
+    expect((await state()).session.tool).toBe("mirror");
+    await expect(pointer).toHaveAttribute("data-mode", "hidden");
+    await shot("7-both");
     show();
     await expect(stage).toHaveAttribute("data-virtual-hand", "hidden");
     // The earlier control stays available as a setting.

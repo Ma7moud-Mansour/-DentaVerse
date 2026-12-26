@@ -10,6 +10,7 @@ export const HAND_SCALE = 15.5; // Scene units per metre; the tooth is drawn abo
 const FRONT = 2; // The free hand waits this far in front of the tooth centre.
 const PULL_LIMIT = 0.8; // How far a held tooth can be carried from the centre.
 const LOST_AFTER = 0.25; // Seconds without the hand before it fades.
+const HOLD_AFTER = 0.7; // While holding; the server keeps the hold for 0.6 s (NATURAL_LOSS).
 const FINGERS = [
   [1, 2, 3, 4],
   [5, 6, 7, 8],
@@ -526,7 +527,7 @@ export function createVirtualHand(scene) {
     update(dt, alpha, tooth) {
       if (!model || !goal) return false;
       unseen += dt;
-      const lost = unseen > LOST_AFTER;
+      const lost = unseen > (hold ? HOLD_AFTER : LOST_AFTER);
       if (lost) hold = null;
       const ease = (rate) => 1 - Math.exp(-dt * rate);
       const before = [fade, grabbed, glow];
@@ -572,7 +573,7 @@ export function createVirtualHand(scene) {
       show(shown);
       model.group.visible = fade > 0.01;
       // More see-through while holding, so the hand never hides the tooth being studied.
-      material.opacity = fade * (0.88 - 0.2 * grabbed);
+      material.opacity = fade * (0.88 - 0.36 * grabbed);
       return (
         gap > 0.002 ||
         drift > 0.0005 ||

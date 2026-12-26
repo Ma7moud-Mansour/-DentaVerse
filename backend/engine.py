@@ -355,7 +355,10 @@ class Engine:
             aspect = image["width"] / image["height"] if image else 4/3
             hands = pose["hands"]
             if self.state["pointer"] == "ui":  # The pointer hand clicks; the other may still hold the tooth.
-                hands = [h for h in hands if h["id"] != self.state["vision"]["dominant_hand"]]
+                # A closed fist is never a click, so it may take or keep the instrument from anywhere.
+                side = self.state["vision"]["dominant_hand"]
+                hands = [h for h in hands if h["id"] != side or s["tool"] != "hand" and (
+                    h["gesture"] != "pinch" or side in self.hand_controller.dual_anchors)]
             actions, feedback = self.hand_controller.step(s, hands, self.state["vision"]["dominant_hand"], (s["id"], s["gesture_epoch"], s["tool"]), aspect)
             self.state["hand_control"] = feedback
             for kind, payload in actions:

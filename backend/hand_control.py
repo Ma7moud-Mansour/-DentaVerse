@@ -2,6 +2,8 @@
 import math
 import time
 
+from collections import deque
+
 from backend import rotation
 
 # A held grab freezes (it never moves) through these short sensor blinks and then continues from
@@ -10,6 +12,12 @@ LOSS_GRACE = 0.18  # The hand is missing, partial or restabilizing.
 GRIP_GRACE = 0.12  # The hand is visible but reads as neither gripping nor clearly open.
 OPEN_FOR = 0.1  # An opened hand lets go of the tooth after this long, not on one stray frame.
 TOOTH_GRACE = 0.25  # The same while a virtual hand holds the tooth; turning it hides more fingers.
+# With the virtual hand, a grab survives a longer loss, and a hand that comes back still closed simply
+# goes on. Nothing moves meanwhile, so waiting costs nothing and reopening the hand is not needed.
+NATURAL_LOSS = 0.6
+RESUME_WITHIN = 2.0
+LET_GO_LOOKBACK = 0.12  # Opening the fingers turns the palm; go back to just before it began.
+STILL_TURN = math.radians(1.0)  # Tremor below this does not turn a held object.
 PINCH_GRACE = 0.27  # Two hands may start a zoom pinch this far apart.
 
 
@@ -19,6 +27,21 @@ def clamp(value, low, high):
 
 def deadzone(value, limit):
     return math.copysign(max(0, abs(value) - limit), value)
+
+
+def follow(value, target, slack):
+    """Follow only the part of a movement beyond the slack: steady at rest, without a jump."""
+    return value + deadzone(target - value, slack)
+
+
+def follow_turn(turn, target, slack=STILL_TURN):
+    step = rotation.to_vector(rotation.multiply(target, rotation.inverse(turn)))
+    angle = math.hypot(*step)
+    if angle <= slack:
+        return turn
+    if angle >= 3 * slack:
+        return target  # A real turn is followed exactly.
+    return rotation.normalized(rotation.multiply(rotation.from_vector([v * 1.5*(angle-slack)/angle for v in step]), turn))
 
 
 def palm_span(hand, aspect):
@@ -43,7 +66,8 @@ def tilt(value, start):
 
 # Virtual hand: where a comfortable resting hand must be in the image to reach the tooth, and how
 # far the drawn hand travels (scene units per image width/height). The tooth is about 3 units tall.
-REACH_X, REACH_Y, REACH_NEAR = {"left": .3, "right": .7}, .55, 1.6
+# There is only one thing to hold, so "near" is generous: closing the hand almost anywhere takes it.
+REACH_X, REACH_Y, REACH_NEAR = {"left": .3, "right": .7}, .55, 2.6
 
 
 def reach(hand, side, aspect):
@@ -56,7 +80,7 @@ def reach(hand, side, aspect):
 
 def leaving(hand):
     """Fingertips cut off by the edge of the picture, or only just back, while the palm is in it."""
-    return (not hand["in_frame"] or hand["gesture"] == "partial") and all(0 < hand["center"][k] < 1 for k in ("x", "y"))
+    return hand["gesture"] != "stabilizing" and (not hand["in_frame"] or hand["gesture"] == "partial") and all(0 < hand["center"][k] < 1 for k in ("x", "y"))
 
 
 def grasping(hand):
@@ -106,12 +130,15 @@ class HandControl:
         self.now = clock()
         self._seen_at = {"left": -math.inf, "right": -math.inf}
         self._grip_at = {"left": -math.inf, "right": -math.inf}
-        self._closed_at = -math.inf  # When the tooth hand last read as anything but open.
+        self._closed_at = {"left": -math.inf, "right": -math.inf}  # Last read as anything but open.
+        self._held_at = {"left": -math.inf, "right": -math.inf}  # Last holding something (virtual hand).
+        self._trail = {"left": deque(maxlen=30), "right": deque(maxlen=30)}  # Recent results of a hold.
+        self._loss_grace = LOSS_GRACE
         self._missed = set()
         self.reset()
 
     def _recently_seen(self, side):
-        return self.now - self._seen_at[side] <= LOSS_GRACE
+        return self.now - self._seen_at[side] <= self._loss_grace
 
     def _forget(self, side):
         self.armed.discard(side)
@@ -152,6 +179,7 @@ class HandControl:
         def pinched(h):
             return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42 and not (h["id"] == tooth_side and h.get("shape") and wrapped(h))
         self.now = self.clock()
+        self._loss_grace = NATURAL_LOSS if tooth_side else LOSS_GRACE
         for side, h in visible.items():
             if side in self._missed and not self._recently_seen(side):
                 self._forget(side)  # Back after a real loss: open the palm before grabbing again.
@@ -188,14 +216,18 @@ class HandControl:
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
         self.armed = {side for side in self.armed if side in visible or self._recently_seen(side)}
         def solid(h):
-            return natural and h["id"] == rotate_side and bool(h.get("shape"))  # Its 3D pose is known.
+            return natural and bool(h.get("shape"))  # Its 3D pose is known.
         def opened(h):
-            if solid(h):
-                return flat_open(h)
+            if solid(h):  # An instrument is often held between thumb and finger with the others out.
+                return flat_open(h) and (h["id"] == rotate_side or h["pinch_ratio"] > .6)
             return h["gesture"] in {"open_palm", "neutral"} and h["extended_fingers"] >= 3 and h["pinch_ratio"] > .6
         def pinched(h):
-            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42 and not (solid(h) and wrapped(h))
+            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42 and not (solid(h) and h["id"] == rotate_side and wrapped(h))
         self.armed.update(side for side,h in visible.items() if opened(h))
+        if natural and not self.release_all:
+            # A hand that was holding a moment ago and is still closed goes on, whatever interrupted it:
+            # a lost picture, another instrument or another layer.
+            self.armed.update(side for side in visible if self.now - self._held_at[side] <= RESUME_WITHIN)
         if self.release_all:
             if any(not opened(h) for h in visible.values()):
                 return [], self.feedback("release", "Open both palms after zooming before grabbing again")
@@ -266,14 +298,14 @@ class HandControl:
             loose = ((side != rotate_side or natural) and side in self.dual_anchors and h is not None
                      and not clearly_open(h) and (h["pinch_ratio"] <= .6 or h["extended_fingers"] <= 1))
             letting_go = False
-            if holds_tooth and h is not None and solid(h):
+            if h is not None and solid(h):
                 # Half-open keeps the hold; only fingers that stay straight for a moment let go.
-                if not flat_open(h):
-                    self._closed_at = self.now
-                loose = side in self.dual_anchors and not flat_open(h)
-                letting_go = side in self.dual_anchors and flat_open(h) and self.now - self._closed_at >= OPEN_FOR
+                if not opened(h):
+                    self._closed_at[side] = self.now
+                loose = side in self.dual_anchors and not opened(h)
+                letting_go = side in self.dual_anchors and opened(h) and self.now - self._closed_at[side] >= OPEN_FOR
             if side in self.dual_anchors and not loose and not letting_go and (
-                    holds_tooth and h is not None and solid(h) or
+                    h is not None and solid(h) or
                     self._blinking(side, h, TOOTH_GRACE if holds_tooth else GRIP_GRACE)
                     # One frame of stray fingers is not an opened hand: wait for the settled reading.
                     or holds_tooth and h is not None and clearly_open(h) and h["gesture"] in {"fist", "pinch"}):
@@ -287,14 +319,15 @@ class HandControl:
                 self.dual_anchors.pop(side, None)
                 states[side] = "Show the whole hand"
                 continue
-            held = loose or (wrapped(h) if holds_tooth else gripping(h))
+            held = loose or (wrapped(h) if holds_tooth else gripping(h) or solid(h) and fingers_along(h)[0] == 4)
             if holds_tooth and held and side not in self.dual_anchors and side in self.armed and not grip["near"]:
-                self.armed.discard(side)  # A hand that closed elsewhere must open again near the tooth.
-                states[side] = "Open your hand near the tooth, then close it"
+                states[side] = "Bring your hand to the tooth"  # It takes hold on arrival.
                 continue
             if opened(h):
                 self.armed.add(side)
-                self.dual_anchors.pop(side, None)
+                self._held_at[side] = -math.inf
+                if self.dual_anchors.pop(side, None) and natural:
+                    actions += self._before_opening(side, solid(h), session)
                 states[side] = ("Close your hand to hold the tooth" if grip["near"] else "Bring your hand to the tooth") if holds_tooth else "Ready · grip or pinch"
                 continue
             if not held or side not in self.armed:
@@ -307,6 +340,8 @@ class HandControl:
                 states[side]="Pinch with the other hand too to zoom"
                 continue
             active.append(side)
+            if natural:
+                self._held_at[side] = self.now
             if holds_tooth:
                 grip["held"] = True
             mode = "rotate" if side == rotate_side else "move_tool"
@@ -321,22 +356,25 @@ class HandControl:
                 states[side] = "Open palm before changing gesture"
                 continue
             if anchor is None:
+                self._trail[side].clear()
                 self.dual_anchors[side] = {"mode": mode, "center": dict(h["center"]), "span": palm_span(h,aspect),
                     "rotation": dict(session["rotation"]), "zoom": session["zoom"],
                     "position": dict(session["tool_position"]), "tool_rotation": dict(session["tool_rotation"]),
-                    "turn": palm_turn(h), "last_roll": h["roll"], "roll": 0.0}
+                    "turn": palm_turn(h), "last_roll": h["roll"], "roll": 0.0, "depth": 0.0, "followed": palm_turn(h)}
                 continue
+            if natural or side != rotate_side:
+                anchor["followed"] = follow_turn(anchor["followed"], palm_turn(h))
+                turned = rotation.multiply(anchor["followed"], rotation.inverse(anchor["turn"]))
             dx = deadzone(h["center"]["x"]-anchor["center"]["x"], .003)
             dy = deadzone(h["center"]["y"]-anchor["center"]["y"], .003)
             # A smaller deadzone plus a stronger multiplier below make push/pull toward and away
             # from the camera register sooner and move the instrument further per inch of travel,
             # since the log(palm-size-ratio) signal this reads from a monocular camera is inherently
             # small and was easy to miss entirely at the old .035/1.8 values.
-            depth = deadzone(math.log(palm_span(h,aspect)/anchor["span"]), .02)
+            depth = anchor["depth"] = follow(anchor["depth"], math.log(palm_span(h,aspect)/anchor["span"]), .02)
             anchor["roll"] += (h["roll"]-anchor["last_roll"]+180)%360-180
             anchor["last_roll"] = h["roll"]
             if holds_tooth:
-                turned = rotation.multiply(palm_turn(h), rotation.inverse(anchor["turn"]))
                 angles = rotation.to_specimen(rotation.multiply(turned, rotation.from_specimen(**anchor["rotation"])))
                 actions.append(("rotate", {"yaw": clamp(angles["yaw"],-180,180), "pitch": clamp(angles["pitch"],-100,100), "roll": clamp(angles["roll"],-180,180)}))
             elif side == rotate_side:
@@ -347,10 +385,11 @@ class HandControl:
                 # The instrument turns exactly as far as the palm did since the grab, about the same
                 # axis, so flipping the hand flips it. Moving toward the screen moves it into the scene.
                 p = anchor["position"]
-                turned = rotation.multiply(palm_turn(h), rotation.inverse(anchor["turn"]))
                 angles = rotation.to_angles(rotation.multiply(turned, rotation.from_angles(**anchor["tool_rotation"])))
                 actions.append(("move_tool", {"x": clamp(p["x"]+dx*4.2*gain,-1,1), "y": clamp(p["y"]-dy*4.2*gain,-1,1), "z": clamp(p["z"]-depth*3.4*gain,-1,1),
                     **{k: clamp(v,-180,180) for k,v in angles.items()}}))
+            if natural:
+                self._trail[side].append((self.now, *actions[-1]))
         tool_side = "left" if rotate_side == "right" else "right"
         usable = self.armed if tool_active else self.armed & {rotate_side}
         phase = "bimanual" if len(active) == 2 else "rotating" if active == [rotate_side] else "moving_tool" if active else "ready" if usable else "release" if visible.keys() & ({rotate_side} if not tool_active else set(visible)) else "waiting"
@@ -363,6 +402,19 @@ class HandControl:
             feedback["grip"] = grip
         feedback["roles"] = states
         return actions, feedback
+
+    def _before_opening(self, side, solid, session):
+        """Undo what opening the fingers itself did to the object that was just let go."""
+        since = (self._closed_at[side] if solid else self.now) - LET_GO_LOOKBACK
+        earlier = [entry for entry in self._trail[side] if entry[0] <= since]
+        self._trail[side].clear()
+        if not earlier:
+            return []
+        _, kind, was = earlier[-1]
+        convert, key = (rotation.from_specimen, "rotation") if kind == "rotate" else (rotation.from_angles, "tool_rotation")
+        turn = rotation.multiply(convert(**session[key]), rotation.inverse(convert(**{k: was[k] for k in ("yaw", "pitch", "roll")})))
+        # A larger change was a deliberate turn that ended in letting go.
+        return [(kind, was)] if math.hypot(*rotation.to_vector(turn)) < math.radians(25) else []
 
     def _hold_single(self, visible):
         owners = self.anchor["owners"]

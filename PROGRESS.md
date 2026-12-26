@@ -753,3 +753,12 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - The mirror hint no longer covers the virtual hand.
 - Verification: 446 pytest cases (5 new, all failing on the previous code) and 22 UI checks passed, and the production build succeeded. Edge suite: 31 of 33; the quiz and manual learning failures are the ones recorded under S7-SMOOTH-30.
 - Limits: the changes were checked with synthetic hands only. S7-VHAND-LIVE stays open. S7-TOOL-TURN-LIVE also stays open: the mirror visibly turned, but how exactly it follows the hand was not checked, and tooth and instrument have not been used together live.
+
+## Virtual hand: wrong hand, and a more forgiving hold
+
+- 2026-12-26: after using it live, the project owner reported it as somewhat better but not dependable enough for studying, and that a tooth hand sometimes appears where the right hand is.
+- The wrong hand was reproduced by running the hand model again over the camera picture inside the second recording: a lone right hand was named left with a score of 0.84. The body model already running on the same frames told the hands apart correctly in 166 of 169 detections and was undecided in 3. Replaying the same detections, the previous code acted under a wrong name in 5 of 115 hand frames and the new code in none. The replay used a small, compressed picture with drawn overlays, a lower detection threshold and one person, so these counts show the cause and the fix, not an accuracy rate.
+- Found while reviewing the code: the pointer stayed active while its hand held an instrument, so crossing a panel could drop the instrument or press a control; any loss over 0.18 s forced the hand to reopen; opening the fingers twisted the tooth; changing the instrument or layer dropped it. All are changed as described in `docs/hand-controls.md`.
+- The camera worker now keeps an already found hand at a lower confidence (0.5 instead of 0.65). The held virtual hand is more see-through.
+- Verification: 456 pytest cases (10 new) and 22 UI checks passed, and the production build succeeded. Edge suite: 31 of 33; the quiz and manual learning failures are the ones recorded under S7-SMOOTH-30. The virtual hand journey now also covers both hands working together over the side panel.
+- Limits: apart from that replay, the changes were checked with synthetic hands. The confidence change and the new feel are not tried live. S7-VHAND-LIVE and S7-TOOL-TURN-LIVE stay open.

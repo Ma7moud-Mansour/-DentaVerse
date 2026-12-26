@@ -106,29 +106,92 @@ def apparent_size(points, world, aspect):
     return min(5.0, (solid(5, 17) + solid(0, 9)) / 2)
 
 
-def side_evidence(previous, agrees, score, dt):
-    """Running left/right vote for a track; a long-settled hand needs over a second of disagreement."""
-    vote = max(0.0, score - .5) * 2 * min(dt, .1)
-    return max(-1.0, min(.8, previous + (vote if agrees else -vote)))
+CONFIRMED = .06  # Evidence a new hand needs before it may act or be drawn, in seconds of full agreement.
+REMEMBER = 1.5  # Seconds a lost hand's name is remembered at the place it was last seen.
+
+
+def arm_side(wrist, arms):
+    """Which body arm this wrist belongs to: 1 left, -1 right, 0 unknown. `arms` come from the body model.
+
+    The hand model names a hand from its looks alone and mistakes a closed right hand for a left one.
+    The body model follows the arm from the shoulder, so where it is available it decides.
+    """
+    near = {side: math.dist(wrist, arms[side]) for side in SIDES if arms and arms.get(side)}
+    if not near:
+        return 0
+    side = min(near, key=near.get)
+    other = near.get("right" if side == "left" else "left", math.inf)
+    if near[side] > .22 or other < near[side] * 1.5 + .05:
+        return 0
+    return 1 if side == "left" else -1
+
+
+def side_support(detection, arm, remembered):
+    """How strongly one detection speaks for left (positive) or right (negative), from -1 to 1."""
+    if arm:
+        return float(arm)
+    looks = max(0.0, detection["score"] - .5) * 2 * (1 if detection["handedness"] == "left" else -1)
+    # The picture is mirrored, so an uncrossed left hand is on the left.
+    place = max(-1.0, min(1.0, (.5 - detection["landmarks"][0]["x"]) / .25))
+    return max(-1.0, min(1.0, looks + .7 * place + remembered))
+
+
+def side_evidence(previous, support, dt):
+    """Running vote for a track's name; a long-settled hand needs about a second of disagreement."""
+    return max(-1.0, min(.8, previous + support * min(dt, .1)))
+
+
+def without_duplicates(detections, aspect):
+    """The hand model sometimes reports one hand twice, once under each name."""
+    if len(detections) < 2:
+        return detections
+    a, b = (d["landmarks"] for d in detections)
+    def span(p, q):
+        return math.hypot((p["x"]-q["x"])*aspect, p["y"]-q["y"])
+    apart = sum(span(p, q) for p, q in zip(a, b)) / 21
+    if apart > .45 * max(span(a[0], a[9]), span(b[0], b[9])):
+        return detections
+    return [max(detections, key=lambda d: d["score"])]
 
 
 class HandTracker:
     def __init__(self):
         self.tracks = {}
+        self.last = {}  # Where each confirmed hand was last seen.
 
     def reset(self):
         self.tracks.clear()
+        self.last.clear()
 
-    def update(self, detections, now, aspect=4/3):
-        """Detections use display coordinates; world points, in the same axes, retain metric geometry."""
-        detections = detections[:2]
+    def _remembered(self, wrist, now):
+        """A hand coming back where one was just lost is most likely that hand."""
+        total = 0.0
+        for side, (place, seen) in self.last.items():
+            if side not in self.tracks and now - seen < REMEMBER and math.dist(wrist, place) < .25:
+                total += (1 if side == "left" else -1) * 1.2 * (1 - (now - seen) / REMEMBER)
+        return total
+
+    def update(self, detections, now, aspect=4/3, arms=None):
+        """Detections use display coordinates; world points, in the same axes, retain metric geometry.
+
+        `arms` optionally gives the body model's visible wrists, {"left": (x, y), "right": (x, y)}.
+        """
+        detections = without_duplicates(detections[:2], aspect)
+        arms = {side: (p[0] * aspect, p[1]) for side, p in (arms or {}).items() if p}
+        wrists = [(d["landmarks"][0]["x"] * aspect, d["landmarks"][0]["y"]) for d in detections]
+        belongs = [arm_side(w, arms) for w in wrists]
+        remembered = [self._remembered(w, now) for w in wrists]
+        supports = [side_support(*seen) for seen in zip(detections, belongs, remembered)]
         self.tracks = {side: t for side, t in self.tracks.items()
                        if not t.get("missed") or now - t["time"] <= MISSED_HAND_GRACE}
         # A hand first seen under the wrong name (common while it enters the picture) used to keep it
         # for good. Once the camera clearly disagrees, start over; the hand must open to take hold.
         # When the camera gives both hands the same name, one of them is simply kept.
-        votes = [t["evidence"] for t in self.tracks.values()]
+        # An unconfirmed hand has done nothing yet, so it is renamed on the first real doubt.
+        votes = [t["evidence"] + (0 if t["confirmed"] else WRONG_SIDE + .02) for t in self.tracks.values()]
         if votes and min(votes) < WRONG_SIDE and (len(votes) == 1 or max(votes) < 0):
+            for side in self.tracks:
+                self.last.pop(side, None)
             self.tracks.clear()
         if not detections:
             for track in self.tracks.values():
@@ -137,8 +200,8 @@ class HandTracker:
         # Assign distinct identities, preserving continuity when model output order changes.
         def cost(order):
             total = 0.0
-            for detection, side in zip(detections, order):
-                total += (0 if detection["handedness"] == side else 0.45 * max(0, (detection["score"] - 0.5) * 2))
+            for detection, side, support in zip(detections, order, supports):
+                total += 0.45 * max(0.0, -support if side == "left" else support)
                 previous = self.tracks.get(side)
                 if previous and now - previous["time"] < 0.5:
                     wrist = detection["landmarks"][0]
@@ -148,10 +211,9 @@ class HandTracker:
             return total
         order = min(permutations(SIDES, len(detections)), key=cost)
         updated, results = {}, []
-        for detection, side in zip(detections, order):
+        for index, (detection, side, wrist, arm, support) in enumerate(zip(detections, order, wrists, belongs, supports)):
             points = detection["landmarks"]
             previous = self.tracks.get(side)
-            wrist = (points[0]["x"] * aspect, points[0]["y"])
             if previous and (now - previous["time"] > 0.5 or math.dist(wrist, previous["wrist"]) > 0.4):
                 previous = None
             geometry = detection.get("world") or [(p["x"] * aspect, p["y"], p["z"] * aspect) for p in points]
@@ -197,10 +259,21 @@ class HandTracker:
                 motion = {"x": center["x"] - previous["center"]["x"], "y": center["y"] - previous["center"]["y"], "roll": weight * delta_roll}
                 roll = (filtered_roll + 180) % 360 - 180
             # A closed hand is often mislabelled, so it never loses its name in the middle of a grab.
-            evidence = previous["evidence"] if previous else 0.0
-            if raw not in {"fist", "pinch"} or detection["handedness"] == side:
-                evidence = side_evidence(evidence, detection["handedness"] == side, detection["score"], now-previous["time"] if previous else 0)
-            updated[side] = dict(evidence=evidence, time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
+            # The arm it belongs to has no such trouble.
+            # Back where this very hand was just lost: it continues under its name at once.
+            familiar = not previous and arm != (-1 if side == "left" else 1) and (remembered[index] > 0) == (side == "left") and abs(remembered[index]) > .2
+            evidence = previous["evidence"] if previous else .2 if familiar else 0.0
+            confirmed = previous["confirmed"] if previous else familiar
+            agrees = support if side == "left" else -support
+            if arm or not confirmed or raw not in {"fist", "pinch"} or agrees > 0:
+                evidence = side_evidence(evidence, agrees, now-previous["time"] if previous else 0)
+            born = previous["born"] if previous else now
+            confirmed = confirmed or evidence >= CONFIRMED or now - born > .8
+            if confirmed:
+                self.last[side] = (wrist, now)
+            else:
+                stable = "stabilizing"  # Not drawn and not allowed to act until its name is sure.
+            updated[side] = dict(evidence=evidence, confirmed=confirmed, born=born, time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
                 stable=stable, whole_since=whole_since, center=center, roll=roll, palm_span=palm_span, turning=turning, shape=shape)
             results.append({"id": side, "handedness": side, "score": round(detection["score"] if detection["handedness"] == side else 1 - detection["score"], 4),
                 "landmarks": points, "gesture": stable, "fingers": fingers, "extended_fingers": sum(fingers.values()),

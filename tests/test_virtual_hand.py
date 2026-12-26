@@ -77,15 +77,16 @@ def test_moving_a_held_tooth_does_not_turn_it(engine):
 
 
 def test_hand_must_close_near_the_tooth(engine):
-    frame(engine, [left(x=.75)])
-    assert not engine.state["hand_control"]["grip"]["near"]
-    frame(engine, [left("fist", x=.75)]); frame(engine, [left("fist")])
     before = drawn(engine)
-    frame(engine, [left("fist", turn=about((0,1,0), 60))])
+    frame(engine, [left(x=.9)])
+    assert not engine.state["hand_control"]["grip"]["near"]
+    frame(engine, [left("fist", x=.9)]); frame(engine, [left("fist", x=.9, turn=about((0,1,0), 60))])
     assert drawn(engine) == before
-    frame(engine, [left()]); assert engine.state["hand_control"]["grip"]["near"]
-    frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((0,1,0), 60))])
-    assert apart(drawn(engine), before) > 50
+    # Brought to the tooth while still closed, it takes hold there without reopening or a jump.
+    frame(engine, [left("fist", turn=about((0,1,0), 60))])
+    assert engine.state["hand_control"]["grip"]["held"] and drawn(engine) == before
+    frame(engine, [left("fist", turn=about((0,1,0), 90))])
+    assert apart(drawn(engine), before) == pytest.approx(30, abs=.1)
 
 
 def test_curled_hand_that_reads_as_a_pinch_keeps_the_tooth_while_the_other_pinches_a_tool(engine):
@@ -114,7 +115,11 @@ def test_blink_keeps_the_hold_and_a_real_loss_releases_it(engine):
     assert apart(drawn(engine), before) < .01  # Continues from where the hand came back.
     frame(engine, [left("fist", turn=about((0,1,0), 60))])
     assert apart(drawn(engine), before) == pytest.approx(20, abs=.1)
-    frame(engine, []); advance(engine, .3)
+    # Closed again within two seconds: goes on, still without a jump.
+    frame(engine, []); advance(engine, 1)
+    frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((0,1,0), 10))])
+    assert apart(drawn(engine), before) == pytest.approx(30, abs=.1)
+    frame(engine, []); advance(engine, 3)
     held = drawn(engine)
     frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((1,0,0), 60))])
     assert drawn(engine) == held
@@ -174,7 +179,7 @@ def test_hold_survives_the_picture_edge_without_turning_and_continues_inside(eng
     assert drawn(engine) == before
     frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((0,1,0), 30))])
     assert apart(drawn(engine), before) == pytest.approx(30, abs=.1)
-    frame(engine, [left(x=-.1, in_frame=False, gesture="partial")]); advance(engine, .3); frame(engine, [])
+    frame(engine, [left(x=-.1, in_frame=False, gesture="partial")]); advance(engine, 1); frame(engine, [])
     assert engine.state["hand_control"]["phase"] == "waiting"
 
 
@@ -297,3 +302,51 @@ def test_an_opened_hand_may_close_on_the_tooth_after_touching_the_edge():
     live = Live()
     live.show(cupped(bend=0)); live.show(cupped(bend=0, dx=-.4), frames=20)
     assert live.show(cupped())[-1]
+
+
+def test_right_hand_alone_never_shows_or_moves_the_tooth_hand_when_misread():
+    live = Live()
+    right = lambda name, kind="fist": named(kind, name, .15, .84 if name == "left" else .95)
+    for detection in [right("right", "open")]*10 + [right("right")]*10 + [None]*9 + [right("left")]*8 + [right("right")]*5:
+        live.show(*([detection] if detection else []), frames=1)
+        assert "grip" not in live.feedback
+    assert live.feedback["phase"] == "moving_tool"
+
+
+def test_opening_the_hand_does_not_twist_the_tooth_it_lets_go():
+    live = Live()
+    live.show(cupped(bend=0)); live.show(cupped())
+    live.show(cupped(about((0,1,0), 40)), frames=30)
+    before = rotation.from_specimen(**live.session["rotation"])
+    # The palm turns 12 degrees while the fingers open.
+    for i in range(1, 7):
+        live.show(cupped(about((0,1,0), 40 + 2*i), bend=80 - 13*i), frames=1)
+    assert not live.show(cupped(about((0,1,0), 52), bend=0), frames=12)[-1]
+    assert apart(rotation.from_specimen(**live.session["rotation"]), before) < 4
+
+
+def test_trembling_hand_keeps_the_tooth_still():
+    live = Live()
+    live.show(cupped(bend=0)); live.show(cupped(), frames=20)
+    before = rotation.from_specimen(**live.session["rotation"])
+    for i in range(60):
+        live.show(cupped(about((.6,.64,.48), .8 * (-1)**i)), frames=1)
+        assert apart(rotation.from_specimen(**live.session["rotation"]), before) < .8
+
+
+def test_changing_the_instrument_or_layer_does_not_drop_the_tooth(engine):
+    frame(engine, [left()]); frame(engine, [left("fist")])
+    for action, payload in [("tool", {"tool": "mirror"}), ("layer", {"layer": "dentin"})]:
+        send(engine, action, payload)
+        before = drawn(engine)
+        frame(engine, [left("fist", turn=about((0,1,0), 30))])
+        assert engine.state["hand_control"]["grip"]["held"] and apart(drawn(engine), before) < .01
+
+
+def test_fist_holds_the_instrument_even_with_the_pointer_over_the_interface(engine):
+    send(engine, "tool", {"tool": "mirror"}); send(engine, "pointer_zone", {"zone": "ui"})
+    start = engine.state["session"]["tool_position"]["x"]
+    frame(engine, [hand("right")]); frame(engine, [hand("right", "pinch")]); frame(engine, [hand("right", "pinch", x=.8)])
+    assert engine.state["session"]["tool_position"]["x"] == start  # A pinch there is a click.
+    frame(engine, [hand("right")]); frame(engine, [hand("right", "fist")]); frame(engine, [hand("right", "fist", x=.8)])
+    assert engine.state["session"]["tool_position"]["x"] > start + .1

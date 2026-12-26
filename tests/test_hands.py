@@ -150,3 +150,56 @@ def test_invalid_hand_packets_are_rejected(fault):
         hands[0]["landmarks"][0]["x"] = math.nan
     with pytest.raises(ValueError):
         validate_hands(hands)
+
+
+def named(side, x=.5, score=.9, seed="fist"):
+    """One detection with its wrist at x and the name the hand model gave it."""
+    points = copy.deepcopy(RAW[seed])
+    move = x - points[0]["x"]
+    return {"handedness": side, "score": score, "landmarks": [{**p, "x": p["x"] + move} for p in points]}
+
+
+def play(tracker, frames, start=0.0, arms=None):
+    """Names of the hands that may act or be drawn, frame by frame at 30 per second."""
+    shown = []
+    for i, detections in enumerate(frames):
+        hands = tracker.update(detections, start + i / 30, 4/3, arms)
+        shown.append({h["id"] for h in hands if h["gesture"] != "stabilizing"})
+    return shown
+
+
+def test_body_arm_decides_the_name_of_a_misread_right_hand():
+    detection = named("left", .65, .84)  # Measured on a live recording: a lone right hand read as left.
+    arms = {"right": (.66, detection["landmarks"][0]["y"]), "left": (.1, 1.6)}
+    shown = play(HandTracker(), [[detection]] * 60, arms=arms)
+    assert set().union(*shown) == {"right"} and shown[8] == {"right"}
+
+
+def test_crossed_hands_follow_their_arms_not_their_place():
+    y = named("left")["landmarks"][0]["y"]
+    shown = play(HandTracker(), [[named("left", .8)]] * 30, arms={"left": (.8, y), "right": (.9, 1.6)})
+    assert set().union(*shown) == {"left"}
+
+
+def test_without_a_body_a_brief_wrong_name_is_never_shown():
+    tracker = HandTracker()
+    frames = [[named("left", .65, .84)]] * 4 + [[named("right", .65, .95)]] * 30
+    shown = play(tracker, frames)
+    assert set().union(*shown) == {"right"} and shown[-1] == {"right"}
+
+
+def test_lost_hand_keeps_its_name_when_it_comes_back_misread():
+    tracker = HandTracker()
+    play(tracker, [[named("right", .7)]] * 30)
+    play(tracker, [[]] * 15, start=1.0)
+    shown = play(tracker, [[named("left", .68, .84)]] * 10, start=1.5)
+    assert set().union(*shown) == {"right"}
+
+
+def test_one_hand_reported_twice_stays_one_hand():
+    tracker = HandTracker()
+    play(tracker, [[named("right", .7)]] * 30)
+    shown = play(tracker, [[named("right", .7), named("left", .71, .8)]] * 30, start=1.0)
+    assert set().union(*shown) == {"right"}
+    apart = play(HandTracker(), [[named("right", .75), named("left", .25)]] * 30)
+    assert apart[-1] == {"left", "right"}

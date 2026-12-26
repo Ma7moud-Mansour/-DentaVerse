@@ -52,6 +52,14 @@ def gaze_from_mesh(landmarks) -> tuple[float, float] | None:
     return (sum(p[0] for p in pairs) / len(pairs), sum(p[1] for p in pairs) / len(pairs))
 
 
+def body_wrists(points):
+    """The body model's visible wrists in display (mirrored) coordinates, to tell the hands apart."""
+    if len(points) < 17:
+        return None
+    return {side: (1 - points[i]["x"], points[i]["y"]) for side, i in (("left", 15), ("right", 16))
+            if points[i]["visibility"] >= .5}
+
+
 class Capture:
     def __init__(self):
         self.points = []
@@ -152,7 +160,8 @@ async def run(args):
             min_pose_detection_confidence=0.6, min_pose_presence_confidence=0.6, min_tracking_confidence=0.6)
         hand_options = mp.tasks.vision.HandLandmarkerOptions(base_options=mp.tasks.BaseOptions(model_asset_path=str(args.hand_model)),
             running_mode=mp.tasks.vision.RunningMode.VIDEO, num_hands=2,
-            min_hand_detection_confidence=0.65, min_hand_presence_confidence=0.65, min_tracking_confidence=0.65)
+            # Finding a hand is strict; keeping one already found is not, so a turned hand is not lost.
+            min_hand_detection_confidence=0.6, min_hand_presence_confidence=0.5, min_tracking_confidence=0.5)
         if Path(args.face_model).is_file():
             # Context sensing only: counts and face-box widths leave this process, never images.
             face_detector = mp.tasks.vision.FaceDetector.create_from_options(mp.tasks.vision.FaceDetectorOptions(
@@ -247,7 +256,7 @@ async def run(args):
                     previous_session = transport.session_id
                     capture.clear()
                     hand_tracker.reset()
-                hands = hand_tracker.update(detections, now, frame.shape[1] / frame.shape[0])
+                hands = hand_tracker.update(detections, now, frame.shape[1] / frame.shape[0], body_wrists(points))
                 tracker.observe(points, now)
                 if capture.active and (not tracker.ready or not tracker.calibrated or not transport.connected.is_set()
                         or capture.session_id != transport.session_id or capture.epoch != transport.epoch

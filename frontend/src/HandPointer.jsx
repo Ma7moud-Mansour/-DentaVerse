@@ -176,6 +176,12 @@ export default function HandPointer({ state, send, enabled }) {
   const side = state?.vision?.dominant_hand === "left" ? "left" : "right";
   const s = state?.session;
   const handStage = s?.mode === "hand" && s?.screen === "workbench" && s?.isolated && !s?.paused;
+  // The hand that holds an instrument or the tooth is busy: it must not click, hover or be drawn as a
+  // pointer while it travels over the panels.
+  const holding = Boolean(
+    handStage && state?.hand_control?.hands?.includes(side) &&
+      ["moving_tool", "rotating", "bimanual"].includes(state.hand_control.phase),
+  );
   const ring = useRef(null);
   const live = useRef({
     fx: new OneEuro(),
@@ -190,9 +196,10 @@ export default function HandPointer({ state, send, enabled }) {
     sentZone: "off",
     zoneSince: 0,
     open: true,
+    spent: false, // Closed since a hold; must open before it can click.
   });
-  const latest = useRef({ send, handStage, enabled });
-  latest.current = { send, handStage, enabled };
+  const latest = useRef({ send, handStage, enabled, holding });
+  latest.current = { send, handStage, enabled, holding };
   const [mode, setMode] = useState("hidden");
 
   // Ingest each camera preview (~15 per second).
@@ -221,7 +228,13 @@ export default function HandPointer({ state, send, enabled }) {
     // controls; elsewhere the other hand is ignored (it may be holding the phone during linking).
     const other = pose.hands.find((h) => h.id !== side && h.in_frame);
     const zooming = latest.current.handStage && other && other.pinch_ratio < PINCH_UP;
-    if (!L.pinched && ratio < PINCH_DOWN && hand.gesture !== "fist" && !zooming) press(L);
+    if (latest.current.holding) {
+      if (L.pinched) release(L, true);
+      L.spent = true;
+      return;
+    }
+    if (L.spent && ratio > PINCH_UP && hand.gesture !== "fist") L.spent = false;
+    if (!L.pinched && !L.spent && ratio < PINCH_DOWN && hand.gesture !== "fist" && !zooming) press(L);
     else if (L.pinched && (ratio > PINCH_UP || zooming)) release(L, zooming);
   }, [pose?.timestamp, enabled, side]);
 
@@ -331,6 +344,13 @@ export default function HandPointer({ state, send, enabled }) {
       L.shown = shown;
       if (ring.current) ring.current.style.transform = `translate(${display.x}px, ${display.y}px)`;
 
+      if (latest.current.holding) {
+        L.hover?.classList.remove("hand-hover");
+        L.hover = null;
+        setMode((m) => (m === "hidden" ? m : "hidden"));
+        syncZone(L, "stage", now);
+        return;
+      }
       const element = elementAt(display.x, display.y);
       const zone = zoneOf(element);
       const grabbing = latest.current.handStage && zone === "stage";
