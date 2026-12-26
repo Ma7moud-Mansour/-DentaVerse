@@ -1,0 +1,80 @@
+.jaw-picker {
+  margin: 18px 0 14px;
+}
+.jaw-views {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.jaw-views button {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.jaw-views button[aria-pressed="true"] {
+  background: var(--focus);
+  border-color: transparent;
+  color: var(--on-focus);
+  font-weight: 700;
+}
+.jaw-views .jaw-bone {
+  margin-inline-start: auto;
+}
+.jaw-stage {
+  position: relative;
+  height: clamp(360px, 58vh, 560px);
+  margin-top: 12px;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #e5e9dc;
+  color: #1c2b22;
+}
+.jaw-mount,
+.jaw-mount canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.jaw-mount canvas {
+  touch-action: pan-y;
+}
+.jaw-mount canvas:focus-visible {
+  outline: 3px solid var(--focus-strong);
+  outline-offset: -3px;
+}
+.jaw-readout {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 58px;
+  margin-top: 10px;
+  font-size: 14px;
+}
+.jaw-readout b {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.jaw-readout small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.jaw-credit {
+  color: var(--muted);
+  font-size: 11px;
+}
+.tooth-numbers summary {
+  padding: 10px 0;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tooth-numbers .tooth-map {
+  margin: 8px 0 12px;
+}

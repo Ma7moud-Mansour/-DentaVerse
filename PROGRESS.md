@@ -705,3 +705,11 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - Google's endpoint accepted every setup field and then rejected the deliberately invalid key; an added unknown field was rejected by name. No valid key was used.
 - Verification: 379 pytest cases (26 new, against a local stand-in for Gemini) and 18 UI checks passed, and the production build succeeded. Edge completed the whole journey without a click, with and without the phone gate, using computer-generated speech, a scripted Gemini and synthetic hands. The microphone permission was granted in advance. Chromium suite: 26 of 28; the two failures are the ones recorded under S7-SMOOTH-30.
 - Not verified (VOICE-LIVE): a real key, real speech recognition including Egyptian Arabic, reply speed, real room noise, and the real camera in this flow.
+
+## 3D jaw tooth picker
+
+- JAW-01: the atlas now shows a 3D jaw built from BodyParts3D 4.0 (CC BY 4.0). Pointing names a tooth. A click, a pinch or Enter lifts it out and opens it. Dragging turns the jaw. Views: all teeth, upper, lower, closed, with optional bone. The number map stays in a collapsed section and is the only way to reach wisdom teeth on screen. Asking the voice assistant for a tooth opens it directly, as before.
+- 15 teeth that borrowed another tooth's model now open their own simplified shape. 22, 23, 24, 26, 27 and 43 keep the more detailed Dundee model of the same tooth type. Wisdom teeth still borrow the second molar.
+- Hand pointer: a click now lands where the pointer was held, and a pinch that is cancelled or held too long sends a cancel event.
+- Verification: 382 pytest cases (3 new) and 18 UI checks passed, and the production build succeeded. Edge suite: 30 of 32, including 4 new jaw tests: all 28 teeth named by pointer, opening by mouse, keyboard and synthetic hand, phone width, and the fallback when the model cannot load. The two failures are the ones recorded under S7-SMOOTH-30.
+- Limits (JAW-REVIEW): no real hand or camera was used with the jaw, and no dentist has reviewed it. Front roots are longer than usual. Inner layers of simplified teeth are illustrations.

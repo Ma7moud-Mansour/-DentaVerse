@@ -3,6 +3,7 @@
 | Asset | Source and license | Current status |
 |---|---|---|
 | External molar surface | University of Dundee, School of Dentistry; CC BY 4.0; original model and pinned redistribution documented in `frontend/public/models/ATTRIBUTION.md` | Licensed educational mesh, re-centered and mirrored at runtime; independent anatomy review pending |
+| Jaw picker and 15 simplified teeth | BodyParts3D, © The Database Center for Life Science; CC BY 4.0; built by `tools/build_jaw_models.py` | Low detail; cleaned, moved and coloured; dental review pending |
 | Dentin and pulp illustrations | Original runtime illustration in `frontend/src/Specimen.jsx`; scaled external envelope and schematic chamber/canals | Explicitly illustrative; not segmented tissues from the source GLB |
 | Virtual instruments | Original geometry in `frontend/src/instruments.js`; Three.js Reflector for live reflection | Simplified visual tools with conservative surface boundaries, no clinical force simulation |
 | Surface query acceleration | three-mesh-bvh, MIT license | Cached triangle queries for constraints and Explorer feedback; dependency license retained in `docs/third-party/three-mesh-bvh.LICENSE` |

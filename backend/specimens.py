@@ -1,6 +1,6 @@
-"""Stable FDI catalog. Seven Dundee files and one authored DentaVerse model.
+"""Stable FDI catalog: Dundee files, one authored DentaVerse model and simplified BodyParts3D teeth.
 
-See frontend/public/models/ATTRIBUTION.md. Other positions reuse class proxies.
+See frontend/public/models/ATTRIBUTION.md. Only wisdom teeth borrow another tooth's model.
 """
 
 # Source GLB per tooth class. All are documented/scanned as LEFT-side teeth; mirroring
@@ -122,6 +122,9 @@ SPECIMENS = {
 # a duplicate "reference model" entry for these exact teeth.
 _CURATED_FDI = {12, 13, 14, 16, 17, 33}
 
+# Same tooth as a curated one but on the other side: the detailed Dundee model still fits.
+_OPPOSITE_FDI = {22, 23, 24, 26, 27, 43}
+
 
 def _class_model(position: int, is_upper: bool) -> str:
     if position in (1, 2):
@@ -144,6 +147,37 @@ def _generate_remaining_specimens() -> None:
                 continue
             model = _class_model(position, is_upper)
             tooth_name_ar = _POSITION_NAMES_AR[position]
+            if position != 8 and fdi not in _OPPOSITE_FDI:
+                SPECIMENS[f"fdi_{fdi}"] = {
+                    "label": f"{arch_label} {tooth_name.lower()} (FDI {fdi})",
+                    "label_ar": f"{tooth_name_ar} (FDI {fdi})",
+                    "short_label": f"{tooth_name} {fdi}",
+                    "short_label_ar": f"{tooth_name_ar} {fdi}",
+                    "model": f"/models/jaw/tooth_{fdi}.glb",
+                    "mirror": False,
+                    "simplified": True,
+                    "note": (
+                        f"Tooth {fdi} from the BodyParts3D jaw. A simplified shape with little surface "
+                        "detail; front roots are longer than usual. Dental review pending."
+                    ),
+                    "note_ar": (
+                        f"السن {fdi} من فك BodyParts3D. شكل مبسّط قليل التفاصيل، وجذور الأسنان الأمامية "
+                        "أطول من المعتاد. في انتظار المراجعة التشريحية."
+                    ),
+                }
+                continue
+            if fdi in _OPPOSITE_FDI:
+                SPECIMENS[f"fdi_{fdi}"] = {
+                    "label": f"{arch_label} {tooth_name.lower()} (FDI {fdi})",
+                    "label_ar": f"{tooth_name_ar} (FDI {fdi})",
+                    "short_label": f"{tooth_name} {fdi}",
+                    "short_label_ar": f"{tooth_name_ar} {fdi}",
+                    "model": model,
+                    "mirror": is_right,
+                    "note": f"University of Dundee model of this tooth type, shown for the {arch_label.lower()} side.",
+                    "note_ar": "نموذج جامعة دندي لهذا النوع من الأسنان، معروض لهذا الجانب من الفك.",
+                }
+                continue
             SPECIMENS[f"fdi_{fdi}"] = {
                 "label": f"{tooth_name} (FDI {fdi}, reference model)",
                 "label_ar": f"{tooth_name_ar} (FDI {fdi}، نموذج مرجعي)",

@@ -65,6 +65,7 @@ import { useLanguage, pickText } from "./i18n.jsx";
 // bundle everyone downloads just to see the Studio landing page.
 const CameraSetup = lazy(() => import("./CameraSetup"));
 const ARView = lazy(() => import("./ARView"));
+const JawPicker = lazy(() => import("./JawPicker"));
 
 const TOOLS = [
   ["hand", "Hand control"],
@@ -114,6 +115,7 @@ export default function App() {
   const [note, setNote] = useState(""),
     [reset, setReset] = useState(false),
     [query, setQuery] = useState("");
+  const [numbersOpen, setNumbersOpen] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [journalQuery, setJournalQuery] = useState("");
   const [highContrast, setHighContrast] = useState(
@@ -154,6 +156,11 @@ export default function App() {
   const currentSpecimen = state?.specimens?.find(
     (sp) => sp.id === s?.selected_tooth,
   );
+  const selectedFdi =
+    FDI_BY_SPECIMEN[s?.selected_tooth] ??
+    (s?.selected_tooth?.toString().startsWith("fdi_")
+      ? Number(s.selected_tooth.slice(4))
+      : null);
   const fdi = FDI_BY_SPECIMEN[s?.selected_tooth] ?? s?.selected_tooth?.toString().match(/^fdi_(\d+)$/)?.[1] ?? 16;
   // Hands-only start: with the phone gate on, bring up Bluetooth (sign-in) and the camera
   // (hand pointer) as soon as the workspace opens, without any click.
@@ -536,7 +543,7 @@ export default function App() {
                 <span>Upper &amp; lower arches</span>
               </div>
               {!query ||
-              /16|17|14|13|12|33|36|mandibular|molar|premolar|incisor|canine|upper|right|lower|left/i.test(
+              /\b[1-4][1-8]\b|mandibular|molar|premolar|incisor|canine|upper|right|lower|left/i.test(
                 query,
               ) ? (
                 <div className="atlas-grid">
@@ -544,29 +551,44 @@ export default function App() {
                     <Eyebrow>Permanent dentition / FDI map</Eyebrow>
                     <h2>{t("atlas.findSpecimen")}</h2>
                     <p>{t("atlas.chooseTooth")}</p>
-                    <ToothMap
-                      selected={
-                        FDI_BY_SPECIMEN[s.selected_tooth] ??
-                        (s.selected_tooth?.startsWith("fdi_")
-                          ? Number(s.selected_tooth.slice(4))
-                          : null)
-                      }
-                      select={(specimenId) => {
-                        send("select_tooth", { tooth: specimenId });
-                      }}
-                    />
-                    <div className="map-key">
-                      <span className="status-dot" />
-                      Every tooth has an activity now
-                    </div>
-                    <p
-                      className="tooth-map-availability"
-                      id="tooth-map-availability"
+                    <Suspense
+                      fallback={<div className="jaw-stage">{t("jaw.loading")}</div>}
                     >
-                      Seven positions (12, 13, 14, 16, 17, 33, 36) have dedicated
-                      specimens. FDI 36 is a modeled reconstruction. The rest reuse the closest
-                      matching tooth-class model, mirrored for their side of the
-                      arch, so every tooth on the map now opens something.
+                      <JawPicker
+                        selected={selectedFdi}
+                        specimenFor={(n) =>
+                          (state.specimens || []).find(
+                            (sp) => sp.id === specimenIdForTooth(n),
+                          )
+                        }
+                        onOpen={(n) => {
+                          send("select_tooth", { tooth: specimenIdForTooth(n) });
+                          send("isolate");
+                        }}
+                        onUnavailable={() => setNumbersOpen(true)}
+                      />
+                    </Suspense>
+                    <details
+                      className="tooth-numbers"
+                      open={numbersOpen || Boolean(query)}
+                    >
+                      <summary
+                        onClick={(event) => {
+                          event.preventDefault();
+                          setNumbersOpen((open) => !open);
+                        }}
+                      >
+                        {t("atlas.byNumber")}
+                      </summary>
+                      <ToothMap
+                        selected={selectedFdi}
+                        select={(specimenId) => {
+                          send("select_tooth", { tooth: specimenId });
+                        }}
+                      />
+                    </details>
+                    <p className="tooth-map-availability">
+                      {t("atlas.modelNote")}
                     </p>
                   </article>
                   <article className="card specimen-card">

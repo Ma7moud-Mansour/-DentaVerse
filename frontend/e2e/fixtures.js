@@ -27,7 +27,7 @@ export const test = base.extend({
     await page.addInitScript(() => {
       const openAll = () =>
         document
-          .querySelectorAll("details.fine-controls, details.legacy-templates")
+          .querySelectorAll("details.fine-controls, details.legacy-templates, details.tooth-numbers")
           .forEach((section) => {
             section.open = true;
           });

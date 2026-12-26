@@ -48,11 +48,19 @@ re-confirmed in the same way as the original molar -- see `backend/specimens.py`
 **License (all six):** Creative Commons Attribution 4.0 International (CC BY 4.0),
 https://creativecommons.org/licenses/by/4.0/
 
-A real, redistributable, whole-jaw (mandible/maxilla) model was searched for and not found: the
-same GitHub mirror's own README states large jaw/TMJ anatomy models are intentionally excluded,
-confirmed by direct download attempts for the two most likely filenames (both 404). A full-arch
-model exists on Sketchfab directly but is not mirrored here in a redistributable form, so "play
-with the whole jaw" is not yet implemented with a real licensed asset.
+# Jaw and simplified teeth (`jaw/`)
+
+**Credit:** BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+
+**Source:** https://dbarchive.biosciencedbc.jp/en/bodyparts3d/ (`isa_BP3D_4.0_obj_99.zip`, SHA-256 `ac7d9ab0b3d75b4c75445f0f39e3782f309bbb321d2191f449773107ae504793`).
+
+**License terms:** https://creativecommons.org/licenses/by/4.0/
+
+`jaw.glb` (SHA-256 `8855cbaf213dc18fa28d3cad3209e4b6ea4cfef2d340aea44d7cd5a33002adda`) holds 28 permanent teeth, both gums, both maxillae and the mandible. `tooth_NN.glb` are 15 of those teeth on their own. All were made by `tools/build_jaw_models.py`.
+
+**Changes in DentaVerse:** duplicate points merged, small loose fragments removed from teeth, holes in teeth closed, parts moved and turned, colours added. The app hides root ends that leave the gum until a tooth is lifted out.
+
+**Limits:** 900 to 2,200 triangles per tooth. Front roots are longer than usual. Left and right are near mirror images. There are no wisdom teeth. Dental review is pending, and this is not a scan of one patient.
 
 # Hand landmark model
 

@@ -270,9 +270,11 @@ export default function HandPointer({ state, send, enabled }) {
     const down = L.down;
     L.down = null;
     if (!down || down.grab || !down.element) return;
-    if (cancel || performance.now() - down.at > CLICK_MAX) down.dragging = true;
-    const point = L.shown ?? { x: down.x, y: down.y };
-    down.element.dispatchEvent(pointerEvent("pointerup", point.x, point.y, 0));
+    const held = cancel || (!down.dragging && performance.now() - down.at > CLICK_MAX);
+    if (held) down.dragging = true;
+    // A click lands where the pointer was held still, not where the hand has drifted to.
+    const point = down.dragging && L.shown ? L.shown : { x: down.x, y: down.y };
+    down.element.dispatchEvent(pointerEvent(held ? "pointercancel" : "pointerup", point.x, point.y, 0));
     down.element.dispatchEvent(new MouseEvent("mouseup", { bubbles: true, clientX: point.x, clientY: point.y }));
     if (!down.dragging && !down.range) {
       const target = down.element.closest(CLICKABLE.replace(", .three-mount canvas", "")) ?? null;
@@ -342,9 +344,12 @@ export default function HandPointer({ state, send, enabled }) {
         L.hover = clickable;
       }
       const down = L.down;
+      // The 3D jaw names the tooth under the pointer, so it needs moves without a pinch too.
+      if (!down && element?.matches("[data-hand-hover]"))
+        element.dispatchEvent(pointerEvent("pointermove", display.x, display.y, 0));
       if (down && !down.grab && down.element && down.dragging) {
         if (down.range) setRange(down.range, display.x);
-        else if (down.element.closest(".specimen") || down.element.closest(".instrument-grab")) {
+        else if (down.element.closest(".specimen, [data-hand-hover]") || down.element.closest(".instrument-grab")) {
           down.element.dispatchEvent(pointerEvent("pointermove", display.x, display.y, 1));
         } else {
           down.scroller ??= scrollParent(down.element);
