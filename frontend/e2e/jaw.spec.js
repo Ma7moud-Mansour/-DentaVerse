@@ -40,9 +40,9 @@ async function sweep(page, step = 14) {
 test("the 3D jaw names every tooth and opens the one that is clicked", async ({ page }) => {
   await openAtlas(page);
   const found = await sweep(page);
-  expect(Object.keys(found).length).toBe(28);
+  expect(Object.keys(found).length).toBe(32);
   await picker(page).screenshot({ path: "../.review/jaw-open.png" });
-  for (const view of ["Upper", "Lower", "Closed"]) {
+  for (const view of ["Upper", "Lower", "Front"]) {
     await page.locator(".jaw-views").getByRole("button", { name: view, exact: true }).click();
     await page.waitForTimeout(900);
     await picker(page).screenshot({ path: `../.review/jaw-${view}.png` });
@@ -60,7 +60,7 @@ test("the 3D jaw names every tooth and opens the one that is clicked", async ({ 
   await expect(page.getByText("Locate tooth 36")).toBeVisible();
 });
 
-test("dragging turns the jaw without opening, and the keyboard opens a simplified tooth", async ({ page }) => {
+test("dragging turns the jaw without opening, and the keyboard opens a scanned tooth", async ({ page }) => {
   await openAtlas(page);
   const canvas = page.locator(".jaw-mount canvas");
   await canvas.scrollIntoViewIfNeeded();
@@ -74,16 +74,16 @@ test("dragging turns the jaw without opening, and the keyboard opens a simplifie
   await page.mouse.move(5, 5);
   await canvas.focus();
   await canvas.press("ArrowUp");
-  for (let i = 0; i < 14; i++) await canvas.press("ArrowLeft");
-  await expect(picker(page)).toHaveAttribute("data-hover", "17");
-  for (let i = 0; i < 2; i++) await canvas.press("ArrowRight");
+  for (let i = 0; i < 16; i++) await canvas.press("ArrowLeft");
+  await expect(picker(page)).toHaveAttribute("data-hover", "18");
+  for (let i = 0; i < 3; i++) await canvas.press("ArrowRight");
   await expect(picker(page)).toHaveAttribute("data-hover", "15");
-  await expect(page.locator(".jaw-readout")).toContainText("Simplified shape");
+  await expect(page.locator(".jaw-readout")).toContainText("Outer shape from the scan");
   await canvas.press("Enter");
   await expect(page.getByText("Locate tooth 15")).toBeVisible();
   const stage = page.locator(".specimen-stage .specimen");
   await expect(stage).toHaveAttribute("data-model-state", "ready", { timeout: 20000 });
-  await expect(stage).toContainText("BodyParts3D");
+  await expect(stage).toContainText("DentVoxel");
   await page.waitForTimeout(500);
   await stage.screenshot({ path: "../.review/jaw-tooth15.png" });
 });

@@ -784,16 +784,16 @@ export default function Specimen({
               DentaVerse · FDI 36
               <span>Modeled tissues · anatomy review pending</span>
             </div>
-          ) : specimen?.simplified ? (
+          ) : specimen?.scan ? (
             <div className="model-credit">
               <a
-                href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/"
+                href="https://doi.org/10.6084/m9.figshare.31239889.v5"
                 target="_blank"
                 rel="noreferrer"
               >
-                BodyParts3D
+                DentVoxel v5
               </a>
-              , © The Database Center for Life Science ·{" "}
+              , Zhou, Xu &amp; Tarce, adapted ·{" "}
               <a
                 href="https://creativecommons.org/licenses/by/4.0/"
                 target="_blank"
@@ -804,7 +804,7 @@ export default function Specimen({
               <span>
                 {internal
                   ? "Illustrative internal layer · review pending"
-                  : "Simplified shape · anatomy review pending"}
+                  : "Outer shape from CBCT · anatomy review pending"}
               </span>
             </div>
           ) : (

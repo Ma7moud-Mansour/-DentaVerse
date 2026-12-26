@@ -48,19 +48,19 @@ re-confirmed in the same way as the original molar -- see `backend/specimens.py`
 **License (all six):** Creative Commons Attribution 4.0 International (CC BY 4.0),
 https://creativecommons.org/licenses/by/4.0/
 
-# Jaw and simplified teeth (`jaw/`)
+# Jaw and scanned teeth (`jaw/`)
 
-**Credit:** BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International.
+**Credit:** adapted from [DentVoxel v5](https://doi.org/10.6084/m9.figshare.31239889.v5) by You Zhou, Yan Xu and Mihai-Adrian Tarce, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-**Source:** https://dbarchive.biosciencedbc.jp/en/bodyparts3d/ (`isa_BP3D_4.0_obj_99.zip`, SHA-256 `ac7d9ab0b3d75b4c75445f0f39e3782f309bbb321d2191f449773107ae504793`).
+**Cite:** Zhou, Y., Xu, Y., Khalil, B. et al. A dental cone-beam computed tomography dataset with instance-level annotations of 38 anatomical structures. Scientific Data (2026). https://doi.org/10.1038/s41597-026-08868-8
 
-**License terms:** https://creativecommons.org/licenses/by/4.0/
+**License note:** the dataset's own `dataset_DentVoxel.json` states CC BY 4.0. The licence field in the Figshare API was empty when checked. The licence does not settle separate privacy rights.
 
-`jaw.glb` (SHA-256 `8855cbaf213dc18fa28d3cad3209e4b6ea4cfef2d340aea44d7cd5a33002adda`) holds 28 permanent teeth, both gums, both maxillae and the mandible. `tooth_NN.glb` are 15 of those teeth on their own. All were made by `tools/build_jaw_models.py`.
+**Files:** `jaw.glb` (SHA-256 `3bfaeba68fc7b18aaee5258e072a9c3f31b38eaec141aef307c7494c5783916d`) holds 32 teeth, gums and bone. `tooth_NN.glb` are 19 of those teeth on their own. `tools/build_jaw_models.py` made them from the project's phase 3.2 `Upper.glb` (SHA-256 `5bccda43be2db5396cd01df90e2d192f1568b754f917ecb13f4ba6e56aae5453`) and phase 3.1 `Lower.glb` (SHA-256 `0204893d0380a94253717113a858fc45ed6637d425209ab1fbb09dc339ad4ef1`), which are kept outside this repository.
 
-**Changes in DentaVerse:** duplicate points merged, small loose fragments removed from teeth, holes in teeth closed, parts moved and turned, colours added. The app hides root ends that leave the gum until a tooth is lifted out.
+**Changes by DentaVerse:** surfaces extracted from the published labels of case 0034, smoothed, reduced and oriented; bone trimmed at the sockets; upper bone cropped; colours added. The gum, palate folds and gum line are modeled, not scanned. The app hides root ends that leave the modeled gum while the gum is shown.
 
-**Limits:** 900 to 2,200 triangles per tooth. Front roots are longer than usual. Left and right are near mirror images. There are no wisdom teeth. Dental review is pending, and this is not a scan of one patient.
+**Limits:** one adult at 0.3 mm resolution. The gap between the arches is the scan position, not a verified bite. Dental review is pending, and the model is for education only.
 
 # Hand landmark model
 

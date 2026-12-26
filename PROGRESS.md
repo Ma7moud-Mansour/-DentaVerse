@@ -713,3 +713,12 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - Hand pointer: a click now lands where the pointer was held, and a pinch that is cancelled or held too long sends a cancel event.
 - Verification: 382 pytest cases (3 new) and 18 UI checks passed, and the production build succeeded. Edge suite: 30 of 32, including 4 new jaw tests: all 28 teeth named by pointer, opening by mouse, keyboard and synthetic hand, phone width, and the fallback when the model cannot load. The two failures are the ones recorded under S7-SMOOTH-30.
 - Limits (JAW-REVIEW): no real hand or camera was used with the jaw, and no dentist has reviewed it. Front roots are longer than usual. Inner layers of simplified teeth are illustrations.
+
+## CBCT jaw replaces the BodyParts3D jaw
+
+- JAW-02: the picker now uses the project's own upper and lower jaws (asset phases 3.1 and 3.2), built from one adult case in DentVoxel v5 (CC BY 4.0). All 32 teeth can be picked, wisdom teeth included. The BodyParts3D files were removed.
+- 19 teeth without a more detailed model (11, 15, 18, 21, 25, 28, 31, 32, 34, 35, 37, 38, 41, 42, 44 to 48) open their scanned outer shape. No tooth borrows a different tooth's model any more. FDI 36 still opens the layered model, which comes from a different source.
+- Both jaws share the same origin and axes. All 36 source meshes are closed, and no upper tooth intersects a lower tooth. The picker file is 3.6 MB, from 22.7 MB for the two sources.
+- "Closed" is now "Front", because the arches keep the gap of the scan. The bone view hides the modeled gum.
+- Verification: 382 pytest cases and 18 UI checks passed, and the production build succeeded. Edge suite: 30 of 32; the two failures are the ones recorded under S7-SMOOTH-30.
+- For the dental reviewer (JAW-REVIEW): 38 and 48 lie strongly tilted; 46 appears to have an extra root; most teeth measure shorter than commonly quoted averages, already in the source labels; the gum line is an estimate. No real hand or camera was used with this jaw.

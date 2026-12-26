@@ -6,16 +6,16 @@ import { useLanguage, pickText } from "./i18n.jsx";
 import "./jaw.css";
 
 /*
- * 3D tooth picker. Teeth, gums and bone come from BodyParts3D (see models/ATTRIBUTION.md).
+ * 3D tooth picker. Teeth and bone come from one CBCT case; the gum is modeled (see models/ATTRIBUTION.md).
  * Point at a tooth to name it, click or pinch to open it, drag to turn the jaw.
  */
-export const UPPER_ROW = [17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27];
-export const LOWER_ROW = [47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37];
-const VIEWS = ["open", "upper", "lower", "closed"];
-const TILT = { open: 0.96, upper: 1.05, lower: 1.05, closed: 0 }; // radians towards the viewer
+export const UPPER_ROW = [18, 17, 16, 15, 14, 13, 12, 11, 21, 22, 23, 24, 25, 26, 27, 28];
+export const LOWER_ROW = [48, 47, 46, 45, 44, 43, 42, 41, 31, 32, 33, 34, 35, 36, 37, 38];
+const VIEWS = ["open", "upper", "lower", "front"];
+const TILT = { open: 0.96, upper: 1.05, lower: 1.05, front: 0 }; // radians towards the viewer
 const LIFT_MS = 900;
 const FOV = 30;
-const BASE = new THREE.Color(0xeee5d0);
+const BASE = new THREE.Color(0xffffff); // the scan model carries its own colours
 const SELECTED = new THREE.Color(0xb9d957);
 const HOVERED = new THREE.Color(0x7fd0c4);
 const clamp = THREE.MathUtils.clamp;
@@ -26,9 +26,9 @@ export function neighbour(fdi, key, view = "open") {
   const rows = view === "upper" ? [UPPER_ROW] : view === "lower" ? [LOWER_ROW] : [UPPER_ROW, LOWER_ROW];
   const row = Math.max(0, rows.findIndex((r) => r.includes(fdi)));
   const column = rows[row].indexOf(fdi);
-  if (column < 0) return rows[0][6];
+  if (column < 0) return rows[0][7];
   if (key === "ArrowLeft") return rows[row][Math.max(0, column - 1)];
-  if (key === "ArrowRight") return rows[row][Math.min(13, column + 1)];
+  if (key === "ArrowRight") return rows[row][Math.min(15, column + 1)];
   if (key === "ArrowUp") return rows[0][column];
   if (key === "ArrowDown") return rows.at(-1)[column];
   return fdi;
@@ -61,6 +61,7 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
     }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 0.72;
     renderer.localClippingEnabled = true;
     const canvas = renderer.domElement;
     canvas.tabIndex = 0;
@@ -124,7 +125,7 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
         size = all.getSize(new THREE.Vector3());
       for (const name of ["upper", "lower"]) goal[name].position.sub(centre);
       const half = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-      goal.depth = (Math.max(size.y, size.x / camera.aspect) / 2 / half) * 1.2 + size.z / 2;
+      goal.depth = (Math.max(size.y, size.x / camera.aspect) / 2 / half) * 1.08 + size.z / 2;
       if (jump) {
         for (const name of ["upper", "lower"]) {
           arches[name].position.copy(goal[name].position);
@@ -144,11 +145,19 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
         const active = lift ? lift.fdi === fdi : fdi === chosen;
         tooth.mesh.material.color.copy(!lift && fdi === over ? HOVERED : active ? SELECTED : BASE);
       }
-      for (const tissue of tissues) if (tissue.bone) tissue.mesh.visible = showBone;
+      for (const tissue of tissues) tissue.mesh.visible = tissue.bone === showBone;
+      // Root ends are hidden only while the gum is there to cover them.
+      for (const [fdi, tooth] of teeth) if (lift?.fdi !== fdi) clip(tooth, !showBone);
       canvas.style.cursor = drag?.moved ? "grabbing" : over ? "pointer" : "grab";
       dirty = true;
     }
 
+    function clip(tooth, on) {
+      if (tooth.clipped === on) return;
+      tooth.clipped = on;
+      tooth.mesh.material.clippingPlanes = on ? [tooth.plane] : null;
+      tooth.mesh.material.needsUpdate = true;
+    }
     function fade(opacity) {
       for (const [fdi, tooth] of teeth) if (fdi !== lift?.fdi) setOpacity(tooth.mesh.material, opacity);
       for (const tissue of tissues) setOpacity(tissue.mesh.material, opacity);
@@ -171,8 +180,7 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
       scene.updateMatrixWorld(true);
       const out = new THREE.Vector3(0, tooth.arch === "upper" ? -1 : 1, 0).transformDirection(arches[tooth.arch].matrixWorld);
       scene.attach(tooth.mesh);
-      tooth.mesh.material.clippingPlanes = null;
-      tooth.mesh.material.needsUpdate = true;
+      clip(tooth, false);
       const from = tooth.mesh.position.clone();
       lift = {
         fdi,
@@ -194,8 +202,6 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
       tooth.mesh.position.copy(tooth.home);
       tooth.mesh.quaternion.identity();
       tooth.mesh.scale.setScalar(1);
-      tooth.mesh.material.clippingPlanes = [tooth.plane];
-      tooth.mesh.material.needsUpdate = true;
       fade(1);
       lift = null;
       setOpening(null);
@@ -261,7 +267,7 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
         // A root hidden inside the gum is still in the mesh; look past it.
         const hit = raycaster.intersectObjects(targets, false).find(({ object, point: at }) => {
           const tooth = teeth.get(object.userData.fdi);
-          return !tooth || tooth.plane.distanceToPoint(at) >= 0;
+          return !tooth?.clipped || tooth.plane.distanceToPoint(at) >= 0;
         });
         return hit?.object.userData.fdi ?? null;
       };
@@ -368,6 +374,7 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
           const fdi = Number(mesh.name.match(/^tooth_(\d+)$/)?.[1]);
           const arch = fdi ? (fdi < 30 ? "upper" : "lower") : mesh.name.endsWith("upper") ? "upper" : "lower";
           mesh.material = mesh.material.clone();
+          Object.assign(mesh.material, { metalness: 0, roughness: 0.45 });
           if (disposed) {
             mesh.geometry.dispose();
             mesh.material.dispose();
@@ -392,9 +399,8 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
           const limit = mesh.userData.rootLimit;
           const localPlane = arch === "upper" ? new THREE.Plane(new THREE.Vector3(0, -1, 0), limit) : new THREE.Plane(new THREE.Vector3(0, 1, 0), -limit);
           const plane = localPlane.clone();
-          mesh.material.clippingPlanes = [plane];
           mesh.userData.fdi = fdi;
-          teeth.set(fdi, { mesh, arch, crown, home, plane, localPlane });
+          teeth.set(fdi, { mesh, arch, crown, home, plane, localPlane, clipped: false });
         }
         if (disposed) return;
         ready = true;
@@ -464,7 +470,7 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
               <small>
                 {opening
                   ? t("jaw.opening")
-                  : t(specimen.layered ? "jaw.layered" : specimen.simplified ? "jaw.simplified" : "jaw.detailed")}
+                  : t(specimen.layered ? "jaw.layered" : specimen.scan ? "jaw.scan" : "jaw.detailed")}
               </small>
             </span>
           </>
@@ -473,10 +479,10 @@ export default function JawPicker({ selected, specimenFor, onOpen, onUnavailable
         )}
       </div>
       <small className="jaw-credit">
-        <a href="https://dbarchive.biosciencedbc.jp/en/bodyparts3d/" target="_blank" rel="noreferrer">
-          BodyParts3D
+        <a href="https://doi.org/10.6084/m9.figshare.31239889.v5" target="_blank" rel="noreferrer">
+          DentVoxel v5
         </a>
-        , © The Database Center for Life Science,{" "}
+        , Zhou, Xu &amp; Tarce, adapted,{" "}
         <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">
           CC BY 4.0
         </a>{" "}

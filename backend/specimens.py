@@ -1,6 +1,6 @@
-"""Stable FDI catalog: Dundee files, one authored DentaVerse model and simplified BodyParts3D teeth.
+"""Stable FDI catalog: Dundee files, one authored DentaVerse model and teeth from a CBCT scan.
 
-See frontend/public/models/ATTRIBUTION.md. Only wisdom teeth borrow another tooth's model.
+See frontend/public/models/ATTRIBUTION.md.
 """
 
 # Source GLB per tooth class. All are documented/scanned as LEFT-side teeth; mirroring
@@ -123,80 +123,51 @@ SPECIMENS = {
 _CURATED_FDI = {12, 13, 14, 16, 17, 33}
 
 # Same tooth as a curated one but on the other side: the detailed Dundee model still fits.
-_OPPOSITE_FDI = {22, 23, 24, 26, 27, 43}
-
-
-def _class_model(position: int, is_upper: bool) -> str:
-    if position in (1, 2):
-        return _MODEL_INCISOR
-    if position == 3:
-        return _MODEL_CANINE_UPPER if is_upper else _MODEL_CANINE_LOWER
-    if position in (4, 5):
-        return _MODEL_PREMOLAR
-    if position == 6:
-        return _MODEL_MOLAR_1
-    return _MODEL_MOLAR_2  # 7 (second molar) and 8 (third molar/wisdom, no dedicated scan)
+_OPPOSITE_MODELS = {
+    22: _MODEL_INCISOR,
+    23: _MODEL_CANINE_UPPER,
+    24: _MODEL_PREMOLAR,
+    26: _MODEL_MOLAR_1,
+    27: _MODEL_MOLAR_2,
+    43: _MODEL_CANINE_LOWER,
+}
 
 
 def _generate_remaining_specimens() -> None:
     for quadrant, (arch_label, is_right) in _QUADRANTS.items():
-        is_upper = quadrant in (1, 2)
         for position, tooth_name in _POSITION_NAMES.items():
             fdi = quadrant * 10 + position
             if fdi in _CURATED_FDI:
                 continue
-            model = _class_model(position, is_upper)
             tooth_name_ar = _POSITION_NAMES_AR[position]
-            if position != 8 and fdi not in _OPPOSITE_FDI:
-                SPECIMENS[f"fdi_{fdi}"] = {
-                    "label": f"{arch_label} {tooth_name.lower()} (FDI {fdi})",
-                    "label_ar": f"{tooth_name_ar} (FDI {fdi})",
-                    "short_label": f"{tooth_name} {fdi}",
-                    "short_label_ar": f"{tooth_name_ar} {fdi}",
-                    "model": f"/models/jaw/tooth_{fdi}.glb",
-                    "mirror": False,
-                    "simplified": True,
-                    "note": (
-                        f"Tooth {fdi} from the BodyParts3D jaw. A simplified shape with little surface "
-                        "detail; front roots are longer than usual. Dental review pending."
-                    ),
-                    "note_ar": (
-                        f"السن {fdi} من فك BodyParts3D. شكل مبسّط قليل التفاصيل، وجذور الأسنان الأمامية "
-                        "أطول من المعتاد. في انتظار المراجعة التشريحية."
-                    ),
-                }
-                continue
-            if fdi in _OPPOSITE_FDI:
-                SPECIMENS[f"fdi_{fdi}"] = {
-                    "label": f"{arch_label} {tooth_name.lower()} (FDI {fdi})",
-                    "label_ar": f"{tooth_name_ar} (FDI {fdi})",
-                    "short_label": f"{tooth_name} {fdi}",
-                    "short_label_ar": f"{tooth_name_ar} {fdi}",
-                    "model": model,
+            entry = {
+                "label": f"{arch_label} {tooth_name.split(' (')[0].lower()} (FDI {fdi})",
+                "label_ar": f"{tooth_name_ar} (FDI {fdi})",
+                "short_label": f"{tooth_name.split(' (')[0]} {fdi}",
+                "short_label_ar": f"{tooth_name_ar} {fdi}",
+            }
+            if fdi in _OPPOSITE_MODELS:
+                entry |= {
+                    "model": _OPPOSITE_MODELS[fdi],
                     "mirror": is_right,
                     "note": f"University of Dundee model of this tooth type, shown for the {arch_label.lower()} side.",
                     "note_ar": "نموذج جامعة دندي لهذا النوع من الأسنان، معروض لهذا الجانب من الفك.",
                 }
-                continue
-            SPECIMENS[f"fdi_{fdi}"] = {
-                "label": f"{tooth_name} (FDI {fdi}, reference model)",
-                "label_ar": f"{tooth_name_ar} (FDI {fdi}، نموذج مرجعي)",
-                "short_label": f"{tooth_name.split(' (')[0]} {fdi}",
-                "short_label_ar": f"{tooth_name_ar} {fdi}",
-                "model": model,
-                "mirror": is_right,
-                "note": (
-                    f"No individual scan of tooth {fdi} exists yet, so this reuses the "
-                    f"closest-matching {tooth_name.lower()} model from the reviewed catalog, "
-                    "mirrored for this side of the arch. Shape is representative of the "
-                    "tooth class, not a unique scan of this exact tooth."
-                ),
-                "note_ar": (
-                    f"لا يوجد مسح فردي للسن {fdi} بعد، لذا تُستخدم هنا أقرب عينة مطابقة "
-                    f"({tooth_name_ar}) من الكتالوج المراجَع، معكوسة لتناسب هذا الجانب من "
-                    "القوس. الشكل تمثيلي لفئة السن، وليس مسحًا فريدًا لهذا السن بعينه."
-                ),
-            }
+            else:
+                entry |= {
+                    "model": f"/models/jaw/tooth_{fdi}.glb",
+                    "mirror": False,
+                    "scan": True,
+                    "note": (
+                        f"Tooth {fdi} from one adult's cone-beam CT scan (DentVoxel). Fine grooves are "
+                        "limited by the 0.3 mm scan. Dental review pending."
+                    ),
+                    "note_ar": (
+                        f"السن {fdi} من أشعة مقطعية لشخص بالغ واحد (DentVoxel). التفاصيل الدقيقة محدودة "
+                        "بدقة الأشعة 0.3 مم. في انتظار المراجعة التشريحية."
+                    ),
+                }
+            SPECIMENS[f"fdi_{fdi}"] = entry
 
 
 _generate_remaining_specimens()

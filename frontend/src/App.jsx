@@ -1901,7 +1901,7 @@ function StatusLine({ checked, title, text }) {
   );
 }
 // Positions with dedicated models. Every other FDI position is also
-// clickable (backend/specimens.py fills in a same-tooth-class reference model
+// clickable (backend/specimens.py opens a scanned or matching model
 // for it), with the same stable ids used by saved sessions.
 const CURATED_FDI_SPECIMENS = {
   12: "incisor_12",
@@ -1932,14 +1932,14 @@ function ToothMap({ selected, select }) {
         aria-label={
           curated
             ? `Tooth ${n}, available in this activity`
-            : `Tooth ${n}, available via a reference model`
+            : `Tooth ${n}, opens a scanned or matching model`
         }
         aria-pressed={selected === n}
         className={`${selected === n ? "selected" : ""} ${curated ? "" : "reference-model"}`}
         title={
           curated
             ? `Tooth ${n}: open its available activity`
-            : `Tooth ${n}: open a same-tooth-class reference model (not an individual scan of this tooth)`
+            : `Tooth ${n}: open a scanned or matching model`
         }
         onClick={() => select(specimenId, n)}
       >
