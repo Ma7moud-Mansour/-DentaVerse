@@ -10,7 +10,7 @@ from backend.hand_control import HandControl
 from backend.hands import HandTracker, validate_hands
 from backend.storage import Store
 from tests.test_hand_control import advance, frame, hand, send
-from tests.test_hand_turning import ASPECT, STEP, about, apart, see
+from tests.test_hand_turning import ASPECT, STEP, about, apart, model, see, turn
 
 HOME = .38
 
@@ -219,3 +219,81 @@ def test_a_settled_or_closed_hand_keeps_its_name_through_misreads():
     for i in range(60, 80): assert names(tracker, i*STEP, named("open", "right")) == {.5: "left"}
     for i in range(80, 90): names(tracker, i*STEP, named("open", "left"))
     for i in range(90, 200): assert names(tracker, i*STEP, named("fist", "right")) == {.5: "left"}
+
+
+def cupped(q=rotation.IDENTITY, bend=80, dx=-.2, pinch=False):
+    """A hand bent only at the knuckles, the way people hold an object; each finger stays straight."""
+    points = model("open")
+    for k in (5, 9, 13, 17):
+        for i in (k+1, k+2, k+3):
+            offset = [a-b for a, b in zip(points[i], points[k])]
+            points[i] = tuple(a+b for a, b in zip(points[k], turn(about((1,0,0), -bend), offset)))
+    if pinch:
+        points[4] = tuple(a+.004 for a in points[8])
+    value = see("open")
+    points = [turn(q, v) for v in points]
+    value["world"] = [(x,-y,z) for x, y, z in points]
+    value["landmarks"] = [{"x": .5+dx+2*x/ASPECT, "y": .5-2*y, "z": 2*z/ASPECT} for x, y, z in points]
+    return {**value, "handedness": "left"}
+
+
+class Live:
+    """Detections through the real tracker, validation and hand control."""
+    def __init__(self, tool="mirror"):
+        self.now, self.tracker = 0.0, HandTracker()
+        self.control = HandControl(clock=lambda: self.now)
+        self.session = {"tool": tool, "virtual_hand": True, "rotation": {"yaw":0,"pitch":0,"roll":0}, "zoom": 1,
+            "tool_position": {"x":0,"y":0,"z":0}, "tool_rotation": {"yaw":0,"pitch":0,"roll":0}}
+
+    def show(self, *detections, frames=8):
+        held = []
+        for _ in range(frames):
+            self.now += STEP
+            hands = validate_hands(self.tracker.update(list(detections), self.now, ASPECT))
+            actions, self.feedback = self.control.step(self.session, hands, "right", "same", ASPECT)
+            for kind, payload in actions:
+                assert kind != "zoom"
+                if kind == "rotate":
+                    self.session["rotation"] = payload
+            held.append(self.feedback.get("grip", {}).get("held", False))
+        return held
+
+
+def test_a_natural_hold_bent_only_at_the_knuckles_takes_and_turns_the_tooth():
+    live = Live()
+    assert not any(live.show(cupped(bend=0)))
+    seen = live.tracker.update([cupped()], live.now + STEP, ASPECT)[0]
+    assert seen["extended_fingers"] >= 4  # Finger by finger this still looks like an open hand.
+    assert live.show(cupped())[-1]
+    assert all(live.show(cupped(about((0,1,0), 40)), frames=30))
+    assert apart(rotation.from_specimen(**live.session["rotation"]), rotation.from_specimen(0, 0, 0)) == pytest.approx(40, abs=2)
+    assert all(live.show(cupped(about((0,1,0), 40), bend=45)))  # Loosening a little keeps it.
+    assert not live.show(cupped(about((0,1,0), 40), bend=0), frames=12)[-1]
+
+
+def test_one_stray_open_frame_does_not_drop_a_natural_hold():
+    live = Live()
+    live.show(cupped(bend=0)); live.show(cupped())
+    assert all(live.show(cupped(bend=0), frames=1) + live.show(cupped()))
+
+
+def test_natural_hold_with_touching_thumb_does_not_zoom_while_the_other_hand_pinches():
+    live = Live()
+    right = lambda kind: named(kind, "right", .25)
+    live.show(cupped(bend=0), right("open"), frames=12)
+    assert live.show(cupped(pinch=True), right("pinch"), frames=12)[-1]
+    assert live.feedback["phase"] == "bimanual"
+
+
+def test_hold_returns_from_the_edge_even_while_the_gesture_keeps_changing():
+    live = Live()
+    live.show(cupped(bend=0)); live.show(cupped())
+    assert all(live.show(cupped(dx=-.4), frames=20))
+    for _ in range(12):  # Each reading lasts too briefly to settle.
+        assert all(live.show(cupped(bend=80), frames=2) + live.show(named("fist", "left", -.2), frames=2))
+
+
+def test_an_opened_hand_may_close_on_the_tooth_after_touching_the_edge():
+    live = Live()
+    live.show(cupped(bend=0)); live.show(cupped(bend=0, dx=-.4), frames=20)
+    assert live.show(cupped())[-1]

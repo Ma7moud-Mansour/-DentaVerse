@@ -8,6 +8,7 @@ from backend import rotation
 # the hand's new position. A longer loss, or a clearly open hand, still releases it.
 LOSS_GRACE = 0.18  # The hand is missing, partial or restabilizing.
 GRIP_GRACE = 0.12  # The hand is visible but reads as neither gripping nor clearly open.
+OPEN_FOR = 0.1  # An opened hand lets go of the tooth after this long, not on one stray frame.
 TOOTH_GRACE = 0.25  # The same while a virtual hand holds the tooth; turning it hides more fingers.
 PINCH_GRACE = 0.27  # Two hands may start a zoom pinch this far apart.
 
@@ -54,13 +55,41 @@ def reach(hand, side, aspect):
 
 
 def leaving(hand):
-    """Fingertips cut off by the edge of the picture while the palm itself is still in it."""
-    return not hand["in_frame"] and all(0 < hand["center"][k] < 1 for k in ("x", "y"))
+    """Fingertips cut off by the edge of the picture, or only just back, while the palm is in it."""
+    return (not hand["in_frame"] or hand["gesture"] == "partial") and all(0 < hand["center"][k] < 1 for k in ("x", "y"))
 
 
 def grasping(hand):
     """Fingers curled around the tooth. A pinch with the other fingers out is the zoom gesture."""
     return hand["gesture"] in {"fist", "pinch"} and hand["extended_fingers"] <= 1
+
+
+def fingers_along(hand):
+    """How many fingers are folded toward the palm and how many are straight, or None without a 3D pose.
+
+    A hand holding something is often bent only at the knuckles, so each finger alone looks extended.
+    What matters is whether it still points on from the palm. Joints are in the palm's own frame.
+    """
+    shape = hand.get("shape")
+    if not shape:
+        return None
+    joints = [shape[i:i+3] for i in range(0, 63, 3)]
+    reach_out = []
+    for k in (5, 9, 13, 17):
+        length = sum(math.dist(joints[i], joints[i+1]) for i in (k, k+1, k+2))
+        reach_out.append((joints[k+3][1]-joints[k][1]) / max(length, 1e-6))
+    return sum(v < .55 for v in reach_out), sum(v > .75 for v in reach_out)
+
+
+def wrapped(hand):
+    """Closed around the tooth, whether as a fist or bent only at the knuckles."""
+    along = fingers_along(hand)
+    return along[0] >= 3 if along else grasping(hand)
+
+
+def flat_open(hand):
+    along = fingers_along(hand)
+    return along[1] >= 3 and hand["pinch_ratio"] > .42 if along else clearly_open(hand)
 
 
 def clearly_open(hand):
@@ -77,6 +106,7 @@ class HandControl:
         self.now = clock()
         self._seen_at = {"left": -math.inf, "right": -math.inf}
         self._grip_at = {"left": -math.inf, "right": -math.inf}
+        self._closed_at = -math.inf  # When the tooth hand last read as anything but open.
         self._missed = set()
         self.reset()
 
@@ -118,8 +148,9 @@ class HandControl:
         # once both hands are already pinched (or an in-progress zoom needs to see its release), so
         # ordinary single-hand drawing and pointer-clicking in "hand" mode are unaffected.
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
+        tooth_side = ("right" if session.get("hand_swap") else "left") if session.get("virtual_hand") else None
         def pinched(h):
-            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
+            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42 and not (h["id"] == tooth_side and h.get("shape") and wrapped(h))
         self.now = self.clock()
         for side, h in visible.items():
             if side in self._missed and not self._recently_seen(side):
@@ -148,7 +179,7 @@ class HandControl:
         rotate_side = "right" if swapped else "left"
         natural = session.get("virtual_hand", False)
         edge = next((h for h in hands if h["id"] == rotate_side and leaving(h)), None) if natural else None
-        if edge and rotate_side in self.dual_anchors:
+        if edge and (rotate_side in self.dual_anchors or rotate_side in self.armed):
             self._seen_at[rotate_side] = self.now  # Still there, so coming back continues the hold.
         grip = None
         if context != self.context:
@@ -156,10 +187,14 @@ class HandControl:
             self.context = context
         visible = {h["id"]: h for h in hands if h["in_frame"] and h["gesture"] not in {"partial", "stabilizing"}}
         self.armed = {side for side in self.armed if side in visible or self._recently_seen(side)}
+        def solid(h):
+            return natural and h["id"] == rotate_side and bool(h.get("shape"))  # Its 3D pose is known.
         def opened(h):
+            if solid(h):
+                return flat_open(h)
             return h["gesture"] in {"open_palm", "neutral"} and h["extended_fingers"] >= 3 and h["pinch_ratio"] > .6
         def pinched(h):
-            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42
+            return h["gesture"] == "pinch" and h["pinch_ratio"] <= .42 and not (solid(h) and wrapped(h))
         self.armed.update(side for side,h in visible.items() if opened(h))
         if self.release_all:
             if any(not opened(h) for h in visible.values()):
@@ -173,7 +208,8 @@ class HandControl:
         currently_pinched = {side: bool(visible.get(side) and pinched(visible[side])) for side in ("left", "right")}
         both_in_frame = all(side in visible and side in self.armed for side in ("left", "right"))
         tooth_hand = visible.get(rotate_side)
-        if natural and rotate_side in self.dual_anchors and not (tooth_hand and tooth_hand["extended_fingers"] >= 2):
+        if natural and rotate_side in self.dual_anchors and not (
+                tooth_hand and (not wrapped(tooth_hand) if solid(tooth_hand) else tooth_hand["extended_fingers"] >= 2)):
             zooming = False  # A curled hand holding the tooth can read as a pinch.
         elif self.zoom_anchor is not None:
             zooming = both_in_frame and all(currently_pinched.values())
@@ -229,7 +265,15 @@ class HandControl:
             # Turning the palm hides fingertips, so a held instrument needs a looser grip to stay held.
             loose = ((side != rotate_side or natural) and side in self.dual_anchors and h is not None
                      and not clearly_open(h) and (h["pinch_ratio"] <= .6 or h["extended_fingers"] <= 1))
-            if side in self.dual_anchors and not loose and (
+            letting_go = False
+            if holds_tooth and h is not None and solid(h):
+                # Half-open keeps the hold; only fingers that stay straight for a moment let go.
+                if not flat_open(h):
+                    self._closed_at = self.now
+                loose = side in self.dual_anchors and not flat_open(h)
+                letting_go = side in self.dual_anchors and flat_open(h) and self.now - self._closed_at >= OPEN_FOR
+            if side in self.dual_anchors and not loose and not letting_go and (
+                    holds_tooth and h is not None and solid(h) or
                     self._blinking(side, h, TOOTH_GRACE if holds_tooth else GRIP_GRACE)
                     # One frame of stray fingers is not an opened hand: wait for the settled reading.
                     or holds_tooth and h is not None and clearly_open(h) and h["gesture"] in {"fist", "pinch"}):
@@ -243,13 +287,12 @@ class HandControl:
                 self.dual_anchors.pop(side, None)
                 states[side] = "Show the whole hand"
                 continue
-            opened = h["gesture"] in {"open_palm", "neutral"} and h["extended_fingers"] >= 3 and h["pinch_ratio"] > .6
-            held = loose or (grasping(h) if holds_tooth else gripping(h))
+            held = loose or (wrapped(h) if holds_tooth else gripping(h))
             if holds_tooth and held and side not in self.dual_anchors and side in self.armed and not grip["near"]:
                 self.armed.discard(side)  # A hand that closed elsewhere must open again near the tooth.
                 states[side] = "Open your hand near the tooth, then close it"
                 continue
-            if opened:
+            if opened(h):
                 self.armed.add(side)
                 self.dual_anchors.pop(side, None)
                 states[side] = ("Close your hand to hold the tooth" if grip["near"] else "Bring your hand to the tooth") if holds_tooth else "Ready · grip or pinch"

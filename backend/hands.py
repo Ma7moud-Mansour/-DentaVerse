@@ -162,12 +162,15 @@ class HandTracker:
             candidate = raw
             since, samples = now, 1
             stable = "partial" if not in_frame else "stabilizing"
+            whole_since = previous["whole_since"] if previous and in_frame and previous["whole_since"] is not None else now if in_frame else None
             if previous:
                 stable = previous["stable"]
                 if previous["candidate"] == raw:
                     since, samples = previous["since"], previous["samples"] + 1
                 if raw == "partial" or samples >= 3 and now - since >= 0.12:
                     stable = raw
+                elif stable == "partial" and in_frame and now - whole_since >= .12:
+                    stable = raw  # Fully back, even if its gesture is still changing.
             center = {axis: sum(points[i][axis] for i in (0,5,9,13,17)) / 5 for axis in ("x", "y")}
             palm_span = apparent_size(points, detection.get("world"), aspect)
             raw_turn = palm_orientation(geometry)
@@ -198,7 +201,7 @@ class HandTracker:
             if raw not in {"fist", "pinch"} or detection["handedness"] == side:
                 evidence = side_evidence(evidence, detection["handedness"] == side, detection["score"], now-previous["time"] if previous else 0)
             updated[side] = dict(evidence=evidence, time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
-                stable=stable, center=center, roll=roll, palm_span=palm_span, turning=turning, shape=shape)
+                stable=stable, whole_since=whole_since, center=center, roll=roll, palm_span=palm_span, turning=turning, shape=shape)
             results.append({"id": side, "handedness": side, "score": round(detection["score"] if detection["handedness"] == side else 1 - detection["score"], 4),
                 "landmarks": points, "gesture": stable, "fingers": fingers, "extended_fingers": sum(fingers.values()),
                 "pinch_ratio": round(pinch_ratio, 4), "in_frame": in_frame, "center": {k: round(v,6) for k,v in center.items()},

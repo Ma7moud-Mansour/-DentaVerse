@@ -2932,3 +2932,15 @@ html[dir="rtl"] .self-view {
     margin-right: 0;
   }
 }
+/* The virtual hand reaches in from this corner; the mirror hint must not cover it. */
+.instrument-readout {
+  transition: opacity 0.2s ease;
+}
+.specimen:is(
+    [data-virtual-hand="shown"],
+    [data-virtual-hand="near"],
+    [data-virtual-hand="holding"]
+  )
+  .instrument-readout[data-probe="reflection"] {
+  opacity: 0;
+}

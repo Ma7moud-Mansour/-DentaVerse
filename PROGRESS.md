@@ -744,3 +744,12 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - Problems seen, now changed: a hand entering the picture kept the wrong left/right name for good; the hold was lost when the hand reached the picture edge, where this user naturally keeps it; the reach zone sat too far toward the middle; drawn fingers stayed straight when a knuckle already touched the tooth; the hand looked grey; and the specimen title was unreadable in the dark theme.
 - Verification: 441 pytest cases (5 new) and 22 UI checks passed, and the production build succeeded. Edge suite: 30 of 33. The quiz and manual learning failures are the ones recorded under S7-SMOOTH-30. The mouse drag test also failed once: its arrow key arrived before the page had received the reset (44.9 degrees instead of 5). It passed in two repeat runs.
 - Limits: the changes were checked with synthetic hands only, so S7-VHAND-LIVE stays open until they are tried live. Fingers still look fairly straight along the tall side of a tooth, which is drawn about as long as they are.
+
+## Virtual hand: second live recording
+
+- 2026-12-26: the project owner supplied a 48 s recording of the same tooth with the mirror. The right hand moved and turned the mirror in the first 18 s. The left hand then tried to hold the tooth: it failed for about 10 s, held from about 31 s, and dropped several times. The two hands were never in the picture together. Frames were sampled about every 0.7 s and read by eye; nothing was measured.
+- Cause of the failed holds: the user bends the hand only at the knuckles, as people do around an object. Each finger alone then looks straight, so it read as open or neutral. The hold is now read from the 3D pose.
+- Cause of drops after the picture edge: a returning hand stayed "partial" while its gesture kept changing. It is now accepted 0.12 s after it is fully back, and the hold or readiness survives until then.
+- The mirror hint no longer covers the virtual hand.
+- Verification: 446 pytest cases (5 new, all failing on the previous code) and 22 UI checks passed, and the production build succeeded. Edge suite: 31 of 33; the quiz and manual learning failures are the ones recorded under S7-SMOOTH-30.
+- Limits: the changes were checked with synthetic hands only. S7-VHAND-LIVE stays open. S7-TOOL-TURN-LIVE also stays open: the mirror visibly turned, but how exactly it follows the hand was not checked, and tooth and instrument have not been used together live.
