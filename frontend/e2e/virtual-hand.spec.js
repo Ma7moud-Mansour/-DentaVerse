@@ -80,17 +80,17 @@ test("the virtual hand appears, holds the tooth and turns it", async ({
       await page.waitForTimeout(900);
       return stage.screenshot({ path: `../.review/ui/vhand-${name}.png` });
     };
-    show(left("open", 0.06, 0.6, spin(0, 0, 1, -8)));
+    show(left("open", 0.7, 0.6, spin(0, 0, 1, 8)));
     await expect(stage).toHaveAttribute("data-virtual-hand", "shown");
     await shot("1-shown");
-    show(left("open", 0.3, 0.55, spin(0, 1, 0, -60)));
+    show(left("open", 0.22, 0.55, spin(0, 1, 0, -60)));
     await expect(stage).toHaveAttribute("data-virtual-hand", "near");
     await shot("2-near");
-    show(left("fist", 0.3, 0.55, spin(0, 1, 0, -60)));
+    show(left("fist", 0.22, 0.55, spin(0, 1, 0, -60)));
     await expect(stage).toHaveAttribute("data-virtual-hand", "holding");
     await shot("3-holding");
     expect((await state()).session.rotation.yaw).toBeCloseTo(0, 1);
-    show(left("fist", 0.35, 0.5, spin(0, 1, 0, 20)));
+    show(left("fist", 0.27, 0.5, spin(0, 1, 0, 20)));
     await expect
       .poll(async () => Math.abs((await state()).session.rotation.yaw))
       .toBeGreaterThan(50);
@@ -98,7 +98,7 @@ test("the virtual hand appears, holds the tooth and turns it", async ({
     show(left("fist", 0.38, 0.5, spin(0, 0, 1, -65).multiply(spin(0, 1, 0, 20))));
     await shot("5-tipped");
     const held = (await state()).session.rotation;
-    show(left("open", 0.35, 0.5, spin(0, 1, 0, 20)));
+    show(left("open", 0.27, 0.5, spin(0, 1, 0, 20)));
     await expect(stage).toHaveAttribute("data-virtual-hand", "near");
     await shot("6-released");
     expect((await state()).session.rotation).toEqual(held);

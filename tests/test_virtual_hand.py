@@ -77,9 +77,9 @@ def test_moving_a_held_tooth_does_not_turn_it(engine):
 
 
 def test_hand_must_close_near_the_tooth(engine):
-    frame(engine, [left(x=.05)])
+    frame(engine, [left(x=.75)])
     assert not engine.state["hand_control"]["grip"]["near"]
-    frame(engine, [left("fist", x=.05)]); frame(engine, [left("fist")])
+    frame(engine, [left("fist", x=.75)]); frame(engine, [left("fist")])
     before = drawn(engine)
     frame(engine, [left("fist", turn=about((0,1,0), 60))])
     assert drawn(engine) == before
@@ -162,3 +162,60 @@ def test_invalid_shape_is_rejected(shape):
     value = HandTracker().update([see("open")], 0, ASPECT)[0]
     with pytest.raises(ValueError):
         validate_hands([{**value, "shape": shape}])
+
+
+def test_hold_survives_the_picture_edge_without_turning_and_continues_inside(engine):
+    frame(engine, [left()]); frame(engine, [left("fist")])
+    before = drawn(engine)
+    cut = left("fist", x=.05, turn=about((0,1,0), 90), in_frame=False, gesture="partial")
+    for _ in range(12):
+        advance(engine, .1); frame(engine, [cut])
+        assert engine.state["hand_control"]["grip"]["held"]
+    assert drawn(engine) == before
+    frame(engine, [left("fist")]); frame(engine, [left("fist", turn=about((0,1,0), 30))])
+    assert apart(drawn(engine), before) == pytest.approx(30, abs=.1)
+    frame(engine, [left(x=-.1, in_frame=False, gesture="partial")]); advance(engine, .3); frame(engine, [])
+    assert engine.state["hand_control"]["phase"] == "waiting"
+
+
+def test_stray_open_fingers_freeze_the_hold_until_the_open_reading_settles(engine):
+    frame(engine, [left()]); frame(engine, [left("fist")])
+    before = drawn(engine)
+    stray = left("open", turn=about((0,1,0), 40), gesture="fist")
+    frame(engine, [stray])
+    assert engine.state["hand_control"]["grip"]["held"] and drawn(engine) == before
+    frame(engine, [left(turn=about((0,1,0), 40))])
+    assert not engine.state["hand_control"]["grip"]["held"] and drawn(engine) == before
+
+
+def named(kind, side, dx=0.0, score=.95):
+    value = {**see(kind), "handedness": side, "score": score}
+    value["landmarks"] = [{**p, "x": p["x"]+dx} for p in value["landmarks"]]
+    return value
+
+
+def names(tracker, now, *detections):
+    return {round(h["center"]["x"], 1): h["id"] for h in tracker.update(list(detections), now, ASPECT)}
+
+
+def test_a_hand_entering_under_the_wrong_name_is_corrected_quickly():
+    tracker = HandTracker()
+    for i in range(3): names(tracker, i*STEP, named("open", "left"))
+    found = [names(tracker, i*STEP, named("open", "right")) for i in range(3, 20)]
+    assert found[0] == {.5: "left"} and found[-1] == {.5: "right"}
+
+
+def test_two_swapped_hands_are_both_corrected_but_equal_names_do_not_flicker():
+    tracker = HandTracker()
+    for i in range(3): names(tracker, i*STEP, named("open", "right", -.25), named("open", "left", .25))
+    for i in range(3, 25): last = names(tracker, i*STEP, named("open", "left", -.25), named("open", "right", .25))
+    assert sorted(last.values(), key=str) == ["left", "right"] and last[min(last)] == "left"
+    for i in range(25, 90): assert names(tracker, i*STEP, named("open", "left", -.25), named("open", "left", .25)) == last
+
+
+def test_a_settled_or_closed_hand_keeps_its_name_through_misreads():
+    tracker = HandTracker()
+    for i in range(60): names(tracker, i*STEP, named("open", "left"))
+    for i in range(60, 80): assert names(tracker, i*STEP, named("open", "right")) == {.5: "left"}
+    for i in range(80, 90): names(tracker, i*STEP, named("open", "left"))
+    for i in range(90, 200): assert names(tracker, i*STEP, named("fist", "right")) == {.5: "left"}

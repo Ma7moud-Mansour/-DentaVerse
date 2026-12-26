@@ -1144,7 +1144,8 @@ button.context-chip:hover:not(:disabled) {
   padding: 24px 26px;
   position: relative;
   z-index: 1;
-  color: var(--paper);
+  /* The stage is dark in both themes, so this must not follow the theme-flipped --paper. */
+  color: #f7f4eb;
   pointer-events: none;
 }
 .stage-heading h2 {

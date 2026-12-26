@@ -8,6 +8,7 @@ SIDES = ("left", "right")
 FINGERS = ("thumb", "index", "middle", "ring", "pinky")
 # A hand missed for one or two camera frames is a detector blink, not a new hand.
 MISSED_HAND_GRACE = 0.18
+WRONG_SIDE = -.3  # About a third of a second of confident disagreement.
 IMPOSSIBLE_TURN = math.radians(1500)  # Per second; faster than a wrist, so a misread.
 GESTURES = {"stabilizing", "open_palm", "fist", "pinch", "neutral", "partial"}
 CONNECTIONS = [(0,1),(1,2),(2,3),(3,4),(0,5),(5,6),(6,7),(7,8),(5,9),(9,10),(10,11),(11,12),
@@ -105,6 +106,12 @@ def apparent_size(points, world, aspect):
     return min(5.0, (solid(5, 17) + solid(0, 9)) / 2)
 
 
+def side_evidence(previous, agrees, score, dt):
+    """Running left/right vote for a track; a long-settled hand needs over a second of disagreement."""
+    vote = max(0.0, score - .5) * 2 * min(dt, .1)
+    return max(-1.0, min(.8, previous + (vote if agrees else -vote)))
+
+
 class HandTracker:
     def __init__(self):
         self.tracks = {}
@@ -117,6 +124,12 @@ class HandTracker:
         detections = detections[:2]
         self.tracks = {side: t for side, t in self.tracks.items()
                        if not t.get("missed") or now - t["time"] <= MISSED_HAND_GRACE}
+        # A hand first seen under the wrong name (common while it enters the picture) used to keep it
+        # for good. Once the camera clearly disagrees, start over; the hand must open to take hold.
+        # When the camera gives both hands the same name, one of them is simply kept.
+        votes = [t["evidence"] for t in self.tracks.values()]
+        if votes and min(votes) < WRONG_SIDE and (len(votes) == 1 or max(votes) < 0):
+            self.tracks.clear()
         if not detections:
             for track in self.tracks.values():
                 track["missed"] = True
@@ -180,7 +193,11 @@ class HandTracker:
                 filtered_roll = previous["roll"] + weight * delta_roll
                 motion = {"x": center["x"] - previous["center"]["x"], "y": center["y"] - previous["center"]["y"], "roll": weight * delta_roll}
                 roll = (filtered_roll + 180) % 360 - 180
-            updated[side] = dict(time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
+            # A closed hand is often mislabelled, so it never loses its name in the middle of a grab.
+            evidence = previous["evidence"] if previous else 0.0
+            if raw not in {"fist", "pinch"} or detection["handedness"] == side:
+                evidence = side_evidence(evidence, detection["handedness"] == side, detection["score"], now-previous["time"] if previous else 0)
+            updated[side] = dict(evidence=evidence, time=now, wrist=wrist, pinch=pinch, candidate=candidate, since=since, samples=samples,
                 stable=stable, center=center, roll=roll, palm_span=palm_span, turning=turning, shape=shape)
             results.append({"id": side, "handedness": side, "score": round(detection["score"] if detection["handedness"] == side else 1 - detection["score"], 4),
                 "landmarks": points, "gesture": stable, "fingers": fingers, "extended_fingers": sum(fingers.values()),

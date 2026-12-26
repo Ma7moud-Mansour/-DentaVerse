@@ -295,50 +295,74 @@ export function graspPose({ joints, palmar }, tooth, turn) {
   let distance = 3.4;
   while (distance > 0.35 && clear(palm, 0.0125, place(distance - 0.06)))
     distance -= 0.06;
-  const position = place(distance);
 
   const rest = restDirections(joints);
   const bend = v3(palmar, 0, 0); // Curling turns y toward the palm side.
-  const directions = rest.map((finger, f) => {
-    const pose = (angles) => {
-      if (f === 0) {
-        // The thumb swings across to face the fingers instead of curling with them.
-        const across = [
-          v3(0.5, 0.42, 0.76 * palmar),
-          v3(0.12, 0.55, 0.83 * palmar),
-          v3(-0.35, 0.55, 0.76 * palmar),
-        ];
+  const close = (position) =>
+    rest.map((finger, f) => {
+      const pose = (angles) => {
+        if (f === 0) {
+          // The thumb swings across to face the fingers instead of curling with them.
+          const across = [
+            v3(0.5, 0.42, 0.76 * palmar),
+            v3(0.12, 0.55, 0.83 * palmar),
+            v3(-0.35, 0.55, 0.76 * palmar),
+          ];
+          return finger.map((d, k) =>
+            d.clone().lerp(across[k].normalize(), angles[k]).normalize(),
+          );
+        }
+        let sum = 0;
         return finger.map((d, k) =>
-          d.clone().lerp(across[k].normalize(), angles[k]).normalize(),
+          d.clone().applyAxisAngle(bend, (sum += angles[k])),
         );
-      }
-      let sum = 0;
-      return finger.map((d, k) =>
-        d.clone().applyAxisAngle(bend, (sum += angles[k])),
-      );
-    };
-    const free = (angles) => {
-      const points = fingerPoints(joints, f, pose(angles));
-      const samples = [1, 2, 3].flatMap((k) => [
-        points[k].clone().lerp(points[k - 1], 0.5),
-        points[k],
-      ]);
-      return clear(samples, RADII[f][3], position);
-    };
-    const limits = f === 0 ? [1, 1, 1] : [1.25, 1.5, 0.9];
-    const angles = f === 0 ? [0, 0, 0] : [0.1, 0.1, 0.05];
-    // Close the whole finger until it touches, then let the outer joints wrap a little further.
-    for (let first = 0; first < 3; first++)
-      for (let step = 0; step < 16; step++) {
-        const next = angles.map((a, k) =>
-          k < first ? a : Math.min(limits[k], a + limits[k] / 16),
-        );
-        if (!free(next)) break;
-        next.forEach((a, k) => (angles[k] = a));
-      }
-    return pose(angles);
-  });
-  return { position, directions };
+      };
+      // Only the parts a joint moves can stop it; a knuckle resting on the tooth must not keep
+      // the rest of the finger straight.
+      const free = (angles, first) => {
+        const points = fingerPoints(joints, f, pose(angles));
+        const samples = [];
+        for (let k = first; k < 3; k++)
+          samples.push(points[k].clone().lerp(points[k + 1], 0.55), points[k + 1]);
+        return clear(samples, RADII[f][3], position);
+      };
+      const limits = f === 0 ? [1, 1, 1] : [1.35, 1.6, 1];
+      const angles = f === 0 ? [0, 0, 0] : [0.08, 0.12, 0.08];
+      // Close the whole finger until it touches, then let the outer joints wrap further.
+      for (let first = 0; first < 3; first++)
+        for (let step = 0; step < 16; step++) {
+          const next = angles.map((a, k) =>
+            k < first ? a : Math.min(limits[k], a + limits[k] / 16),
+          );
+          if (!free(next, first)) break;
+          next.forEach((a, k) => (angles[k] = a));
+        }
+      return pose(angles);
+    });
+  // Prefers fingertips on the surface and bent fingers; a tip inside the tooth is worst.
+  const looseness = (position, directions) => {
+    let total = 0;
+    directions.forEach((finger, f) => {
+      const points = fingerPoints(joints, f, finger);
+      const tip = points[3]
+        .multiplyScalar(HAND_SCALE)
+        .applyQuaternion(turn)
+        .add(position);
+      const gap = nearestSurface(tooth, tip)?.signed ?? 1;
+      total += gap < 0 ? 2 : Math.min(gap, 1);
+      if (f > 0) total -= 0.45 * Math.min(1.6, rest[f][2].angleTo(finger[2]));
+    });
+    return total;
+  };
+  // A palm pressed flat leaves no room to curl, so try backing off and keep the snuggest hold.
+  let best = null;
+  for (const back of [0, 0.3, 0.6]) {
+    const position = place(distance + back);
+    const directions = close(position);
+    const score = looseness(position, directions) + back * 0.6;
+    if (!best || score < best.score) best = { position, directions, score };
+  }
+  return best;
 }
 
 const built = {};
@@ -352,8 +376,8 @@ export function prepareHand(side, tooth) {
 
 export function createVirtualHand(scene) {
   const material = new THREE.MeshStandardMaterial({
-    color: 0xf3dcc4,
-    emissive: 0x6b5a48,
+    color: 0xf0c3a0,
+    emissive: 0x7a5238,
     emissiveIntensity: 0.55,
     roughness: 0.55,
     transparent: true,
@@ -548,7 +572,7 @@ export function createVirtualHand(scene) {
       show(shown);
       model.group.visible = fade > 0.01;
       // More see-through while holding, so the hand never hides the tooth being studied.
-      material.opacity = fade * (0.8 - 0.2 * grabbed);
+      material.opacity = fade * (0.88 - 0.2 * grabbed);
       return (
         gap > 0.002 ||
         drift > 0.0005 ||

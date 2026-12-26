@@ -45,6 +45,8 @@ The tooth hand (left, or right when hands are swapped) is drawn as a 3D hand tha
 - `backend/hands.py` sends `shape`: 21 joints in the palm's own frame, at one fixed hand size. `backend/hand_control.py` sends `hand_control.grip`: where the hand is relative to the tooth, whether it is near, and whether it holds.
 - Near the tooth, the tooth lights up. Closing the fingers there takes hold; closing elsewhere does not. While held, the tooth turns one to one with the palm. Opening lets go and keeps the angle, so holding again continues past what one wrist can turn. The tooth is also carried a little with the hand and returns to the centre on release; only the angle is stored.
 - A curled hand can read as a pinch. It keeps holding, and does not start a zoom while the other hand pinches an instrument. Pinches with the other fingers extended still zoom.
+- At the edge of the picture the fingertips are guesses. A held tooth then stays held but does not turn, and continues when the hand is fully back. A stray open-finger reading freezes the hold until it settles.
+- A hand that enters under the wrong left/right name is renamed after about a third of a second of clear disagreement (`backend/hands.py`). It then has to open before it can hold anything. A closed hand is never renamed.
 - With no instrument selected, only the tooth hand turns the tooth. The other hand keeps the pointer and may use the interface meanwhile.
 - `frontend/src/virtualHand.js` draws one skinned surface generated in code; no external hand model is used. While holding, the fingers are not the tracked ones: they close on the visible tooth surface and stop there, because real fingers close on air. The picture shows a plausible hold, not measured contact.
 

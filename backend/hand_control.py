@@ -8,6 +8,7 @@ from backend import rotation
 # the hand's new position. A longer loss, or a clearly open hand, still releases it.
 LOSS_GRACE = 0.18  # The hand is missing, partial or restabilizing.
 GRIP_GRACE = 0.12  # The hand is visible but reads as neither gripping nor clearly open.
+TOOTH_GRACE = 0.25  # The same while a virtual hand holds the tooth; turning it hides more fingers.
 PINCH_GRACE = 0.27  # Two hands may start a zoom pinch this far apart.
 
 
@@ -41,7 +42,7 @@ def tilt(value, start):
 
 # Virtual hand: where a comfortable resting hand must be in the image to reach the tooth, and how
 # far the drawn hand travels (scene units per image width/height). The tooth is about 3 units tall.
-REACH_X, REACH_Y, REACH_NEAR = {"left": .38, "right": .62}, .55, 1.6
+REACH_X, REACH_Y, REACH_NEAR = {"left": .3, "right": .7}, .55, 1.6
 
 
 def reach(hand, side, aspect):
@@ -50,6 +51,11 @@ def reach(hand, side, aspect):
     z = 2.2*math.log(palm_span(hand, aspect)/.17)  # Reaching toward the screen goes deeper.
     return {"side": side, "x": clamp(x,-3,3), "y": clamp(y,-2.5,2.5), "z": clamp(-z,-1,1),
             "near": math.hypot(x, y) < REACH_NEAR, "held": False}
+
+
+def leaving(hand):
+    """Fingertips cut off by the edge of the picture while the palm itself is still in it."""
+    return not hand["in_frame"] and all(0 < hand["center"][k] < 1 for k in ("x", "y"))
 
 
 def grasping(hand):
@@ -85,11 +91,11 @@ class HandControl:
             self.reset(require_all=bool(self.zoom_anchor) or self.anchor["mode"] == "zoom")
             self.context = context
 
-    def _blinking(self, side, hand):
+    def _blinking(self, side, hand, grace=GRIP_GRACE):
         """True while a grab by this hand should freeze instead of being released."""
         if hand is None:
             return self._recently_seen(side)
-        return not gripping(hand) and not clearly_open(hand) and self.now - self._grip_at[side] <= GRIP_GRACE
+        return not gripping(hand) and not clearly_open(hand) and self.now - self._grip_at[side] <= grace
 
     def reset(self, require_all=False):
         self.context = None
@@ -141,6 +147,9 @@ class HandControl:
     def _bimanual(self, session, hands, context, aspect, swapped=False, tool_active=True):
         rotate_side = "right" if swapped else "left"
         natural = session.get("virtual_hand", False)
+        edge = next((h for h in hands if h["id"] == rotate_side and leaving(h)), None) if natural else None
+        if edge and rotate_side in self.dual_anchors:
+            self._seen_at[rotate_side] = self.now  # Still there, so coming back continues the hold.
         grip = None
         if context != self.context:
             self.reset()
@@ -206,13 +215,24 @@ class HandControl:
             holds_tooth = natural and side == rotate_side
             if holds_tooth and h is not None:
                 grip = reach(h, side, aspect)
+            elif holds_tooth and edge:
+                # Fingers are guessed out there, so keep the hold but turn nothing until they return.
+                grip = {**reach(edge, side, aspect), "near": False}
+                if side in self.dual_anchors:
+                    self.dual_anchors[side]["held"] = grip["held"] = True
+                    active.append(side)
+                    states[side] = "Holding · bring your hand back into the picture"
+                    continue
             if not tool_active and side != rotate_side:
                 states[side] = "Pointer"
                 continue
             # Turning the palm hides fingertips, so a held instrument needs a looser grip to stay held.
             loose = ((side != rotate_side or natural) and side in self.dual_anchors and h is not None
                      and not clearly_open(h) and (h["pinch_ratio"] <= .6 or h["extended_fingers"] <= 1))
-            if side in self.dual_anchors and not loose and self._blinking(side, h):
+            if side in self.dual_anchors and not loose and (
+                    self._blinking(side, h, TOOTH_GRACE if holds_tooth else GRIP_GRACE)
+                    # One frame of stray fingers is not an opened hand: wait for the settled reading.
+                    or holds_tooth and h is not None and clearly_open(h) and h["gesture"] in {"fist", "pinch"}):
                 self.dual_anchors[side]["held"] = True
                 active.append(side)
                 if grip and holds_tooth:
