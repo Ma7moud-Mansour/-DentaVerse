@@ -762,3 +762,7 @@ RESULTS.md summarizes the recorded software checks, FDI 36 benchmark, replay stu
 - The camera worker now keeps an already found hand at a lower confidence (0.5 instead of 0.65). The held virtual hand is more see-through.
 - Verification: 456 pytest cases (10 new) and 22 UI checks passed, and the production build succeeded. Edge suite: 31 of 33; the quiz and manual learning failures are the ones recorded under S7-SMOOTH-30. The virtual hand journey now also covers both hands working together over the side panel.
 - Limits: apart from that replay, the changes were checked with synthetic hands. The confidence change and the new feel are not tried live. S7-VHAND-LIVE and S7-TOOL-TURN-LIVE stay open.
+
+## Assistant voice
+
+- 2026-12-26: the project owner chose the prebuilt voice Iapetus. The session setup now sends it in the form Google documents for `gemini-4-live`. 456 pytest cases passed, and Google accepted the setup in one short connection with the owner's key; no audio was exchanged, so how it sounds, in Arabic especially, has not been checked. VOICE-LIVE stays open.

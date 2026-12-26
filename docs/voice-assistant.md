@@ -12,7 +12,7 @@ DentaVerse opens on a voice screen when a Google AI Studio key is present. Witho
 1. Create a key at https://aistudio.google.com/apikey in a project **without billing**. A key from a billed project is charged even for models that have a free tier.
 2. Put it after `GEMINI_API_KEY=` in `.env` in the repository folder. Git ignores that file. Reload the page.
 
-`DENTAVERSE_VOICE=0` turns the assistant off. `DENTAVERSE_VOICE_MODEL` accepts only models that Google listed with a free tier on 2026-12-26: `gemini-4-live` (default, 65,000 tokens a minute, no published daily limit), `gemini-live-1` (20 requests a day) and `gemini-3.8-live`. Google can change these limits.
+`DENTAVERSE_VOICE=0` turns the assistant off. `DENTAVERSE_VOICE_MODEL` accepts only models that Google listed with a free tier on 2026-12-26: `gemini-4-live` (default, 65,000 tokens a minute, no published daily limit), `gemini-live-1` (20 requests a day) and `gemini-3.8-live`. Google can change these limits. The assistant speaks with the prebuilt voice `Iapetus` (`VOICE` in `backend/assistant.py`).
 
 ## How it works
 

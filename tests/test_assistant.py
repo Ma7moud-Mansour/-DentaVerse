@@ -108,6 +108,8 @@ async def test_speech_opens_the_connection_and_the_key_stays_in_a_header(voice):
     await until(lambda: len(voice.gemini.received) >= 3)
     setup, audio, end = voice.gemini.received[:3]
     assert setup["setup"]["model"] == "models/gemini-4-live"
+    assert setup["setup"]["generationConfig"] == {"responseModalities": ["AUDIO"],
+        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Iapetus"}}}}
     assert base64.b64decode(audio["realtimeInput"]["audio"]["data"]) == b"\x01\x00" * 640
     assert end == {"realtimeInput": {"audioStreamEnd": True}}
     assert voice.gemini.headers == ["test-key"] and "test-key" not in voice.gemini.path

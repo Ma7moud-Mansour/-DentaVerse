@@ -34,6 +34,7 @@ IDLE_CLOSE = 75.0  # Google drops a silent connection at 120 s; speech reopens i
 MAX_WAITING_AUDIO = 16000 * 2 * 10  # Ten seconds of speech while the connection opens.
 MAX_AUDIO_FRAME = 32768
 
+VOICE = "Iapetus"  # One of Google's prebuilt voices, chosen by the project owner.
 INSTRUCTIONS = """You are the voice of DentaVerse, a dental anatomy workbench for adult students who
 control a 3D tooth with their hands in front of a camera. Speak the language the learner speaks. If it
 is Arabic, use simple Egyptian Arabic and keep the English names of instruments. Use one or two short
@@ -110,7 +111,8 @@ def available() -> bool:
 def setup_message(model: str, handle: str | None = None) -> dict:
     return {"setup": {
         "model": f"models/{model}",
-        "generationConfig": {"responseModalities": ["AUDIO"]},
+        "generationConfig": {"responseModalities": ["AUDIO"],
+                             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": VOICE}}}},
         "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
         "tools": [{"functionDeclarations": TOOLS}],
         "inputAudioTranscription": {}, "outputAudioTranscription": {},
